@@ -199,7 +199,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 65 条标准普通话角�
 
 ## v2.6 实时观战直播：完整画面投射 + 任意玩家切换 + 观战人数
 
-之前的「观战」只有 2D 实时赛道（头像位置 + 动作标签）；v2.6 改为真正的**实时画面投射**：其他玩家看到的不是示意条，而是被观战者当前跑酷的真实屏幕画面（3D 人物、滑板/飞行器、动作、障碍、金币、HUD、分数、粒子、主题全部包含），并支持随时切换任意参赛玩家、被告知有多少人在看自己。
+之前的「观战」只有 2D 实时赛道（头像位置 + 动作标签）；v2.6 引入真正的**实时画面投射**（v2.7 进一步改为二进制长轮询/按需采集，见文末 v2.7 优化章节，当前实现以 v2.7 为准）：其他玩家看到的不是示意条，而是被观战者当前跑酷的真实屏幕画面（3D 人物、滑板/飞行器、动作、障碍、金币、HUD、分数、粒子、主题全部包含），并支持随时切换任意参赛玩家、被告知有多少人在看自己。
 
 ### 1) 画面采集与传输
 - 参赛者在 PK 跑酷中由 `PkController` 启动独立 `requestAnimationFrame` 采集循环（放在渲染器回调之后，保证 WebGL 帧缓冲有效），约每 **620ms** 截取一次 `#world` 画布：
@@ -269,7 +269,8 @@ v2.6 的 620ms 截图 + JSON/base64 + 560ms 轮询只有约 1.6fps，观战画�
 - 线上地址：<https://midnight-melody-run-2sj6.zai.site>（站点 ID `2133416273953677312`，部署记录见 `.zcode-site.json`）。
 - 构建方式：用 `scripts/package-public` 同样的公开面打包到 `.zcode-site/stage/`（`index.html` + 公开 `assets/*` + `server.mjs` + 极简 `package.json` + `start.sh`），**不含** `mod/` 源码、`qa.html`、开发 bundle、文档、分析、镜像、工具、数据与任何密钥；当前版本打包 148 文件（解包约 101 MB），满足 ZCode Sites ≤200 MB 限制。
 - 云端启动：`start.sh` 以 `HOST=0.0.0.0 PORT=3000` 前台启动 `node server.mjs`，`MM_DATA_DIR` 指向云端可写的 `$DATA_DIR`（SQLite 文件 `$DATA_DIR/midnight-melody.sqlite`）；`/qa.html`、`/mod/*`、开发 bundle 全部 404，CSP / SRI / 安全头 / API 限流保持生效。
-- 已验证（最新部署 `2133521441751818240`，version 10，v2.6 实时观战直播）：线上 `/` 200 引用 `app.8de7dd9dfd.js`（773,915 字节）与 `app.1fbe33c0a1.css`（62,251 字节）；`/api/health` 200（sqlite）；`POST /api/pk/room` + `join` + `progress` + `frame` 200，`GET /api/pk/live` 返回目标帧与 `viewers:1`；`/qa.html` `/mod/main.js` `/server.mjs` 均 404；部署包 150 文件 / 70,431,220 字节（解包 101,162,665 字节）。
+- 已验证（最新部署 `2133569998504583168`，version 11，v2.7 流畅观战直播）：线上 `/` 200 引用 `app.54ba5c09b0.js`（783,967 字节）与 `app.d234854e4e.css`（62,303 字节）；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/frame-bin` 200，`GET /api/pk/live/frame` 返回 200 PNG 二进制（68 字节）；`/qa.html` `/mod/main.js` `/server.mjs` 均 404；部署包 150 文件 / 70,438,510 字节（解包 101,181,483 字节）。
+- 上一版部署（`2133521441751818240`，version 10，v2.6 实时观战直播）：线上 `/` 200 引用 `app.8de7dd9dfd.js`（773,915 字节）与 `app.1fbe33c0a1.css`（62,251 字节）；`/api/health` 200（sqlite）；`POST /api/pk/room` + `join` + `progress` + `frame` 200，`GET /api/pk/live` 返回目标帧与 `viewers:1`；`/qa.html` `/mod/main.js` `/server.mjs` 均 404；部署包 150 文件 / 70,431,220 字节（解包 101,162,665 字节）。
 - 上一版部署（`2133507720485781504`，version 9，v2.5 难度优化）：线上 `/` 200 引用 `app.b196d58677.js`（753,466 字节）与 `app.8890e853b5.css`，JS 200；`/api/health` 200（`storage:"sqlite"`）；`/qa.html` `/mod/main.js` `/server.mjs` 均 404；部署包 150 文件 / 70,423,231 字节（解包 101,132,206 字节）。
 - 上一版部署（`2133500459919065088`，version 8，道具强化 Lv.1–Lv.10）：线上 `/` 200 引用 `app.352ead2c25.js` / `app.8890e853b5.css`，JS 200，`/api/health` 200（`storage:"sqlite"`），`/qa.html` `/mod/main.js` `/server.mjs` 均 404；部署包 150 文件 / 70,420,953 字节（解包 101,117,517 字节）。
 - 上一版部署（`2133498320287154176`，version 7，v2.4 昵称唯一性）：`zcode-site check` 本地健康检查 `{"status":"live","httpStatus":200}`；部署包 150 文件 / 70,421,639 字节（解包 101,117,394 字节），site is live；线上 `/` 200 引用 `app.dc954e2b22.js`，`/api/profile` 首次占用昵称 200、同名/加空格重复 409 `name_taken`（忽略大小写与空白），`/api/health` 200（`storage:"sqlite"`），`/qa.html` `/mod/main.js` `/server.mjs` 均 404。

@@ -539,3 +539,8 @@ npm run verify
 | `npm run qa:prod` | 53/53 | 生产安全构建/UI/榜/开跑回归 |
 | `npm run verify` | OK | `app.54ba5c09b0.js`、资源 130/130、3/3 模型 |
 - 报告：`docs/v26-qa-report.json`。
+
+
+### 16.3 公网部署（v2.7 流畅观战直播，version 11）
+- 从提交 `6287d8f` 快照重新打包（150 文件 / 101,181,483 字节解包，包体 70,438,510 字节），部署 `deploymentId 2133569998504583168`（version 11）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.54ba5c09b0.js` 与 `assets/app.d234854e4e.css`，JS/CSS 均 200（783,967 / 62,303 字节）；`/api/health` 200（sqlite）；线上实测建房/加入/进度 200，`POST /api/pk/frame-bin` 200，`GET /api/pk/live/frame?since=0` 返回 200 二进制 PNG（68 字节）；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
