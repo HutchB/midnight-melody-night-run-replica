@@ -357,3 +357,29 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 
 ### 14.3 验收
 - `npm run qa:v26` 31/31；`qa:v23` 31/31；`qa:prod` 53/53；verify OK（`app.54ba5c09b0.js`）。
+
+## 15. v2.8：WebRTC 低延时实时直播、点击全屏与提示安全区
+
+### 15.1 服务端（`server.mjs`）
+- watcher 记录升级为按模式分时间戳：`setPkWatcher(room, viewerId, target, mode, now)` 维护 `{target, at, frames, framesAt, rtc, rtcAt}`；`pkWatchCounts()` 同时返回 `{viewers, frameViewers}`（frames 新鲜窗口 3.5s、whole watcher TTL 8s）；`pkFrameViewerCount()` 用于 `x-frame-viewers` 响应头与帧上传返回；`pkView()` 的每个成员和顶层同时暴露 `viewers` 与 `frameViewers`。
+- `POST /api/pk/watch`：`{code, playerId, target, mode:'rtc'|'frames', dropFrames}` 心跳；RTC 连接成功后观战端发 `mode:'rtc', dropFrames:true` 清除图片观众标记，使主播端 `frameViewers=0` 停止 JPEG 采集。
+- `POST /api/pk/rtc`：信令中继（`request/offer/answer/ice/bye`）；校验成员与目标、单条 data JSON ≤48KB、消息 15s 过期并裁剪至 160 条；`request` 自动把发送者标为目标的 RTC watcher；消息入 `room.rtcMessages`（递增 id）后立即 `flushPkRtcWaiters` 唤醒目标长轮询。
+- `GET /api/pk/rtc?code=&playerId=&since=&target=`：返回 `id>since` 且 `to=playerId` 的消息；无消息挂起 1.5s，新信令到达立刻返回；带 `target` 时持续刷新 RTC watcher 并附带 `{target,viewers,frameViewers}`；`req/res close` 清理等待者；`finalizePkRoom`/`rematch`/`leave` 清理消息与等待者。
+- 限流：`/api/pk/rtc`、`/api/pk/watch` 使用 `pkrtc 2400/10s` 独立桶；响应头 `access-control-expose-headers` 增加 `x-frame-viewers`。
+
+### 15.2 客户端（`mod/online.js`、`mod/pk.js`）
+- `LeaderboardClient` 新增 `pkWatch()`、`pkRtcSend()`、`pkRtcPoll({code,playerId,since,target}, signal)`（6s 超时/AbortSignal 合并）。
+- `PkController.rtcAvailable()`：检测 `RTCPeerConnection` + `#world.captureStream` + `MediaStream`；`?rtc=0` 强制关闭；`navigator.webdriver` 自动化环境默认关闭，仅 `?rtc=1` 显式开启，保证既有 v22/v23/v26 无头回归稳定走兜底流。
+- 主播端：`startRtcBroadcast()` 在开局启动 `/api/pk/rtc` 长轮询；收到 `request` 时创建/复用 `canvas.captureStream(30)` 与每观众 `RTCPeerConnection`（STUN: Cloudflare + Google），`addTrack` 视频轨、生成 offer、缓冲本地 ICE 候选在 offer 发送后按序 trickle、处理 answer/ice/bye；连接失败/结束时关闭 peer；结束/离开/重开统一 `stopRtcBroadcast()` 发 bye 并停止所有轨道。
+- 观战端：`startRtcWatchFor(target)` 与 JPEG 兜底流并行；`/api/pk/rtc` 长轮询收到 offer 后建立 `RTCPeerConnection`（预处理先到的 ICE 候选）、生成 answer；`attachPkLiveVideo` 先挂载隐藏 `<video>`（opacity 0）解码首帧，待连接 `connected` 且 `videoWidth>0/readyState>=2` 才 `setRtcActive(true)`；激活后停止 JPEG 长轮询、发送 dropFrames、显示 RTC 视频并隐藏画布；`onRtcLost`/`bye` 关闭 peer、隐藏视频并立刻恢复 JPEG 兜底流，RTC 循环继续重试 request；切人时旧目标发 bye、重建会话。
+- 按需采集：`maybeCaptureFrame()` 除 `!viewers` 外，新增 `frameViewers<=0 && rtcPeers.size>0` 时直接返回，纯 RTC 观众下主播端零画布抓取/JPEG 编码；`watchPlayer(targetId)` 对当前已观看目标点击不再重建流（避免无谓重连）。
+- 全屏：`ui.open/close/render` 维护 `pkFullscreen` 状态，点击舞台或按钮调用 `enterPkFullscreen()`（CSS fixed + Fullscreen API），退出按钮/Esc 调用 `exitPkFullscreen()`；`fullscreenchange` 同步原生退出；重渲染期间抑制全屏状态误清并通过 `syncPkLiveVideo()` 重新挂载视频流。
+
+### 15.3 UI / CSS（`mod/ui.js`、`mod/main.css`）
+- 直播舞台新增 `<video data-pk-live-video>`、全屏按钮/舞台点击动作、模式说明 `data-pk-live-mode`；`updatePkLive` 在 RTC 激活时保留视频并隐藏 canvas/占位，RTC 模式下进度改由房间轮询数据驱动；`paintPkLiveBlob` 在 RTC 激活时跳过绘制。
+- `.mod-pk-live.is-fullscreen`：fixed inset 0 / 100dvh / z-index 200、flex 布局头部+标签+舞台（flex:1）+底部 HUD，视频/画布 `width/height:100%; object-fit:contain`；视频默认绝对定位 opacity 0，`.is-rtc` 时 opacity 1；全屏时隐藏 toast/语音字幕。
+- 黄金提示上移（README v2.8 章节详述）：`#ui .news` 桌面 80px / 竖屏 76px / 矮横屏 44px；`#ui .extra` 桌面 120px / 竖屏 80px / 矮横屏 82px，均带 `env(safe-area-inset-top)`。
+- 昵称输入监听 `input` 事件同步 `nickDraft`，避免排行榜异步刷新重渲染时丢失正在输入的内容。
+
+### 15.4 验收
+- `npm run qa:v27` 26/26；回归 `qa:v22` 56/56、`qa:v23` 31/31、`qa:v24` 28/28、`qa:v25` 11/11、`qa:v26` 31/31、`qa:prod` 53/53；`verify` OK（`app.6a46a2c09c.js` / `app.88186c4cbd.css`）；报告 `docs/v27-qa-report.json`，截图 `screenshots/v27/`。

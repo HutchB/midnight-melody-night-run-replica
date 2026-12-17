@@ -544,3 +544,24 @@ npm run verify
 ### 16.3 公网部署（v2.7 流畅观战直播，version 11）
 - 从提交 `6287d8f` 快照重新打包（150 文件 / 101,181,483 字节解包，包体 70,438,510 字节），部署 `deploymentId 2133569998504583168`（version 11）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.54ba5c09b0.js` 与 `assets/app.d234854e4e.css`，JS/CSS 均 200（783,967 / 62,303 字节）；`/api/health` 200（sqlite）；线上实测建房/加入/进度 200，`POST /api/pk/frame-bin` 200，`GET /api/pk/live/frame?since=0` 返回 200 二进制 PNG（68 字节）；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
+
+## 17. v2.8 验收：WebRTC 低延时直播 / 全屏观战 / 提示上移（2026-12-17）
+
+### 17.1 改动摘要
+- WebRTC P2P 视频主链路：`canvas.captureStream(30)` + `RTCPeerConnection`，SDP/ICE 信令走 `POST/GET /api/pk/rtc` HTTP 长轮询内存队列；媒体 SRTP/UDP 端到端直连不经过服务器；`/api/pk/watch` 与 RTC 心跳区分 `viewers`/`frameViewers`，纯 RTC 观众下主播停止 JPEG 采集。
+- 无法连接/不支持时自动回退 v2.7 二进制 JPEG 长轮询；切人重建；被观战者人数与 toast/HUD 保持。
+- 点击直播画面或「⛶ 全屏直播」进入全屏（CSS fixed + Fullscreen API），视频 `object-fit: contain` 铺满屏幕，保留切换标签/观众数/进度；退出按钮与 Esc 先退全屏再关面板。
+- 黄金 HUD `#ui .news`/`#ui .extra` 提示上移到顶栏下方（桌面 80/120px、手机竖屏 76/80px、矮横屏 44/82px），避开道路地平线与障碍物。
+
+### 17.2 自动化结果
+| 脚本 | 结果 | 覆盖 |
+| --- | --- | --- |
+| `npm run qa:v27` | **26/26** | RTC 非法 kind/非成员拒绝、request/answer 长轮询立即唤醒、纯 RTC 观众 `viewers=1/frameViewers=0`、watch/dropFrames；真实双页 WebRTC 视频 336×210 解码播放且 currentTime 前进、隐藏 JPEG 画布并停止兜底轮询、主播 `frameViewers=0` 零图片编码、HUD `👁 观战 1`；点击舞台全屏 844×390 铺满、视频 844×285、原生全屏、退出按钮/Esc 分层退出；手机/桌面提示坐标 76/80px 与 80/120px；0 错误 |
+| `npm run qa:v26` | 31/31 | v2.7 二进制/长轮询兜底流、4 人观战、切换/人数，0 错误 |
+| `npm run qa:v24` | 28/28 | 昵称唯一性/输入草稿保持，0 错误 |
+| `npm run qa:v25` | 11/11 | 难度轮回回归，0 错误 |
+| `npm run qa:v23` | 31/31 | 多人 PK/升级/移动端回归，0 错误 |
+| `npm run qa:v22` | 56/56 | 双人 PK/云存档/在线统计/观战回归，0 错误 |
+| `npm run qa:prod` | 53/53 | 生产 CSP/SRI/封禁路径/限流/无调试全局/UI/开跑，0 错误 |
+| `npm run verify` | OK | `app.6a46a2c09c.js`（821,131 字节）+ `app.88186c4cbd.css`（65,918 字节），资源 130/130，基线 59/59，黄金 29/29 |
+- 报告：`docs/v27-qa-report.json`；截图：`screenshots/v27/01-rtc-live.png`、`02-fullscreen-live.png`、`03-prompts-mobile.png`、`03-prompts-desktop.png`。

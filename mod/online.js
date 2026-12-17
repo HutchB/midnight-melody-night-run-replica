@@ -66,6 +66,13 @@ export class LeaderboardClient {
     return res;
   }
 
+  async recoverSave(code) {
+    return this.request('/recover', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+  }
+
   async submitRun(payload) {
     const body = {
       playerId: this.store.getPlayerId(),
@@ -213,5 +220,64 @@ export class LeaderboardClient {
     if (target) q.set('target', target);
     if (since) q.set('since', String(since));
     return fetch(`${this.base}/pk/live/frame?${q.toString()}`, { method: 'GET', cache: 'no-store', signal });
+  }
+
+  // Watch heartbeat (mode: 'frames' | 'rtc') so the watched racer knows how
+  // many viewers are watching, including pure WebRTC viewers.
+  async pkWatch({ code, playerId, target, mode, dropFrames }) {
+    return this.request('/pk/watch', {
+      method: 'POST',
+      body: JSON.stringify({ code, playerId, target, mode, dropFrames: dropFrames === true }),
+    });
+  }
+
+  // WebRTC signaling relay: messages are small JSON (SDP / ICE candidates)
+  // stored in memory and delivered by long-poll; media never touches server.
+  async pkRtcSend(payload) {
+    return this.request('/pk/rtc', { method: 'POST', body: JSON.stringify(payload) }, 9000);
+  }
+
+  async pkRtcPoll({ code, playerId, since, target }, signal) {
+    const q = new URLSearchParams({ code, playerId });
+    if (target) q.set('target', target);
+    if (since) q.set('since', String(since));
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (signal?.aborted) ctrl.abort();
+    else signal?.addEventListener?.('abort', onAbort, { once: true });
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const res = await fetch(`${this.base}/pk/rtc?${q.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data || data.ok === false) {
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      this.online = true;
+      this.lastError = '';
+      return data;
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        const e = new Error('aborted');
+        e.name = 'AbortError';
+        throw e;
+      }
+      this.lastError = err?.message || '网络错误';
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', onAbort);
+    }
   }
 }

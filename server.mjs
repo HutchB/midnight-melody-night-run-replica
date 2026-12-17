@@ -281,13 +281,39 @@ function uniqueDefaultName(playerId, excludeId = playerId) {
   return sanitizeName(`${base.slice(0, 7)}-${Date.now().toString(36).slice(-4)}`);
 }
 
+// v2.8: portable recovery code so a player can reclaim their identity and
+// cloud save on a brand-new browser / device (localStorage only caches).
+function ensureColumn(table, column, ddl) {
+  const cols = all(`PRAGMA table_info(${table})`);
+  if (!cols.some((c) => c.name === column)) run(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+ensureColumn('players', 'recover_code', 'recover_code TEXT');
+
+function generateRecoverCode() {
+  for (let i = 0; i < 80; i++) {
+    const code = String(100000 + Math.floor(Math.random() * 900000));
+    if (!get('SELECT id FROM players WHERE recover_code = ?', code)) return code;
+  }
+  return String(Date.now()).slice(-6);
+}
+
+function ensureRecoverCode(playerId) {
+  const row = get('SELECT recover_code FROM players WHERE id = ?', playerId);
+  if (row && row.recover_code) return row.recover_code;
+  if (!row) return null;
+  const code = generateRecoverCode();
+  run('UPDATE players SET recover_code = ?, updated_at = ? WHERE id = ?', code, Date.now(), playerId);
+  return code;
+}
+
 function ensurePlayer(playerId, name = '') {
   const now = Date.now();
   const existing = get('SELECT * FROM players WHERE id = ?', playerId);
   if (existing) return existing;
   let clean = sanitizeName(name);
   if (!clean || isNameTaken(clean, playerId)) clean = uniqueDefaultName(playerId);
-  run('INSERT INTO players(id, name, created_at, updated_at) VALUES(?,?,?,?)', playerId, clean, now, now);
+  const recoverCode = generateRecoverCode();
+  run('INSERT INTO players(id, name, recover_code, created_at, updated_at) VALUES(?,?,?,?,?)', playerId, clean, recoverCode, now, now);
   return get('SELECT * FROM players WHERE id = ?', playerId);
 }
 
@@ -597,7 +623,11 @@ const PK_ROOM_TTL = 30 * 60 * 1000;
 const PK_FINISHED_TTL = 15 * 60 * 1000;
 const PK_SIDE_TIMEOUT = 120000;
 const PK_WATCH_TTL = 8000;
+const PK_FRAMES_TTL = 3500;
 const PK_LIVE_WAIT_MS = 1200;
+const PK_RTC_MSG_TTL = 15000;
+const PK_RTC_WAIT_MS = 1500;
+const PK_RTC_KINDS = new Set(['request', 'offer', 'answer', 'ice', 'bye']);
 const PK_SLOTS = ['host', 'guest', 'third', 'fourth'];
 const PK_STATES = new Set(['idle', 'run', 'jump', 'roll', 'board', 'jet', 'stumble', 'crash']);
 
@@ -623,14 +653,45 @@ function prunePkWatchers(room, now = Date.now()) {
     if (!w || now - (w.at || 0) > PK_WATCH_TTL) delete room.watchers[viewerId];
   }
 }
-function pkViewerCount(room, targetId, now = Date.now()) {
-  if (!room) return 0;
-  prunePkWatchers(room, now);
-  let count = 0;
-  for (const [viewerId, w] of Object.entries(room.watchers || {})) {
-    if (viewerId !== targetId && w.target === targetId) count += 1;
+function setPkWatcher(room, viewerId, targetId, mode = 'frames', now = Date.now()) {
+  if (!room || !viewerId) return;
+  room.watchers = room.watchers || {};
+  if (!targetId || targetId === viewerId) {
+    delete room.watchers[viewerId];
+    return;
   }
-  return count;
+  let w = room.watchers[viewerId];
+  if (!w || w.target !== targetId) w = { target: targetId };
+  w.target = targetId;
+  w.at = now;
+  if (mode === 'rtc') {
+    w.rtc = true;
+    w.rtcAt = now;
+  } else {
+    w.frames = true;
+    w.framesAt = now;
+  }
+  room.watchers[viewerId] = w;
+}
+function pkWatchCounts(room, targetId, now = Date.now()) {
+  if (!room) return { viewers: 0, frameViewers: 0 };
+  prunePkWatchers(room, now);
+  let viewers = 0;
+  let frameViewers = 0;
+  for (const [viewerId, w] of Object.entries(room.watchers || {})) {
+    if (viewerId === targetId || w.target !== targetId) continue;
+    const framesFresh = !!(w.frames && now - (w.framesAt || 0) <= PK_FRAMES_TTL);
+    const rtcFresh = !!(w.rtc && now - (w.rtcAt || 0) <= PK_WATCH_TTL);
+    if (framesFresh || rtcFresh) viewers += 1;
+    if (framesFresh) frameViewers += 1;
+  }
+  return { viewers, frameViewers };
+}
+function pkViewerCount(room, targetId, now = Date.now()) {
+  return pkWatchCounts(room, targetId, now).viewers;
+}
+function pkFrameViewerCount(room, targetId, now = Date.now()) {
+  return pkWatchCounts(room, targetId, now).frameViewers;
 }
 function pkFrameDataUrl(frame) {
   if (!frame) return null;
@@ -647,10 +708,11 @@ function pkLiveHeaders(room, targetId, now = Date.now()) {
   const state = done ? 'done' : side?.progress?.state || 'idle';
   return {
     'cache-control': 'no-store',
-    'access-control-expose-headers': 'x-frame-at,x-target,x-viewers,x-room-status,x-score,x-meters,x-state,x-done,x-lane,x-y,x-frame-w,x-frame-h',
+    'access-control-expose-headers': 'x-frame-at,x-target,x-viewers,x-frame-viewers,x-room-status,x-score,x-meters,x-state,x-done,x-lane,x-y,x-frame-w,x-frame-h',
     'x-target': targetId,
     'x-frame-at': String(frame?.at || 0),
     'x-viewers': String(pkViewerCount(room, targetId, now)),
+    'x-frame-viewers': String(pkFrameViewerCount(room, targetId, now)),
     'x-room-status': room.status,
     'x-score': String(score),
     'x-meters': String(meters),
@@ -699,6 +761,47 @@ function closePkLiveWaiters(room) {
     removePkLiveWaiter(room, w);
     pkSendLiveResponse(w.res, room, w.target, null, Date.now());
   }
+}
+function pkRtcResponse(waiter, room, messages, extra = {}) {
+  if (!waiter || waiter.done) return;
+  waiter.done = true;
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+  if (room?.rtcWaiters) {
+    const i = room.rtcWaiters.indexOf(waiter);
+    if (i >= 0) room.rtcWaiters.splice(i, 1);
+  }
+  const res = waiter.res;
+  if (!res || res.writableEnded) return;
+  json(res, 200, { ok: true, messages, cursor: room?.rtcSeq || 0, ...extra });
+}
+function removePkRtcWaiter(room, waiter) {
+  if (!room?.rtcWaiters || !waiter) return;
+  const i = room.rtcWaiters.indexOf(waiter);
+  if (i >= 0) room.rtcWaiters.splice(i, 1);
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+}
+function flushPkRtcWaiters(room, toPlayerId) {
+  if (!room?.rtcWaiters?.length) return;
+  for (const w of [...room.rtcWaiters]) {
+    if (w.playerId !== toPlayerId) continue;
+    const msgs = (room.rtcMessages || []).filter((m) => m.to === w.playerId && m.id > (w.since || 0));
+    if (!msgs.length) continue;
+    pkRtcResponse(w, room, msgs);
+  }
+}
+function closePkRtcWaiters(room, playerId = '') {
+  if (!room?.rtcWaiters?.length) return;
+  for (const w of [...room.rtcWaiters]) {
+    if (playerId && w.playerId !== playerId) continue;
+    pkRtcResponse(w, room, [], { closed: true });
+  }
+}
+function prunePkRtcMessages(room, now = Date.now()) {
+  if (!room?.rtcMessages?.length) return;
+  room.rtcMessages = room.rtcMessages.filter((m) => m && now - (m.at || 0) <= PK_RTC_MSG_TTL);
+  if (room.rtcMessages.length > 160) room.rtcMessages = room.rtcMessages.slice(-160);
 }
 function pkSide(body, slot = 'host') {
   const playerId = String(body?.playerId || '');
@@ -763,6 +866,8 @@ function finalizePkRoom(room, reason) {
   room.status = 'finished';
   room.watchers = {};
   closePkLiveWaiters(room);
+  closePkRtcWaiters(room);
+  room.rtcMessages = [];
   room.finishedAt = Date.now();
   room.reason = reason;
   room.updatedAt = Date.now();
@@ -801,7 +906,10 @@ function pkView(room, playerId) {
   applyPkTimeout(room);
   const now = Date.now();
   prunePkWatchers(room, now);
-  const views = room.members.map((m) => ({ ...pkSideView(m), viewers: pkViewerCount(room, m.playerId, now) }));
+  const views = room.members.map((m) => {
+    const c = pkWatchCounts(room, m.playerId, now);
+    return { ...pkSideView(m), viewers: c.viewers, frameViewers: c.frameViewers };
+  });
   const host = views.find((v) => v.slot === 'host') || null;
   const guest = views.find((v) => v.slot === 'guest') || null;
   const me = pkMember(room, playerId);
@@ -823,6 +931,7 @@ function pkView(room, playerId) {
     ranking: room.ranking || null,
     you: me?.slot || null,
     viewers: myView?.viewers || 0,
+    frameViewers: myView?.frameViewers || 0,
   };
 }
 function createPkRoom(mode, side, maxPlayers = 2) {
@@ -842,6 +951,9 @@ function createPkRoom(mode, side, maxPlayers = 2) {
     frames: {},
     watchers: {},
     liveWaiters: [],
+    rtcSeq: 0,
+    rtcMessages: [],
+    rtcWaiters: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: 0,
@@ -922,10 +1034,12 @@ function readRawBody(req, limit = 90000) {
   });
 }
 function apiBucket(method, path) {
+  if (path === '/api/pk/rtc' || path === '/api/pk/watch') return ['pkrtc', 2400];
   if (path === '/api/pk/live' || path === '/api/pk/live/frame') return ['pklive', 1200];
   if (method !== 'POST') return ['read', 300];
   if (path === '/api/pk/frame' || path === '/api/pk/frame-bin') return ['pkframe', 1200];
   if (path === '/api/scores' || path === '/api/profile') return ['write', 20];
+  if (path === '/api/recover') return ['recover', 10];
   if (path === '/api/save') return ['save', 60];
   if (path === '/api/presence') return ['presence', 60];
   if (path.startsWith('/api/pk/')) return ['pk', 120];
@@ -1237,7 +1351,7 @@ async function handleApi(req, res, url) {
       room.updatedAt = now;
       flushPkLiveWaiters(room, playerId, now);
     }
-    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), at: now });
+    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), frameViewers: pkFrameViewerCount(room, playerId, now), at: now });
     return;
   }
   if (path === '/api/pk/frame-bin' && req.method === 'POST') {
@@ -1278,7 +1392,94 @@ async function handleApi(req, res, url) {
       room.updatedAt = now;
       flushPkLiveWaiters(room, playerId, now);
     }
-    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), at: now });
+    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), frameViewers: pkFrameViewerCount(room, playerId, now), at: now });
+    return;
+  }
+  if (path === '/api/pk/watch' && req.method === 'POST') {
+    const body = await readBody(req);
+    const code = String(body.code || '').trim().toUpperCase();
+    const playerId = String(body.playerId || '');
+    const target = String(body.target || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId) || !PLAYER_RE.test(target)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, playerId)) return json(res, 403, { ok: false, error: 'not a member' });
+    if (!pkMember(room, target)) return json(res, 400, { ok: false, error: 'invalid target' });
+    if (target === playerId) return json(res, 400, { ok: false, error: 'cannot watch self' });
+    const now = Date.now();
+    setPkWatcher(room, playerId, target, String(body.mode || '') === 'rtc' ? 'rtc' : 'frames', now);
+    if (body.dropFrames === true) {
+      const w = room.watchers?.[playerId];
+      if (w) {
+        w.frames = false;
+        w.framesAt = 0;
+      }
+    }
+    const c = pkWatchCounts(room, target, now);
+    json(res, 200, { ok: true, target, viewers: c.viewers, frameViewers: c.frameViewers, at: now });
+    return;
+  }
+  if (path === '/api/pk/rtc' && req.method === 'POST') {
+    const body = await readBody(req, 60000);
+    const code = String(body.code || '').trim().toUpperCase();
+    const playerId = String(body.playerId || '');
+    const to = String(body.to || '');
+    const kind = String(body.kind || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId) || !PLAYER_RE.test(to)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    if (!PK_RTC_KINDS.has(kind)) return json(res, 400, { ok: false, error: 'invalid rtc kind' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, playerId) || !pkMember(room, to)) return json(res, 403, { ok: false, error: 'not a member' });
+    if (to === playerId) return json(res, 400, { ok: false, error: 'cannot signal self' });
+    let data = body.data == null ? null : body.data;
+    if (kind !== 'bye' && data == null) return json(res, 400, { ok: false, error: 'missing rtc data' });
+    if (JSON.stringify(data ?? null).length > 48000) return json(res, 413, { ok: false, error: 'rtc data too large' });
+    const now = Date.now();
+    prunePkRtcMessages(room, now);
+    room.rtcSeq = (room.rtcSeq || 0) + 1;
+    const msg = { id: room.rtcSeq, from: playerId, to, kind, data, at: now };
+    room.rtcMessages.push(msg);
+    if (kind === 'request') setPkWatcher(room, playerId, to, 'rtc', now);
+    flushPkRtcWaiters(room, to);
+    json(res, 200, { ok: true, id: msg.id, at: now });
+    return;
+  }
+  if (path === '/api/pk/rtc' && req.method === 'GET') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const playerId = url.searchParams.get('playerId') || '';
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, playerId)) return json(res, 403, { ok: false, error: 'not a member' });
+    const now = Date.now();
+    prunePkRtcMessages(room, now);
+    const target = String(url.searchParams.get('target') || '');
+    let extra = {};
+    if (target && target !== playerId && pkMember(room, target)) {
+      setPkWatcher(room, playerId, target, 'rtc', now);
+      const c = pkWatchCounts(room, target, now);
+      extra = { target, viewers: c.viewers, frameViewers: c.frameViewers };
+    }
+    const since = Number(url.searchParams.get('since')) || 0;
+    const msgs = room.rtcMessages.filter((m) => m.to === playerId && m.id > since);
+    if (msgs.length) {
+      json(res, 200, { ok: true, messages: msgs, cursor: room.rtcSeq, ...extra });
+      return;
+    }
+    room.rtcWaiters = room.rtcWaiters || [];
+    const waiter = { playerId, since, res, timer: 0, done: false };
+    room.rtcWaiters.push(waiter);
+    const cleanup = () => removePkRtcWaiter(room, waiter);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    waiter.timer = setTimeout(() => {
+      if (waiter.done) return;
+      const pending = room.rtcMessages.filter((m) => m.to === playerId && m.id > since);
+      pkRtcResponse(waiter, room, pending, extra);
+    }, PK_RTC_WAIT_MS);
     return;
   }
   if (path === '/api/pk/live/frame' && req.method === 'GET') {
@@ -1299,9 +1500,7 @@ async function handleApi(req, res, url) {
       target = (active[0] || others[0] || room.members[0])?.playerId || '';
     }
     if (!target) return json(res, 409, { ok: false, error: 'no target' });
-    room.watchers = room.watchers || {};
-    if (target === viewerId) delete room.watchers[viewerId];
-    else room.watchers[viewerId] = { target, at: now };
+    setPkWatcher(room, viewerId, target, 'frames', now);
     const since = Number(url.searchParams.get('since')) || 0;
     const frame = room.frames?.[target] || null;
     if (frame && frame.at > since) {
@@ -1340,9 +1539,7 @@ async function handleApi(req, res, url) {
       target = (active[0] || others[0] || room.members[0])?.playerId || '';
     }
     if (!target) return json(res, 409, { ok: false, error: 'no target' });
-    room.watchers = room.watchers || {};
-    if (target === viewerId) delete room.watchers[viewerId];
-    else room.watchers[viewerId] = { target, at: now };
+    setPkWatcher(room, viewerId, target, 'frames', now);
     const side = pkMember(room, target);
     const frame = room.frames?.[target] || null;
     const frameUrl = pkFrameDataUrl(frame);
@@ -1428,6 +1625,8 @@ async function handleApi(req, res, url) {
     room.frames = {};
     room.watchers = {};
     closePkLiveWaiters(room);
+    closePkRtcWaiters(room);
+    room.rtcMessages = [];
     room.updatedAt = Date.now();
     json(res, 200, { ok: true, room: pkView(room, playerId) });
     return;
@@ -1465,6 +1664,8 @@ async function handleApi(req, res, url) {
         }
       }
     }
+    if (room.rtcWaiters?.length) closePkRtcWaiters(room, playerId);
+    if (room.rtcMessages?.length) room.rtcMessages = room.rtcMessages.filter((m) => m.from !== playerId && m.to !== playerId);
     if (wasHost && room.members.length) room.members[0].slot = 'host';
     if (room.members.length < 2) {
       room.status = 'waiting';
@@ -1490,7 +1691,10 @@ async function handleApi(req, res, url) {
   if (path === '/api/me' && req.method === 'GET') {
     const playerId = url.searchParams.get('playerId') || '';
     if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
-    json(res, 200, computeMe(playerId));
+    const me = computeMe(playerId);
+    const prow = get('SELECT recover_code FROM players WHERE id = ?', playerId);
+    me.recoverCode = prow && prow.recover_code ? prow.recover_code : null;
+    json(res, 200, me);
     return;
   }
   if (path === '/api/profile' && req.method === 'POST') {
@@ -1504,7 +1708,17 @@ async function handleApi(req, res, url) {
       return json(res, 409, { ok: false, error: '昵称已被占用，请换一个', code: 'name_taken' });
     }
     run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', name, Date.now(), playerId);
-    json(res, 200, { ok: true, playerId, name });
+    const recoverCode = ensureRecoverCode(playerId);
+    json(res, 200, { ok: true, playerId, name, recoverCode });
+    return;
+  }
+  if (path === '/api/recover' && req.method === 'POST') {
+    const body = await readBody(req);
+    const code = String(body.code || '').replace(/\D/g, '');
+    if (code.length !== 6) return json(res, 400, { ok: false, error: '请输入 6 位数字存档恢复码' });
+    const row = get('SELECT id, name FROM players WHERE recover_code = ?', code);
+    if (!row) return json(res, 404, { ok: false, error: '恢复码不存在，请核对后重试' });
+    json(res, 200, { ok: true, playerId: row.id, name: row.name });
     return;
   }
   if (path === '/api/scores' && req.method === 'POST') {

@@ -7,6 +7,13 @@ const PROGRESS_MS = 2400;
 const HUD_MS = 220;
 const FRAME_MS = 48;
 const LIVE_RETRY_MS = 800;
+const RTC_RETRY_MS = 900;
+const RTC_REQUEST_MS = 2600;
+const RTC_ICE_SERVERS = Object.freeze([
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.l.google.com:19302' },
+]);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function pkSignature(room) {
   if (!room) return '';
@@ -61,12 +68,47 @@ export class PkController {
     this.liveFrameImage = '';
     this.liveFrameAt = 0;
     this.frameBusy = false;
+    this.frameViewers = 0;
     this._pendingCapture = false;
     this.captureRaf = 0;
     this.leaving = false;
     this.lastFrameAt = 0;
     this._frameCanvas = null;
     this._lastOwn = null;
+    // Low-latency WebRTC live video (P2P media, HTTP long-poll signaling).
+    this.rtcActive = false;
+    this.rtcPeers = new Map();
+    this.rtcStream = null;
+    this.rtcBroadcastRunning = false;
+    this.rtcBroadcastAbort = null;
+    this.rtcBroadcastSince = 0;
+    this.rtcWatchRunning = false;
+    this.rtcWatchAbort = null;
+    this.rtcWatchTarget = '';
+    this.rtcSignalSince = 0;
+    this.rtcPc = null;
+    this._rtcOfferSdp = '';
+    this.rtcRemoteStream = null;
+    this._rtcStream = null;
+    this.rtcIncomingIce = [];
+  }
+
+  rtcAvailable() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    let forced = '';
+    try {
+      forced = new URLSearchParams(window.location.search).get('rtc') || '';
+    } catch {
+      /* ignore */
+    }
+    if (forced === '0') return false;
+    const webdriver = !!(typeof navigator !== 'undefined' && navigator.webdriver);
+    // Automated/headless test browsers default to the JPEG long-poll stream
+    // unless a test explicitly opts in with ?rtc=1.
+    if (webdriver && forced !== '1') return false;
+    const PC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+    const canvas = document.getElementById('world');
+    return !!(PC && typeof canvas?.captureStream === 'function' && typeof MediaStream !== 'undefined');
   }
 
   attachUI(ui) {
@@ -74,7 +116,10 @@ export class PkController {
     if (!this.liveTimer) {
       this.liveTimer = setInterval(() => {
         if (this.shouldPollLive()) this.kickLive();
-        else if (this.liveStreaming) this.stopLiveStream();
+        else {
+          if (this.liveStreaming) this.stopLiveStream();
+          if (this.rtcWatchRunning) this.stopRtcWatch(true);
+        }
       }, 900);
     }
   }
@@ -93,10 +138,90 @@ export class PkController {
     }
   }
 
+  closeViewerPeer(sendBye = true, target = this.rtcWatchTarget) {
+    const pc = this.rtcPc;
+    this.rtcPc = null;
+    this._rtcOfferSdp = '';
+    this.rtcRemoteStream = null;
+    this._rtcStream = null;
+    this.rtcIncomingIce = [];
+    if (sendBye && target && this.room) this.sendRtc(target, 'bye', null).catch(() => {});
+    if (!pc) return;
+    try {
+      pc.ontrack = null;
+      pc.onicecandidate = null;
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
+      pc.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  stopRtcWatch(sendBye = true) {
+    const wasActive = this.rtcActive;
+    const hadPeer = !!this.rtcPc;
+    const target = this.rtcWatchTarget;
+    this.rtcActive = false;
+    const ac = this.rtcWatchAbort;
+    this.rtcWatchAbort = null;
+    this.rtcWatchRunning = false;
+    this.rtcWatchTarget = '';
+    this.rtcIncomingIce = [];
+    if (ac) {
+      try {
+        ac.abort();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.closeViewerPeer(sendBye, target);
+    if (wasActive || hadPeer) this.ui?.hidePkLiveVideo?.();
+  }
+
+  stopRtcBroadcast(sendBye = true) {
+    const ac = this.rtcBroadcastAbort;
+    this.rtcBroadcastAbort = null;
+    this.rtcBroadcastRunning = false;
+    this.rtcBroadcastSince = 0;
+    if (ac) {
+      try {
+        ac.abort();
+      } catch {
+        /* ignore */
+      }
+    }
+    for (const [viewerId, pc] of this.rtcPeers) {
+      if (sendBye && this.room) this.sendRtc(viewerId, 'bye', null).catch(() => {});
+      try {
+        pc.onicecandidate = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.rtcPeers.clear();
+    if (this.rtcStream) {
+      for (const track of this.rtcStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          /* ignore */
+        }
+      }
+      this.rtcStream = null;
+    }
+  }
+
   resetLive() {
     this.stopLiveStream();
+    this.stopRtcWatch(true);
+    this.stopRtcBroadcast(true);
     this.stopCaptureLoop();
     this.viewers = 0;
+    this.frameViewers = 0;
     this.watchTarget = '';
     this.watchUserPicked = false;
     this.liveInfo = null;
@@ -104,6 +229,8 @@ export class PkController {
     this.liveFrameAt = 0;
     this._pendingCapture = false;
     this.lastFrameAt = 0;
+    this.rtcActive = false;
+    this.rtcRemoteStream = null;
   }
 
   ensureWatchTarget(room = this.room) {
@@ -133,19 +260,501 @@ export class PkController {
   watchPlayer(targetId) {
     if (!this.room || !targetId) return;
     if (!this.room.members?.some((m) => m.playerId === targetId)) return;
+    if (targetId === this.watchTarget) {
+      this.watchUserPicked = true;
+      this.kickLive();
+      return;
+    }
     this.watchTarget = targetId;
     this.watchUserPicked = true;
     this.liveInfo = null;
     this.liveFrameImage = '';
     this.liveFrameAt = 0;
     this.stopLiveStream();
+    this.stopRtcWatch(true);
     this.liveFramesReceived = 0;
     this.ui?.render();
     this.kickLive();
   }
 
+  ensureRtcWatch() {
+    if (!this.rtcAvailable() || !this.shouldPollLive()) return;
+    const target = this.ensureWatchTarget();
+    if (!target) return;
+    if (this.rtcWatchRunning && this.rtcWatchTarget === target) return;
+    this.startRtcWatchFor(target);
+  }
+
+  startRtcWatchFor(target) {
+    const code = this.room?.code;
+    if (!code || !target) return;
+    if (this.rtcWatchRunning) this.stopRtcWatch(true);
+    this.rtcWatchRunning = true;
+    this.rtcWatchTarget = target;
+    this.rtcSignalSince = 0;
+    this.rtcActive = false;
+    this.rtcIncomingIce = [];
+    this._rtcOfferSdp = '';
+    this.rtcRemoteStream = null;
+    const ac = new AbortController();
+    this.rtcWatchAbort = ac;
+    this.runRtcWatch(ac, code, target)
+      .catch(() => {})
+      .finally(() => {
+        if (this.rtcWatchAbort === ac) {
+          this.rtcWatchAbort = null;
+          this.rtcWatchRunning = false;
+        }
+      });
+  }
+
+  async runRtcWatch(ac, code, target) {
+    const me = this.store.getPlayerId();
+    let lastRequestAt = 0;
+    while (!ac.signal.aborted && this.room?.code === code && this.shouldPollLive() && this.rtcWatchTarget === target) {
+      const now = Date.now();
+      if (!this.rtcActive && !this.rtcPc && now - lastRequestAt > RTC_REQUEST_MS) {
+        lastRequestAt = now;
+        this.sendRtc(target, 'request', {}).catch(() => {});
+      }
+      let data;
+      try {
+        data = await this.online.pkRtcPoll({ code, playerId: me, since: this.rtcSignalSince, target }, ac.signal);
+      } catch {
+        if (ac.signal.aborted) break;
+        await sleep(RTC_RETRY_MS);
+        continue;
+      }
+      if (ac.signal.aborted) break;
+      this.applyRtcMeta(data, target);
+      for (const m of data.messages || []) {
+        if (typeof m?.id === 'number' && m.id > this.rtcSignalSince) this.rtcSignalSince = m.id;
+        if (m?.to !== me || m?.from !== target) continue;
+        try {
+          await this.handleRtcWatchMessage(m, target);
+        } catch {
+          /* ignore malformed signaling */
+        }
+      }
+    }
+  }
+
+  applyRtcMeta(data, target) {
+    if (!data || data.target !== target) return;
+    const viewers = Number(data.viewers);
+    if (!Number.isFinite(viewers)) return;
+    this.liveInfo = {
+      ...(this.liveInfo || {}),
+      target,
+      viewers,
+      rtc: this.rtcActive,
+      online: true,
+      at: Date.now(),
+    };
+    this.ui?.updatePkLive?.(this.liveInfo, this.room);
+  }
+
+  async addRtcIce(pc, init) {
+    if (!pc || !init) return;
+    if (!pc.remoteDescription) {
+      pc._pendingIce = pc._pendingIce || [];
+      pc._pendingIce.push(init);
+      return;
+    }
+    try {
+      await pc.addIceCandidate(init);
+    } catch {
+      /* ignore late/duplicate candidates */
+    }
+  }
+
+  async flushRtcIce(pc) {
+    const q = pc._pendingIce || [];
+    pc._pendingIce = [];
+    for (const init of q) {
+      try {
+        await pc.addIceCandidate(init);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  sendRtc(to, kind, data) {
+    if (!this.room || !to) return Promise.resolve(null);
+    return this.online
+      .pkRtcSend({ code: this.room.code, playerId: this.store.getPlayerId(), to, kind, data })
+      .catch(() => null);
+  }
+
+  async handleRtcWatchMessage(m, target) {
+    if (m.kind === 'offer') {
+      const offer = m.data;
+      if (!offer || offer.type !== 'offer' || !offer.sdp) return;
+      if (
+        this.rtcPc &&
+        this._rtcOfferSdp === offer.sdp &&
+        !['failed', 'closed', 'disconnected'].includes(this.rtcPc.connectionState)
+      ) {
+        return;
+      }
+      const PC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+      if (!PC) return;
+      this.closeViewerPeer(false, target);
+      let pc;
+      try {
+        pc = new PC({ iceServers: RTC_ICE_SERVERS, bundlePolicy: 'max-bundle' });
+      } catch {
+        return;
+      }
+      this.rtcPc = pc;
+      this._rtcOfferSdp = offer.sdp;
+      const preIce = Array.isArray(this.rtcIncomingIce) ? this.rtcIncomingIce : [];
+      this.rtcIncomingIce = [];
+      pc._pendingIce = preIce;
+      pc.ontrack = (ev) => {
+        if (this.rtcPc !== pc) return;
+        let stream = ev.streams && ev.streams[0];
+        if (!stream) {
+          if (!this._rtcStream) this._rtcStream = new MediaStream();
+          stream = this._rtcStream;
+          try {
+            stream.addTrack(ev.track);
+          } catch {
+            /* ignore */
+          }
+        }
+        this.rtcRemoteStream = stream;
+        if (ev.track?.kind === 'video') {
+          // Attach the stream so the hidden video can decode its first frame;
+          // only switch the UI over once the connection is fully connected.
+          const video = this.ui?.attachPkLiveVideo?.(stream);
+          pc._video = video || null;
+          this.bindRtcVideoReady(pc, pc._video);
+        }
+      };
+      pc.onicecandidate = (ev) => {
+        if (this.rtcPc !== pc) return;
+        if (ev.candidate && ev.candidate.candidate) {
+          this.sendRtc(target, 'ice', ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate);
+        }
+      };
+      pc.onconnectionstatechange = () => {
+        if (this.rtcPc !== pc) return;
+        const st = pc.connectionState;
+        if (st === 'connected') this.onRtcConnected(pc);
+        else if (st === 'failed' || st === 'closed' || (st === 'disconnected' && this.rtcActive)) this.onRtcLost(pc);
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (this.rtcPc !== pc) return;
+        const st = pc.iceConnectionState;
+        if (st === 'connected' || st === 'completed') this.onRtcConnected(pc);
+        else if (st === 'failed' || (st === 'disconnected' && this.rtcActive)) this.onRtcLost(pc);
+      };
+      try {
+        await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+        await this.flushRtcIce(pc);
+        if (this.rtcPc !== pc) return;
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        if (this.rtcPc !== pc) return;
+        await this.sendRtc(target, 'answer', { type: answer.type, sdp: answer.sdp });
+      } catch {
+        if (this.rtcPc === pc) this.closeViewerPeer(true, target);
+      }
+      return;
+    }
+    if (m.kind === 'ice') {
+      const pc = this.rtcPc;
+      if (!pc) {
+        // Trickled candidates can arrive just before the offer; queue them
+        // so the connection still gets all host candidates.
+        if (m.data) {
+          if (!Array.isArray(this.rtcIncomingIce)) this.rtcIncomingIce = [];
+          if (this.rtcIncomingIce.length < 24) this.rtcIncomingIce.push(m.data);
+        }
+        return;
+      }
+      await this.addRtcIce(pc, m.data);
+      return;
+    }
+    if (m.kind === 'bye') {
+      if (this.rtcPc) {
+        const had = this.rtcActive || !!this.rtcRemoteStream;
+        this.closeViewerPeer(false, target);
+        if (had) this.setRtcActive(false);
+      }
+    }
+  }
+
+  bindRtcVideoReady(pc, video) {
+    const check = () => {
+      if (this.rtcPc !== pc) return;
+      if (pc.connectionState !== 'connected') return;
+      if (!video || (video.videoWidth > 0 && video.readyState >= 2)) this.setRtcActive(true);
+    };
+    pc._tryActivate = check;
+    if (video?.addEventListener) {
+      video.addEventListener('loadeddata', check);
+      video.addEventListener('canplay', check);
+      video.addEventListener('playing', check);
+      video.addEventListener('resize', check);
+    }
+    check();
+  }
+
+  onRtcConnected(pc) {
+    if (this.rtcPc !== pc) return;
+    if (!this.rtcRemoteStream) return;
+    if (typeof pc._tryActivate === 'function') pc._tryActivate();
+    else if (pc.connectionState === 'connected') this.setRtcActive(true);
+  }
+
+  onRtcLost(pc) {
+    if (this.rtcPc !== pc) return;
+    const target = this.rtcWatchTarget;
+    this.closeViewerPeer(true, target);
+    const had = this.rtcActive;
+    this.rtcActive = false;
+    if (this.liveInfo) this.liveInfo = { ...this.liveInfo, rtc: false };
+    if (had) this.ui?.hidePkLiveVideo?.();
+    if (this.liveInfo) this.ui?.updatePkLive?.(this.liveInfo, this.room);
+    this.kickLive();
+  }
+
+  setRtcActive(active) {
+    if (active) {
+      if (this.rtcActive) return;
+      this.rtcActive = true;
+      if (this.liveStreaming) this.stopLiveStream();
+      const target = this.rtcWatchTarget || this.ensureWatchTarget();
+      if (this.room && target) {
+        this.online
+          .pkWatch({ code: this.room.code, playerId: this.store.getPlayerId(), target, mode: 'rtc', dropFrames: true })
+          .catch(() => {});
+      }
+      this.liveInfo = {
+        ...(this.liveInfo || {}),
+        target,
+        rtc: true,
+        online: true,
+        at: Date.now(),
+      };
+      this.ui?.showPkLiveVideo?.(this.rtcRemoteStream, this.liveInfo, this.room);
+      this.ui?.updatePkLive?.(this.liveInfo, this.room);
+    } else {
+      if (!this.rtcActive) return;
+      this.rtcActive = false;
+      this.liveInfo = this.liveInfo ? { ...this.liveInfo, rtc: false } : null;
+      this.ui?.hidePkLiveVideo?.();
+      if (this.liveInfo) this.ui?.updatePkLive?.(this.liveInfo, this.room);
+      this.kickLive();
+    }
+  }
+
+  startRtcBroadcast() {
+    if (!this.rtcAvailable() || !this.activeRun || !this.room) return;
+    if (this.rtcBroadcastRunning) return;
+    const code = this.activeRun.code;
+    this.rtcBroadcastRunning = true;
+    this.rtcBroadcastSince = 0;
+    const ac = new AbortController();
+    this.rtcBroadcastAbort = ac;
+    this.runRtcBroadcast(ac, code)
+      .catch(() => {})
+      .finally(() => {
+        if (this.rtcBroadcastAbort === ac) {
+          this.rtcBroadcastAbort = null;
+          this.rtcBroadcastRunning = false;
+        }
+      });
+  }
+
+  async runRtcBroadcast(ac, code) {
+    const me = this.store.getPlayerId();
+    while (!ac.signal.aborted && this.activeRun && this.activeRun.code === code && this.room?.code === code) {
+      let data;
+      try {
+        data = await this.online.pkRtcPoll({ code, playerId: me, since: this.rtcBroadcastSince }, ac.signal);
+      } catch {
+        if (ac.signal.aborted) break;
+        await sleep(RTC_RETRY_MS);
+        continue;
+      }
+      if (ac.signal.aborted) break;
+      for (const m of data.messages || []) {
+        if (typeof m?.id === 'number' && m.id > this.rtcBroadcastSince) this.rtcBroadcastSince = m.id;
+        if (m?.to !== me) continue;
+        try {
+          await this.handleRtcBroadcastMessage(m, code);
+        } catch {
+          /* ignore malformed signaling */
+        }
+      }
+    }
+  }
+
+  async handleRtcBroadcastMessage(m, code) {
+    if (m.kind === 'request') {
+      await this.handleRtcRequest(m.from, code);
+      return;
+    }
+    if (m.kind === 'answer') {
+      const pc = this.rtcPeers.get(m.from);
+      if (!pc || !m.data || m.data.type !== 'answer' || !m.data.sdp) return;
+      if (pc.signalingState !== 'have-local-offer') return;
+      await pc.setRemoteDescription({ type: 'answer', sdp: m.data.sdp });
+      await this.flushRtcIce(pc);
+      return;
+    }
+    if (m.kind === 'ice') {
+      const pc = this.rtcPeers.get(m.from);
+      if (!pc) return;
+      await this.addRtcIce(pc, m.data);
+      return;
+    }
+    if (m.kind === 'bye') {
+      const pc = this.rtcPeers.get(m.from);
+      if (pc) {
+        this.rtcPeers.delete(m.from);
+        try {
+          pc.onicecandidate = null;
+          pc.onconnectionstatechange = null;
+          pc.oniceconnectionstatechange = null;
+          pc.close();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  async handleRtcRequest(viewerId, code) {
+    if (!this.activeRun || this.activeRun.code !== code || !this.room || this.room.code !== code) return;
+    const run = this.mm.run;
+    if (!run || run.mode !== 'play' || run.paused) return;
+    const now = Date.now();
+    let pc = this.rtcPeers.get(viewerId);
+    if (pc) {
+      const cs = pc.connectionState;
+      if (cs === 'connected' && now - (pc._connectedAt || 0) < 2600) return;
+      if (pc.signalingState === 'have-local-offer' || cs === 'connecting') {
+        if (pc._offer && now - (pc._lastOfferAt || 0) > 1800) {
+          pc._lastOfferAt = now;
+          await this.sendRtc(viewerId, 'offer', pc._offer);
+        }
+        return;
+      }
+    }
+    if (pc) {
+      this.rtcPeers.delete(viewerId);
+      try {
+        pc.onicecandidate = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      } catch {
+        /* ignore */
+      }
+      pc = null;
+    }
+    const canvas = document.getElementById('world');
+    if (!canvas || typeof canvas.captureStream !== 'function') return;
+    if (!this.rtcStream) {
+      try {
+        this.rtcStream = canvas.captureStream(30);
+      } catch {
+        return;
+      }
+      if (!this.rtcStream || !this.rtcStream.getVideoTracks().length) {
+        try {
+          this.rtcStream?.getTracks().forEach((t) => t.stop());
+        } catch {
+          /* ignore */
+        }
+        this.rtcStream = null;
+        return;
+      }
+      const vt = this.rtcStream.getVideoTracks()[0];
+      vt.addEventListener?.('ended', () => {
+        this.stopRtcBroadcast(false);
+      });
+    }
+    const PC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+    if (!PC) return;
+    try {
+      pc = new PC({ iceServers: RTC_ICE_SERVERS, bundlePolicy: 'max-bundle' });
+    } catch {
+      return;
+    }
+    this.rtcPeers.set(viewerId, pc);
+    pc._pendingIce = [];
+    pc._outIce = [];
+    pc._offerSent = false;
+    for (const track of this.rtcStream.getVideoTracks()) {
+      try {
+        pc.addTrack(track, this.rtcStream);
+      } catch {
+        /* ignore */
+      }
+    }
+    pc.onicecandidate = (ev) => {
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      if (!ev.candidate || !ev.candidate.candidate) return;
+      const init = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
+      if (!pc._offerSent) {
+        pc._outIce.push(init);
+        return;
+      }
+      this.sendRtc(viewerId, 'ice', init);
+    };
+    const drop = () => {
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      this.rtcPeers.delete(viewerId);
+      try {
+        pc.onicecandidate = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      } catch {
+        /* ignore */
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      const st = pc.connectionState;
+      if (st === 'connected') pc._connectedAt = Date.now();
+      else if (st === 'failed' || st === 'closed') drop();
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      const st = pc.iceConnectionState;
+      if (st === 'connected' || st === 'completed') pc._connectedAt = Date.now();
+      else if (st === 'failed') drop();
+    };
+    try {
+      const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
+      await pc.setLocalDescription(offer);
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      pc._offer = { type: offer.type, sdp: offer.sdp };
+      pc._lastOfferAt = Date.now();
+      await this.sendRtc(viewerId, 'offer', pc._offer);
+      pc._offerSent = true;
+      const queued = pc._outIce.splice(0);
+      for (const init of queued) {
+        if (this.rtcPeers.get(viewerId) !== pc) break;
+        await this.sendRtc(viewerId, 'ice', init);
+      }
+    } catch {
+      drop();
+    }
+  }
+
   kickLive() {
-    if (!this.shouldPollLive() || this.liveStreaming) return;
+    if (!this.shouldPollLive()) return;
+    this.ensureRtcWatch();
+    if (this.rtcActive) return;
+    if (this.liveStreaming) return;
     this.startLiveStream().catch(() => {});
   }
 
@@ -316,8 +925,10 @@ export class PkController {
     if (!run || run.mode !== 'play' || run.paused) return;
     const side = this.mySide();
     if (!side || side.done) return;
-    // Efficiency: do zero frame capture work when nobody is watching.
+    // Efficiency: do zero frame capture work when nobody is watching, and
+    // skip JPEG encoding once every viewer is on the WebRTC video path.
     if (!this.viewers) return;
+    if (this.frameViewers <= 0 && this.rtcPeers.size > 0) return;
     if (this.frameBusy) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.lastFrameAt < FRAME_MS) return;
@@ -365,7 +976,7 @@ export class PkController {
       this.online
         .pkFrameBinary(payload, blob)
         .then((res) => {
-          if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
+          if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own, res.frameViewers);
         })
         .catch(() => {})
         .finally(done);
@@ -378,7 +989,7 @@ export class PkController {
         this.online
           .pkFrame({ ...payload, image })
           .then((res) => {
-            if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
+            if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own, res.frameViewers);
           })
           .catch(() => {})
           .finally(done);
@@ -388,8 +999,11 @@ export class PkController {
     }
   }
 
-  applyViewerCount(count, own) {
+  applyViewerCount(count, own, frameCount) {
     const next = Math.max(0, Number(count) || 0);
+    if (frameCount !== undefined && frameCount !== null && Number.isFinite(Number(frameCount))) {
+      this.frameViewers = Math.max(0, Number(frameCount) || 0);
+    }
     const prev = this.viewers;
     if (next === prev) return;
     this.viewers = next;
@@ -517,9 +1131,14 @@ export class PkController {
       }
     }
     const myViewers = Number(me?.viewers) || 0;
-    if (!finished && this.activeRun && !this.activeRun.finishedRun) this.applyViewerCount(myViewers, this._lastOwn);
-    else if (finished) this.viewers = 0;
+    const myFrameViewers = me && Number.isFinite(Number(me.frameViewers)) ? Number(me.frameViewers) : undefined;
+    if (!finished && this.activeRun && !this.activeRun.finishedRun) this.applyViewerCount(myViewers, this._lastOwn, myFrameViewers);
+    else if (finished) {
+      this.viewers = 0;
+      this.frameViewers = 0;
+    }
     if (this.ui?.view === 'pk') this.ui.updatePkProgress?.(this.room);
+    if (this.ui?.view === 'pk' && this.liveInfo) this.ui.updatePkLive?.(this.liveInfo, this.room);
     if (this.activeRun && !this.activeRun.finishedRun && !finished) this.ui?.updatePkHud?.(this.room, this._lastOwn, this.viewers);
     if (this.room?.status === 'racing' && (this.ui?.view === 'pk' || me?.done)) this.kickLive();
   }
@@ -634,6 +1253,9 @@ export class PkController {
     this.leaving = true;
     this.stopCaptureLoop();
     this.stopPolling();
+    this.stopLiveStream();
+    this.stopRtcWatch(true);
+    this.stopRtcBroadcast(true);
     const code = this.room?.code;
     if (code) {
       // Let any in-flight room/live poll finish before deleting the room, so
@@ -709,6 +1331,10 @@ export class PkController {
     this.lastHudAt = 0;
     this.lastFrameAt = 0;
     this.frameBusy = false;
+    this.frameViewers = 0;
+    this.stopRtcWatch(true);
+    this.stopRtcBroadcast(true);
+    this.startRtcBroadcast();
     setTimeout(() => this.startCaptureLoop(), 0);
     this.liveInfo = null;
     this.watchTarget = '';
@@ -768,6 +1394,7 @@ export class PkController {
     if (this.activeRun.submitted) return;
     this.activeRun.submitted = true;
     this.activeRun.finishedRun = true;
+    this.stopRtcBroadcast(true);
     this.stopCaptureLoop();
     this._pendingCapture = false;
     this.gameplay.clearPkSeed();

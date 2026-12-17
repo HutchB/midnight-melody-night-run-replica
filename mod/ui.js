@@ -66,11 +66,17 @@ export class ModUI {
     this.equipTab = 'boards';
     this.loadingChar = null;
     this.boardState = { loading: false, error: '', key: '', data: null, me: null, offline: false };
+    this.recoverOpen = false;
+    this.recoverDraft = '';
+    this.recoverError = '';
+    this._recoverBusy = false;
     this._boardToken = 0;
     this.sync = null;
     this.presence = null;
     this.pk = null;
     this.pkMaxPlayers = 2;
+    this.pkFullscreen = false;
+    this._suppressFsExit = false;
     this.nickError = '';
     this.nickDraft = '';
     this._nickBusy = false;
@@ -163,6 +169,13 @@ export class ModUI {
         this.loadLeaderboard();
       } else if (action === 'save-nick') {
         this.saveNickname();
+      } else if (action === 'recover-toggle') {
+        this.recoverOpen = !this.recoverOpen;
+        this.recoverError = '';
+        this.audio.ui('confirm');
+        this.render();
+      } else if (action === 'recover-save') {
+        this.applyRecoverCode();
       } else if (action === 'refresh-board') {
         this.loadLeaderboard();
       } else if (action === 'voice-preview') {
@@ -189,8 +202,21 @@ export class ModUI {
         this.pk?.copyInvite();
       } else if (action === 'pk-watch') {
         this.pk?.watchPlayer(actionEl.dataset.target);
+      } else if (action === 'pk-fullscreen-enter') {
+        this.enterPkFullscreen();
+      } else if (action === 'pk-fullscreen-toggle') {
+        if (this.pkFullscreen) this.exitPkFullscreen();
+        else this.enterPkFullscreen();
+      } else if (action === 'pk-fullscreen-exit') {
+        this.exitPkFullscreen();
       } else if (action === 'upgrade-item') {
         this.upgradeItem(actionEl.dataset.id);
+      }
+    });
+    this.overlay.addEventListener('input', (e) => {
+      if (e.target?.id === 'mod-nickname') {
+        // Keep the in-progress nickname across async leaderboard re-renders.
+        this.nickDraft = e.target.value;
       }
     });
     this.overlay.addEventListener('keydown', (e) => {
@@ -200,6 +226,9 @@ export class ModUI {
       } else if (e.key === 'Enter' && e.target.id === 'mod-pk-code') {
         e.preventDefault();
         this.pk?.joinRoom(e.target.value);
+      } else if (e.key === 'Enter' && e.target.id === 'mod-recover-code') {
+        e.preventDefault();
+        this.applyRecoverCode();
       }
     });
     window.addEventListener(
@@ -209,7 +238,8 @@ export class ModUI {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          this.close();
+          if (this.pkFullscreen) this.exitPkFullscreen();
+          else this.close();
           return;
         }
         if (
@@ -221,6 +251,14 @@ export class ModUI {
       },
       true,
     );
+    this._onFsChange = () => {
+      if (this._suppressFsExit) return;
+      if (!this.pkFullscreen) return;
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl) this.exitPkFullscreen();
+    };
+    document.addEventListener('fullscreenchange', this._onFsChange);
+    document.addEventListener('webkitfullscreenchange', this._onFsChange);
   }
 
   refreshCoreMoney() {
@@ -247,9 +285,16 @@ export class ModUI {
       // after the profile endpoint accepts it.
       const res = await this.online.submitProfile(clean);
       const finalName = this.store.setNickname(res?.name || clean);
+      if (res?.recoverCode) {
+        this.store.meta.recoverCode = res.recoverCode;
+        this.store.saveMeta();
+      }
       this.nickDraft = '';
       this.audio.ui('confirm');
       this.toast(`已起名「${finalName}」`, 'gold');
+      if (res?.recoverCode) {
+        this.toast(`存档恢复码 ${res.recoverCode}：请截图保存，换浏览器 / 设备时凭它找回全部进度`, 'gold', 6000);
+      }
     } catch (err) {
       const taken = err?.status === 409 || err?.data?.code === 'name_taken';
       if (taken) this.nickError = '该昵称已被占用，请换一个';
@@ -266,8 +311,37 @@ export class ModUI {
     else this.render();
   }
 
+  // v2.8: 凭 6 位存档恢复码在新浏览器 / 设备上找回云端身份与全部进度。
+  async applyRecoverCode() {
+    if (this._recoverBusy) return;
+    const input = this.overlay.querySelector('#mod-recover-code');
+    if (input) this.recoverDraft = input.value;
+    const code = String(this.recoverDraft || '').replace(/\D/g, '');
+    if (code.length !== 6) {
+      this.recoverError = '请输入 6 位数字存档恢复码';
+      this.audio.ui('locked');
+      this.render();
+      return;
+    }
+    this._recoverBusy = true;
+    this.recoverError = '';
+    this.render();
+    try {
+      const res = await this.online.recoverSave(code);
+      if (!this.store.applyIdentity(res.playerId, res.name)) throw new Error('恢复失败，请重试');
+      this.toast('已找到云端存档，正在同步全部进度…', 'gold');
+      window.location.reload();
+    } catch (err) {
+      this.recoverError = err?.message || '恢复失败，请稍后重试';
+      this._recoverBusy = false;
+      this.audio.ui('locked');
+      this.render();
+    }
+  }
+
   open(view) {
     if (!['characters', 'equipment', 'themes', 'leaderboard', 'pk'].includes(view)) return;
+    if (view !== 'pk' && this.pkFullscreen) this.exitPkFullscreen();
     if (view === 'leaderboard') {
       this.scope = 'all';
       this.charFilter = null;
@@ -285,6 +359,7 @@ export class ModUI {
 
   close() {
     if (!this.view) return;
+    if (this.pkFullscreen) this.exitPkFullscreen();
     this.view = null;
     this._boardToken++;
     this.overlay.hidden = true;
@@ -531,13 +606,19 @@ export class ModUI {
       })
       .join('');
     const frame = info?.frame?.image ? info.frame.image : '';
-    return `<div class="mod-pk-live" data-pk-live style="--pk-accent:${(CHARACTER_BY_ID[target.character] || CHARACTER_BY_ID.melody).accent}">
+    const rtcActive = !!(pk?.rtcActive && pk?.rtcWatchTarget === targetId);
+    const fs = !!this.pkFullscreen;
+    return `<div class="mod-pk-live ${fs ? 'is-fullscreen' : ''} ${rtcActive ? 'is-rtc' : ''}" data-pk-live style="--pk-accent:${(CHARACTER_BY_ID[target.character] || CHARACTER_BY_ID.melody).accent}">
       <div class="mod-pk-live-head">
         <div class="mod-pk-live-title"><span class="mod-pk-live-dot"></span><small>LIVE · 实时观战直播</small><b data-pk-live-name>${esc(target.name)}</b></div>
-        <span class="mod-pk-live-viewers" data-pk-live-viewers>${viewers} 人正在观战 ${esc(target.name)}</span>
+        <div class="mod-pk-live-head-actions">
+          <span class="mod-pk-live-viewers" data-pk-live-viewers>${viewers} 人正在观战 ${esc(target.name)}</span>
+          <button type="button" class="mod-pk-live-fs-btn" data-mod-action="pk-fullscreen-toggle" data-pk-live-fs-btn aria-label="全屏直播" aria-pressed="${fs ? 'true' : 'false'}">${fs ? '✕ 退出全屏' : '⛶ 全屏直播'}</button>
+        </div>
       </div>
       <div class="mod-pk-live-tabs" role="tablist" aria-label="切换观战玩家">${tabs}</div>
-      <div class="mod-pk-live-stage" data-pk-live-stage>
+      <div class="mod-pk-live-stage" data-pk-live-stage data-mod-action="${fs ? 'pk-fullscreen-noop' : 'pk-fullscreen-enter'}" role="button" tabindex="0" title="点击画面进入全屏直播" aria-label="实时直播画面，点击进入全屏">
+        <video class="mod-pk-live-video" data-pk-live-video autoplay playsinline muted hidden></video>
         <canvas class="mod-pk-live-frame" data-pk-live-frame aria-label="${esc(target.name)} 的实时跑酷画面" hidden></canvas>
         <div class="mod-pk-live-placeholder" data-pk-live-placeholder>正在接收 ${esc(target.name)} 的实时画面…</div>
         <div class="mod-pk-live-hud">
@@ -547,8 +628,8 @@ export class ModUI {
         </div>
       </div>
       <div class="mod-pk-live-foot">
-        <span>画面来自对方真实屏幕：人物 / 动作 / 道具 / 得分完整投射（约 1.5 fps）</span>
-        <span>点击上方玩家即可切换直播画面</span>
+        <span data-pk-live-mode>${rtcActive ? 'WebRTC 低延时实时视频流 · 端到端直连' : '正在建立 WebRTC 低延时视频 · 自动回退兼容画面流'}</span>
+        <span>点击画面或「全屏直播」铺满整个屏幕 · 点上方玩家切换</span>
       </div>
     </div>`;
   }
@@ -571,9 +652,39 @@ export class ModUI {
     });
     const nameEl = box.querySelector('[data-pk-live-name]');
     if (nameEl) nameEl.textContent = name;
+    const videoEl = box.querySelector('[data-pk-live-video]');
     const frameBox = box.querySelector('[data-pk-live-frame]');
     const ph = box.querySelector('[data-pk-live-placeholder]');
-    if (frameBox && ph) {
+    const rtcActive = !!(info.rtc && this.pk?.rtcActive && this.pk?.rtcWatchTarget === info.target);
+    box.classList.toggle('is-rtc', rtcActive);
+    const modeEl = box.querySelector('[data-pk-live-mode]');
+    if (modeEl) {
+      modeEl.textContent = rtcActive
+        ? 'WebRTC 低延时实时视频流 · 端到端直连'
+        : '兼容画面流（JPEG 长轮询）· 正在尝试建立 WebRTC 低延时视频';
+    }
+    if (rtcActive && videoEl) {
+      videoEl.hidden = false;
+      if (this.pk?.rtcRemoteStream && videoEl.srcObject !== this.pk.rtcRemoteStream) {
+        try {
+          videoEl.srcObject = this.pk.rtcRemoteStream;
+        } catch {
+          /* ignore */
+        }
+        try {
+          const p = videoEl.play?.();
+          if (p?.catch) p.catch(() => {});
+        } catch {
+          /* ignore */
+        }
+      }
+      if (frameBox) frameBox.hidden = true;
+      if (ph) ph.hidden = true;
+      box.classList.remove('is-offline');
+    } else if (videoEl) {
+      videoEl.hidden = true;
+    }
+    if (!rtcActive && frameBox && ph) {
       const hasFrame = !frameBox.hidden && frameBox.dataset.hasFrame === '1';
       if (info.frame?.image && info.frame.image !== frameBox.dataset.src) {
         // Legacy data-URL frame fallback (kept for API compatibility).
@@ -607,7 +718,7 @@ export class ModUI {
     }
     const progEl = box.querySelector('[data-pk-live-progress]');
     if (progEl) {
-      const p = info.targetProgress || {};
+      const p = rtcActive ? {} : info.targetProgress || {};
       const done = p.done ?? target?.done;
       const meters = p.meters ?? (done ? target?.meters : target?.progress?.meters) ?? 0;
       const score = p.score ?? (done ? target?.score : target?.progress?.score) ?? 0;
@@ -631,6 +742,7 @@ export class ModUI {
         this._pendingLiveBlob = null;
         if (this.view !== 'pk') continue;
         if (inf?.target && this.pk?.watchTarget && inf.target !== this.pk.watchTarget) continue;
+        if (this.pk?.rtcActive && (!inf?.target || this.pk.rtcWatchTarget === inf.target)) continue;
         const box = this.overlay.querySelector('[data-pk-live]');
         if (!box) continue;
         const canvas = box.querySelector('[data-pk-live-frame]');
@@ -680,6 +792,147 @@ export class ModUI {
     } finally {
       this._paintingLive = false;
     }
+  }
+
+  attachPkLiveVideo(stream) {
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (!box || !stream) return null;
+    const video = box.querySelector('[data-pk-live-video]');
+    if (!video) return null;
+    try {
+      if (video.srcObject !== stream) video.srcObject = stream;
+    } catch {
+      /* ignore */
+    }
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.hidden = false;
+    try {
+      const p = video.play?.();
+      if (p?.catch) p.catch(() => {});
+    } catch {
+      /* ignore */
+    }
+    return video;
+  }
+
+  showPkLiveVideo(stream, info, room) {
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (!box || !stream) return null;
+    const video = this.attachPkLiveVideo(stream);
+    if (!video) return null;
+    const canvas = box.querySelector('[data-pk-live-frame]');
+    if (canvas) canvas.hidden = true;
+    const ph = box.querySelector('[data-pk-live-placeholder]');
+    if (ph) ph.hidden = true;
+    box.classList.add('is-rtc');
+    box.classList.remove('is-offline');
+    const modeEl = box.querySelector('[data-pk-live-mode]');
+    if (modeEl) modeEl.textContent = 'WebRTC 低延时实时视频流 · 端到端直连';
+    return video;
+  }
+
+  hidePkLiveVideo() {
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (!box) return;
+    const video = box.querySelector('[data-pk-live-video]');
+    if (video) {
+      video.hidden = true;
+      try {
+        video.srcObject = null;
+      } catch {
+        /* ignore */
+      }
+    }
+    box.classList.remove('is-rtc');
+    const frameBox = box.querySelector('[data-pk-live-frame]');
+    if (frameBox) frameBox.hidden = true;
+    const ph = box.querySelector('[data-pk-live-placeholder]');
+    if (ph) {
+      ph.hidden = false;
+      ph.textContent = '正在重新连接直播画面…';
+    }
+  }
+
+  syncPkLiveVideo() {
+    if (this.view !== 'pk') return;
+    const pk = this.pk;
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (box && pk?.rtcActive && pk.rtcRemoteStream) {
+      const targetId = pk.rtcWatchTarget || pk.watchTarget;
+      const onTarget = !pk.liveInfo?.target || pk.liveInfo.target === targetId;
+      if (onTarget) {
+        const canvas = box.querySelector('[data-pk-live-frame]');
+        if (canvas) canvas.hidden = true;
+        const ph = box.querySelector('[data-pk-live-placeholder]');
+        if (ph) ph.hidden = true;
+        this.showPkLiveVideo(pk.rtcRemoteStream, pk.liveInfo, pk.room);
+      }
+    }
+    this.applyPkFullscreenDom();
+  }
+
+  applyPkFullscreenDom() {
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    const on = !!(this.pkFullscreen && box);
+    if (box) {
+      box.classList.toggle('is-fullscreen', on);
+      const stage = box.querySelector('[data-pk-live-stage]');
+      if (stage) stage.dataset.modAction = on ? 'pk-fullscreen-noop' : 'pk-fullscreen-enter';
+    }
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('pk-live-fs-open', on);
+    }
+    this.updatePkFullscreenButtons();
+  }
+
+  updatePkFullscreenButtons() {
+    this.overlay?.querySelectorAll('[data-pk-live-fs-btn]').forEach((btn) => {
+      btn.textContent = this.pkFullscreen ? '✕ 退出全屏' : '⛶ 全屏直播';
+      btn.setAttribute('aria-pressed', this.pkFullscreen ? 'true' : 'false');
+      btn.setAttribute('aria-label', this.pkFullscreen ? '退出全屏直播' : '全屏直播');
+    });
+  }
+
+  enterPkFullscreen() {
+    if (this.view !== 'pk') return;
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (!box) return;
+    this.pkFullscreen = true;
+    this.applyPkFullscreenDom();
+    const req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+      try {
+        const p = req.call(box);
+        if (p?.catch) p.catch(() => {});
+      } catch {
+        /* CSS fixed fullscreen still covers the viewport */
+      }
+    }
+    this.audio?.ui?.('confirm');
+  }
+
+  exitPkFullscreen() {
+    const was = this.pkFullscreen;
+    this.pkFullscreen = false;
+    this._suppressFsExit = false;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      try {
+        if (document.exitFullscreen) {
+          const p = document.exitFullscreen();
+          if (p?.catch) p.catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    this.applyPkFullscreenDom();
+    if (was) this.audio?.ui?.('back');
   }
 
   pkResultHtml(room, me) {
@@ -1076,6 +1329,10 @@ export class ModUI {
         me = data.me || null;
       }
       if (token !== this._boardToken || this.view !== 'leaderboard') return;
+      if (scope === 'me' && data?.recoverCode && data.recoverCode !== this.store.meta.recoverCode) {
+        this.store.meta.recoverCode = data.recoverCode;
+        this.store.saveMeta();
+      }
       this.boardState = { loading: false, error: '', key, data, me, offline: false };
     } catch (err) {
       if (token !== this._boardToken || this.view !== 'leaderboard') return;
@@ -1094,14 +1351,23 @@ export class ModUI {
   // ── Views ─────────────────────────────────────────────────────────────────
   render() {
     if (!this.view) return;
+    if (this.view !== 'pk' && this.pkFullscreen) this.exitPkFullscreen();
     const scroll = this.overlay.querySelector('.mod-panel')?.scrollTop || 0;
+    const keepFs = this.view === 'pk' && this.pkFullscreen;
+    if (keepFs) this._suppressFsExit = true;
     if (this.view === 'characters') this.overlay.innerHTML = this.charactersHtml();
     else if (this.view === 'themes') this.overlay.innerHTML = this.themesHtml();
     else if (this.view === 'leaderboard') this.overlay.innerHTML = this.leaderboardHtml();
     else if (this.view === 'equipment') this.overlay.innerHTML = this.equipmentHtml();
     else if (this.view === 'pk') this.overlay.innerHTML = this.pkHtml();
+    if (keepFs) {
+      setTimeout(() => {
+        this._suppressFsExit = false;
+      }, 80);
+    }
     const panel = this.overlay.querySelector('.mod-panel');
     if (panel && scroll) panel.scrollTop = scroll;
+    if (this.view === 'pk') this.syncPkLiveVideo();
   }
 
   headerHtml(kicker, title, en, sub) {
@@ -1351,13 +1617,23 @@ export class ModUI {
             .map(([id, name]) => `<button type="button" class="${(charId || '') === id ? 'active' : ''}" data-mod-action="char-filter" data-id="${id}" aria-pressed="${(charId || '') === id}">${esc(name)}</button>`)
             .join('')}</div>`
         : '';
+    const recoverCode = esc(this.store.meta.recoverCode || '');
+    const recoverRow = this.recoverOpen
+      ? `<div class="mod-recover-row">
+           <input id="mod-recover-code" maxlength="8" value="${esc(this.recoverDraft || '')}" placeholder="输入 6 位存档恢复码" autocomplete="off" spellcheck="false" inputmode="numeric">
+           <button type="button" data-mod-action="recover-save" ${this._recoverBusy ? 'disabled' : ''}>${this._recoverBusy ? '找回中…' : '找回进度'}</button>
+           ${this.recoverError ? `<div class="mod-nick-error" role="alert">${esc(this.recoverError)}</div>` : ''}
+         </div>`
+      : '';
+    const recoverBlock = `<div class="mod-recover"><span class="mod-recover-code">存档恢复码 <b>${recoverCode || '------'}</b><em>换浏览器 / 设备时凭它找回全部进度与成绩</em></span>
+         <button type="button" class="mod-ghost-btn" data-mod-action="recover-toggle">${this.recoverOpen ? '收起' : '↩ 用存档码找回进度'}</button>${recoverRow}</div>`;
     const nickBlock = chosen
       ? `<div class="mod-nick-row"><span class="mod-nick-name">榜单昵称 <b>${esc(this.store.getDisplayName())}</b></span>
-           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="改个名字" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">改昵称</button></label>${nickError}</div>`
+           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="改个名字" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">改昵称</button></label>${nickError}</div>${recoverBlock}`
       : `<div class="mod-name-onboard">
            <div><small>FIRST TIME ON BOARD</small><b>先给自己起个名字</b><p>取一个 1–12 字的夜跑昵称（全服唯一，不能与其他玩家重复，忽略大小写与空格）；全服玩家都会在榜上看到你，之后可随时修改。当前默认显示为「${esc(cand)}」。</p></div>
            <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="输入你的夜跑昵称" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">就叫这个</button></label>${nickError}
-         </div>`;
+         </div>${recoverBlock}`;
 
     const rankClass = (n) => (n === 1 ? 'gold' : n === 2 ? 'silver' : n === 3 ? 'bronze' : '');
     const rowHtml = (r, personalIndex = null) => {
