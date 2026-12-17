@@ -565,3 +565,7 @@ npm run verify
 | `npm run qa:prod` | 53/53 | 生产 CSP/SRI/封禁路径/限流/无调试全局/UI/开跑，0 错误 |
 | `npm run verify` | OK | `app.6a46a2c09c.js`（821,131 字节）+ `app.88186c4cbd.css`（65,918 字节），资源 130/130，基线 59/59，黄金 29/29 |
 - 报告：`docs/v27-qa-report.json`；截图：`screenshots/v27/01-rtc-live.png`、`02-fullscreen-live.png`、`03-prompts-mobile.png`、`03-prompts-desktop.png`。
+
+### 17.3 公网部署（v2.8 WebRTC 低延时直播 / 全屏 / 提示上移，version 12）
+- 从提交 `6c27bdc` 快照重新打包（150 文件 / 107,597,844 字节解包，包体 75,402,499 字节），部署 `deploymentId 2133590722099273728`（version 12）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- 线上验证：`/` 200 引用 `assets/app.6a46a2c09c.js`（821,131 字节）与 `assets/app.88186c4cbd.css`（65,918 字节），JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/room` 建房 200、`POST /api/pk/leave` 200，`POST /api/pk/rtc`、`POST /api/pk/watch`、`GET /api/pk/rtc` 校验 400（端点已上线且拒绝非法参数）；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs`、`/assets/index-Dee0T0XJ.v2.js` 均 404。
