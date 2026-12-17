@@ -469,3 +469,9 @@ npm run verify
 - `UPGRADE_MAX_LEVEL` 从 5 提升到 10；`costs` 扩为 9 项并采用陡增费用曲线：磁铁累计 21,780、喷气 31,570、跑鞋 19,160、双倍 26,910、护盾 34,760 星币（旧版 Lv.5 满级约 1,460）。
 - UI 升级卡片自动显示 10 格点阵与 `Lv.x / 10`，满级禁用；`server.mjs#sanitizeMetaSave` 接受 1–10、拒绝 11；`store.loadMeta()` 过滤非法等级。
 - `qa:v23` 同步更新：云存档 `jet:10` 保留、`double:11` 丢弃；浏览器测试磁铁 Lv.2（扣 180）、跑鞋连续 9 次升至 Lv.10（逐级核对费用 160+280+490+800+1280+1950+2950+4450+6800=19,160，加成 +5.4s，按钮「已满级」）、余额不足双倍提示「还差 220 枚星币」。
+
+
+### 13.5 公网部署（Lv.1–Lv.10，version 8）
+- 从提交 `7f15cd8` 快照重新打包（150 文件 / 101,117,517 字节解包，包体 70,420,953 字节），部署 `deploymentId 2133500459919065088`（version 8）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check` 返回 live/200；线上 `/` 200 且引用 `assets/app.352ead2c25.js` 与 `assets/app.8890e853b5.css`，JS 资源 200（738,777 字节，含 Lv.1–10 升级逻辑），`/api/health` 200（sqlite），封禁路径 404。
+- `npm run verify`：通过（130/130 资源、3/3 hybrid 3D 模型、安全构建 `app.352ead2c25.js`）；`npm run qa:v23`：31/31 通过（含 Lv.10 逐级费用、满级禁用、加成 +5.4s、云存档等级 1–10 白名单）。
