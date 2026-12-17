@@ -1,0 +1,211 @@
+{
+  "checks": [
+    {
+      "name": "boot removed + menu rendered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "audio bank decoded (sound ready)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "settings page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "quality switch to medium",
+      "pass": true,
+      "detail": "medium"
+    },
+    {
+      "name": "quality switch to high",
+      "pass": true,
+      "detail": "high"
+    },
+    {
+      "name": "fps meter visible",
+      "pass": true,
+      "detail": "— FPS · 高"
+    },
+    {
+      "name": "help page from settings",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "help lists controls + items",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "back to settings",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "back to menu",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "daily page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "look page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "photo page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "photo pose toggles",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "photo download generated",
+      "pass": true,
+      "detail": "大王 · 藍調玫瑰 · 旺角.png"
+    },
+    {
+      "name": "back from photo to look",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "localStorage persisted look=0",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "localStorage restored look=1",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "board page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "insufficient funds message",
+      "pass": true,
+      "detail": "紫荊流金\n\n绛红鎏金 · 紫荆花雨\n\n260\n还差 260 枚"
+    },
+    {
+      "name": "board trial active",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "flight page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "equip flight partner 1",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "intro state entered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "play state entered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "HUD shows zone/meters/score",
+      "pass": true,
+      "detail": "旺角 | 18 m | 000018 | 2 | 空格"
+    },
+    {
+      "name": "pause page on Escape",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "help reachable from pause",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "exit confirm dialog",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "settle returns to menu",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "run saved races>=1 and balance>0",
+      "pass": true,
+      "detail": "races=1 balance=2"
+    },
+    {
+      "name": "stats page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "ticket page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no external requests",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console/page errors",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": [],
+  "requests": [
+    "/",
+    "/assets/betta-DsOaQlMK.png",
+    "/assets/blue-rose-CBKbfkJM.glb",
+    "/assets/deck-icons-CXhHO2YB.webp",
+    "/assets/decks-Dmr7tYh2.png",
+    "/assets/encore-expression-BdBNYOGn.webp",
+    "/assets/engine-CvV9xNlS.js",
+    "/assets/hk-transit-D58iSbyo.png",
+    "/assets/hk-windows-2d95j4Kb.webp",
+    "/assets/index-C9I0bkVi.css",
+    "/assets/index-Dee0T0XJ.js",
+    "/assets/jade-dumpling-DoiR7NrL.glb",
+    "/assets/jade-icon-hHxqk_mC.webp",
+    "/assets/jiaozi-DSlwE_bg.png",
+    "/assets/journeys-B24yHBOw.png",
+    "/assets/last-ferry-Ci455etS.webp",
+    "/assets/math-and-geometry-D1TdBxTO.js",
+    "/assets/melody-B2SFoUNW.glb",
+    "/assets/melody-expression-BXhhCSv7.webp",
+    "/assets/melody-portraits-Co7YSEYd.webp",
+    "/assets/moonwing-Dg9LlZ-8.glb",
+    "/assets/neighbours-DoDnNklN.png",
+    "/assets/night-foley-BKa8I_26.wav",
+    "/assets/outfit-latin-wght-normal-Bc-8i84L.woff2",
+    "/assets/rose-expression-BgY3wbAt.webp",
+    "/assets/street-cast-CjJ8Ov_R.png",
+    "/assets/title-CVcMYkEd.png",
+    "/assets/treasures-Dtt02Rd7.webp",
+    "/assets/wing-icon-TDUlIP3o.webp"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "midnight-melody-night-run-replica",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Non-official study replica of 霓虹夜跑 · Midnight Melody (source: midnight-melody-night-run.jaoz9657.chatgpt.site)",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "verify": "node scripts/verify.mjs",
+    "manifest": "node scripts/make-manifest.mjs",
+    "qa": "python tools/qa.py"
+  }
+}

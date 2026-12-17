@@ -1,0 +1,302 @@
+{
+  "source": "https://midnight-melody-night-run.jaoz9657.chatgpt.site/",
+  "capturedAt": "2026-12-16T16:22:29.379Z",
+  "note": "Evidence tree (mirror/) and local runtime tree (assets/, index.html) captured from the public static deployment. Runtime index.html only drops the Cloudflare beacon script and adds noindex/attribution meta.",
+  "files": [
+    {
+      "path": "mirror/assets/betta-DsOaQlMK.png",
+      "bytes": 2295914,
+      "sha256": "0fac8b9a22c65d84c8783bd7b9bf5d6607b939b592ec4f8003fed8e68e58a3cb"
+    },
+    {
+      "path": "mirror/assets/blue-rose-CBKbfkJM.glb",
+      "bytes": 7609356,
+      "sha256": "6041834ad6a4af976cbe1582c10392101d22a7acedb13a021da80582addd4750"
+    },
+    {
+      "path": "mirror/assets/deck-icons-CXhHO2YB.webp",
+      "bytes": 109498,
+      "sha256": "efeda3a40d4ed8aee635e645f8ac4fc570c7fe457ecc0ef762b0621dc6fb16be"
+    },
+    {
+      "path": "mirror/assets/decks-Dmr7tYh2.png",
+      "bytes": 2906657,
+      "sha256": "75286103d972f23debf3fdebd45655def21f4750ae1dd756108b331a9e84ab76"
+    },
+    {
+      "path": "mirror/assets/encore-expression-BdBNYOGn.webp",
+      "bytes": 142484,
+      "sha256": "85d78a6163f0616eb5fd7e15469a1ffaee85a18c06a2d62a16c913099a597e6d"
+    },
+    {
+      "path": "mirror/assets/engine-CvV9xNlS.js",
+      "bytes": 390622,
+      "sha256": "9b5fb85cf73eee709493753533afd1735253653fbff8d88b2735161fdefc1127"
+    },
+    {
+      "path": "mirror/assets/hk-transit-D58iSbyo.png",
+      "bytes": 2795714,
+      "sha256": "05276f2687dd7f6934f1b43b6e1d4569b09925ee246c4d1c73789c6e2c413b1b"
+    },
+    {
+      "path": "mirror/assets/hk-windows-2d95j4Kb.webp",
+      "bytes": 1885574,
+      "sha256": "eb368736dcd4935d1b2fd19e09dc07fabd9a3520d275926c10f1e8e9cfd2e10f"
+    },
+    {
+      "path": "mirror/assets/index-C9I0bkVi.css",
+      "bytes": 60820,
+      "sha256": "e23c5ac7cc01e875ce2bff48c4da27f400442bed264f97275aa7b9de38701dd2"
+    },
+    {
+      "path": "mirror/assets/index-Dee0T0XJ.js",
+      "bytes": 437520,
+      "sha256": "43d3915f95aa1d2459159a53fbda98d5d7a0fce708ee156da34c441c3542d6f1"
+    },
+    {
+      "path": "mirror/assets/jade-dumpling-DoiR7NrL.glb",
+      "bytes": 1419088,
+      "sha256": "da07f7c3b5b4ff999d2f0bfcfa99d4700d221ccf551a832bde65d8d52029322c"
+    },
+    {
+      "path": "mirror/assets/jade-icon-hHxqk_mC.webp",
+      "bytes": 10898,
+      "sha256": "cc27a452dc61e90b11c843706bd5017fb49a3fd6c8d405c544419add5fd72b1e"
+    },
+    {
+      "path": "mirror/assets/jiaozi-DSlwE_bg.png",
+      "bytes": 954678,
+      "sha256": "f3ef6fd81b2ada30bb61996fc293069350b837be9523299cdfae677d65ce8560"
+    },
+    {
+      "path": "mirror/assets/journeys-B24yHBOw.png",
+      "bytes": 3381160,
+      "sha256": "1c9238a39b7610627fdcee19ba00a827ea5d54e809510ccf53b2e1c0c90d0c6d"
+    },
+    {
+      "path": "mirror/assets/last-ferry-Ci455etS.webp",
+      "bytes": 103562,
+      "sha256": "e5a798dae8f25e6b6d657e5054192e810a0c07375b85be53532403f58daf3a98"
+    },
+    {
+      "path": "mirror/assets/math-and-geometry-D1TdBxTO.js",
+      "bytes": 242751,
+      "sha256": "18ffe4f4d33fae7e1f8cc830b5aeeb149b45336f0e828284e1bc83a7a13a46cd"
+    },
+    {
+      "path": "mirror/assets/melody-B2SFoUNW.glb",
+      "bytes": 11736180,
+      "sha256": "8b54176bccc444dbdb789ec906b7b1daaf1486fc9b1b0e234386e149c4360cf7"
+    },
+    {
+      "path": "mirror/assets/melody-expression-BXhhCSv7.webp",
+      "bytes": 514002,
+      "sha256": "877ea86c95393e845b15616658bc4579cef0640c46f0174eec3efc06a28804bc"
+    },
+    {
+      "path": "mirror/assets/melody-portraits-Co7YSEYd.webp",
+      "bytes": 116614,
+      "sha256": "459389508fcc7abfb993186c356c974410460ca04c4cec94d4cb4b13134b8b3a"
+    },
+    {
+      "path": "mirror/assets/moonwing-Dg9LlZ-8.glb",
+      "bytes": 2650860,
+      "sha256": "bde41eb1ccb7fd5f2e8e883a0e4bfbf7ea1d050c4b7501123478e440b15460bc"
+    },
+    {
+      "path": "mirror/assets/neighbours-DoDnNklN.png",
+      "bytes": 2220439,
+      "sha256": "3fc57b12e99d7e1c31edc2a64df5f0cf15b2716fe52b5b10c77060ce6d835afd"
+    },
+    {
+      "path": "mirror/assets/night-foley-BKa8I_26.wav",
+      "bytes": 1527724,
+      "sha256": "a711cac4ede7f437e10701a9a521280f61f2190fa2c35fc3a3dd4a53f0c40c99"
+    },
+    {
+      "path": "mirror/assets/outfit-latin-ext-wght-normal-DdQaqQDo.woff2",
+      "bytes": 14808,
+      "sha256": "0f53d1c03b3918d744a843b5039001ee31695ca1e255e3914188df81beb461e9"
+    },
+    {
+      "path": "mirror/assets/outfit-latin-wght-normal-Bc-8i84L.woff2",
+      "bytes": 32292,
+      "sha256": "6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887"
+    },
+    {
+      "path": "mirror/assets/rose-expression-BgY3wbAt.webp",
+      "bytes": 318050,
+      "sha256": "a4ce0bb30cafd4507aed1a71aaca20822264afcb93525970563bc2531ea8ed94"
+    },
+    {
+      "path": "mirror/assets/street-cast-CjJ8Ov_R.png",
+      "bytes": 2094891,
+      "sha256": "3ac38f5e8544c1eacf203587a210ce2cf3a823cf7a9df48708b2201757e8939a"
+    },
+    {
+      "path": "mirror/assets/title-CVcMYkEd.png",
+      "bytes": 1686990,
+      "sha256": "1289d83f92e0d9f77ed5887165f6920cd2d1e95541b1db11045c0259f44d0b1f"
+    },
+    {
+      "path": "mirror/assets/treasures-Dtt02Rd7.webp",
+      "bytes": 574982,
+      "sha256": "a04d1df984f2ca15512f84ba30223c577f3d255a8a2574fee2b9678d7c7ceda3"
+    },
+    {
+      "path": "mirror/assets/wing-icon-TDUlIP3o.webp",
+      "bytes": 14052,
+      "sha256": "e93ba5e0521e1c297069d58c2a23c5accfb4d5bdde106ef32c6f97e51ad1dfe6"
+    },
+    {
+      "path": "mirror/index.html",
+      "bytes": 2814,
+      "sha256": "3fc79d449ab92a1a39dfc5941972dca7bdf1213b8ac52c042dd961cad539f8d9"
+    },
+    {
+      "path": "assets/betta-DsOaQlMK.png",
+      "bytes": 2295914,
+      "sha256": "0fac8b9a22c65d84c8783bd7b9bf5d6607b939b592ec4f8003fed8e68e58a3cb"
+    },
+    {
+      "path": "assets/blue-rose-CBKbfkJM.glb",
+      "bytes": 7609356,
+      "sha256": "6041834ad6a4af976cbe1582c10392101d22a7acedb13a021da80582addd4750"
+    },
+    {
+      "path": "assets/deck-icons-CXhHO2YB.webp",
+      "bytes": 109498,
+      "sha256": "efeda3a40d4ed8aee635e645f8ac4fc570c7fe457ecc0ef762b0621dc6fb16be"
+    },
+    {
+      "path": "assets/decks-Dmr7tYh2.png",
+      "bytes": 2906657,
+      "sha256": "75286103d972f23debf3fdebd45655def21f4750ae1dd756108b331a9e84ab76"
+    },
+    {
+      "path": "assets/encore-expression-BdBNYOGn.webp",
+      "bytes": 142484,
+      "sha256": "85d78a6163f0616eb5fd7e15469a1ffaee85a18c06a2d62a16c913099a597e6d"
+    },
+    {
+      "path": "assets/engine-CvV9xNlS.js",
+      "bytes": 390622,
+      "sha256": "9b5fb85cf73eee709493753533afd1735253653fbff8d88b2735161fdefc1127"
+    },
+    {
+      "path": "assets/hk-transit-D58iSbyo.png",
+      "bytes": 2795714,
+      "sha256": "05276f2687dd7f6934f1b43b6e1d4569b09925ee246c4d1c73789c6e2c413b1b"
+    },
+    {
+      "path": "assets/hk-windows-2d95j4Kb.webp",
+      "bytes": 1885574,
+      "sha256": "eb368736dcd4935d1b2fd19e09dc07fabd9a3520d275926c10f1e8e9cfd2e10f"
+    },
+    {
+      "path": "assets/index-C9I0bkVi.css",
+      "bytes": 60820,
+      "sha256": "e23c5ac7cc01e875ce2bff48c4da27f400442bed264f97275aa7b9de38701dd2"
+    },
+    {
+      "path": "assets/index-Dee0T0XJ.js",
+      "bytes": 437520,
+      "sha256": "43d3915f95aa1d2459159a53fbda98d5d7a0fce708ee156da34c441c3542d6f1"
+    },
+    {
+      "path": "assets/jade-dumpling-DoiR7NrL.glb",
+      "bytes": 1419088,
+      "sha256": "da07f7c3b5b4ff999d2f0bfcfa99d4700d221ccf551a832bde65d8d52029322c"
+    },
+    {
+      "path": "assets/jade-icon-hHxqk_mC.webp",
+      "bytes": 10898,
+      "sha256": "cc27a452dc61e90b11c843706bd5017fb49a3fd6c8d405c544419add5fd72b1e"
+    },
+    {
+      "path": "assets/jiaozi-DSlwE_bg.png",
+      "bytes": 954678,
+      "sha256": "f3ef6fd81b2ada30bb61996fc293069350b837be9523299cdfae677d65ce8560"
+    },
+    {
+      "path": "assets/journeys-B24yHBOw.png",
+      "bytes": 3381160,
+      "sha256": "1c9238a39b7610627fdcee19ba00a827ea5d54e809510ccf53b2e1c0c90d0c6d"
+    },
+    {
+      "path": "assets/last-ferry-Ci455etS.webp",
+      "bytes": 103562,
+      "sha256": "e5a798dae8f25e6b6d657e5054192e810a0c07375b85be53532403f58daf3a98"
+    },
+    {
+      "path": "assets/math-and-geometry-D1TdBxTO.js",
+      "bytes": 242751,
+      "sha256": "18ffe4f4d33fae7e1f8cc830b5aeeb149b45336f0e828284e1bc83a7a13a46cd"
+    },
+    {
+      "path": "assets/melody-B2SFoUNW.glb",
+      "bytes": 11736180,
+      "sha256": "8b54176bccc444dbdb789ec906b7b1daaf1486fc9b1b0e234386e149c4360cf7"
+    },
+    {
+      "path": "assets/melody-expression-BXhhCSv7.webp",
+      "bytes": 514002,
+      "sha256": "877ea86c95393e845b15616658bc4579cef0640c46f0174eec3efc06a28804bc"
+    },
+    {
+      "path": "assets/melody-portraits-Co7YSEYd.webp",
+      "bytes": 116614,
+      "sha256": "459389508fcc7abfb993186c356c974410460ca04c4cec94d4cb4b13134b8b3a"
+    },
+    {
+      "path": "assets/moonwing-Dg9LlZ-8.glb",
+      "bytes": 2650860,
+      "sha256": "bde41eb1ccb7fd5f2e8e883a0e4bfbf7ea1d050c4b7501123478e440b15460bc"
+    },
+    {
+      "path": "assets/neighbours-DoDnNklN.png",
+      "bytes": 2220439,
+      "sha256": "3fc57b12e99d7e1c31edc2a64df5f0cf15b2716fe52b5b10c77060ce6d835afd"
+    },
+    {
+      "path": "assets/night-foley-BKa8I_26.wav",
+      "bytes": 1527724,
+      "sha256": "a711cac4ede7f437e10701a9a521280f61f2190fa2c35fc3a3dd4a53f0c40c99"
+    },
+    {
+      "path": "assets/outfit-latin-ext-wght-normal-DdQaqQDo.woff2",
+      "bytes": 14808,
+      "sha256": "0f53d1c03b3918d744a843b5039001ee31695ca1e255e3914188df81beb461e9"
+    },
+    {
+      "path": "assets/outfit-latin-wght-normal-Bc-8i84L.woff2",
+      "bytes": 32292,
+      "sha256": "6c18d579fd87c3776be068b762cbc83fde3acb543d49eabd3ade842eb987e887"
+    },
+    {
+      "path": "assets/rose-expression-BgY3wbAt.webp",
+      "bytes": 318050,
+      "sha256": "a4ce0bb30cafd4507aed1a71aaca20822264afcb93525970563bc2531ea8ed94"
+    },
+    {
+      "path": "assets/street-cast-CjJ8Ov_R.png",
+      "bytes": 2094891,
+      "sha256": "3ac38f5e8544c1eacf203587a210ce2cf3a823cf7a9df48708b2201757e8939a"
+    },
+    {
+      "path": "assets/title-CVcMYkEd.png",
+      "bytes": 1686990,
+      "sha256": "1289d83f92e0d9f77ed5887165f6920cd2d1e95541b1db11045c0259f44d0b1f"
+    },
+    {
+      "path": "assets/treasures-Dtt02Rd7.webp",
+      "bytes": 574982,
+      "sha256": "a04d1df984f2ca15512f84ba30223c577f3d255a8a2574fee2b9678d7c7ceda3"
+    },
+    {
+      "path": "assets/wing-icon-TDUlIP3o.webp",
+      "bytes": 14052,
+      "sha256": "e93ba5e0521e1c297069d58c2a23c5accfb4d5bdde106ef32c6f97e51ad1dfe6"
+    }
+  ]
+}
