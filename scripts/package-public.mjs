@@ -17,7 +17,7 @@ async function main() {
   const check = process.argv.includes('--check');
   if (check) {
     const manifest = JSON.parse(await readFile(join(ROOT, 'build/secure-manifest.json'), 'utf8'));
-    const inputs = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
+    const inputs = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/sync.js', 'mod/pk.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
     for (const rel of inputs) {
       const hash = sha256(await readFile(join(ROOT, rel)));
       if (manifest.inputs[rel] !== hash) throw new Error(`secure build is stale: ${rel} changed; run npm run build:secure`);
@@ -80,7 +80,7 @@ async function main() {
 
 async function mainCheckFresh() {
   const manifest = JSON.parse(await readFile(join(ROOT, 'build/secure-manifest.json'), 'utf8'));
-  const inputs = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
+  const inputs = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/sync.js', 'mod/pk.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
   for (const rel of inputs) {
     const hash = sha256(await readFile(join(ROOT, rel)));
     if (manifest.inputs[rel] !== hash) throw new Error(`secure build is stale: ${rel} changed; run npm run build:secure`);

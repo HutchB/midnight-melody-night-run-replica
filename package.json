@@ -20,7 +20,8 @@
     "qa:prod": "python tools/prod-qa.py",
     "qa:mobile": "python tools/v21-mobile.py",
     "build:accessories": "python scripts/add-accessories.py",
-    "voices:generate": "python scripts/generate-voices.py"
+    "voices:generate": "python scripts/generate-voices.py",
+    "build:wonton3d": "node scripts/build-wonton-3d.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

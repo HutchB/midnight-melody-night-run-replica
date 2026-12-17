@@ -352,3 +352,31 @@ npm run package:public            # 生成/刷新 dist/（已在 .gitignore）
 - 首次部署（12:17）后，将语音、烘焙 3D 配件与最新安全构建（`app.f6a54a7ece.js`）重新打包 stage（`package.json` 记录 73 文件 / 94,143,414 字节解包）并二次部署（deploymentId `2133424406646218752`，status success）；随后为放行平台徽标图标域微调 `img-src` 并再次部署（deploymentId `2133426943369666560`，status success），线上已是最新版本。
 - 公网真实 CSP 无绕过探测（Playwright）：`data-mod-ready=true`、`window.__MM/__MOD` 均为 `undefined`、只加载 `app.f6a54a7ece.js` 与平台注入的 `zcode-site.js`、4 个悬浮按钮；切换「星仔」后底部字幕出现「星仔「星仔上線！今晚同你追住啲星跑！」Kitta · 粤语少年」，请求 `assets/voice-star-start.mp3`；页面右下角显示 ZCode 平台徽标。平台注入的 `https://zcode.z.ai/favicon-48x48.png` 图标因 CSP 被拦，已把该平台图标域加入 `img-src`（不改动其它 CSP 指令）。
 - 说明：ZCode Sites 单实例 `$DATA_DIR` 为临时存储，实例回收/重启会清空排行榜数据；若需永久榜单要接入外部数据库。
+
+---
+
+## 11. 丸仔全新 Blender 3D 建模验收（2026-12-17）
+
+### 11.1 建模与构建
+
+- 下载并解压 **Blender 4.5.4 LTS** Windows x64 便携版（381.4 MB zip → 忽略目录 `tools/_tmp/blender/`，不提交仓库）。
+- 新增 `scripts/build-new-character-blender.py`：导入 `mirror/assets/melody-B2SFoUNW.glb` 仅保留 151 根原骨骼；删除原网格后用纯 Python 程序化生成全新角色（头/耳朵/分层大眼/眉/腮红/微笑/短发/呆毛/脖子/奶油衬衫/红夹克/翻领/金扣/鱼蛋胸章/松石绿短裤/腿/白袜/红白球鞋/手/鱼蛋碗帽含汤、鱼蛋、葱花、筷子）；每个部件绑定对应原骨骼顶点组（权重 1.0），合并为单一蒙皮网格并导出 `assets/char-wonton.glb`。
+- 产物：`assets/char-wonton.glb` **1,621,664 字节**，27,991 顶点 / 29,984 面，1 个 mesh、30 个 PBR 材质 primitive，1 个 skin（151 joints），无动画，关键骨骼（pelvis/chest/head/upper_r/elbow_r/palm_r/hip_r/knee_r/ankle_r/toe_r）齐全。sha256 `25c87aa9907882da2e64b57b1889f50939ed917054df95a3fff495d8644eb34a`。
+- `scripts/add-accessories.py` 跳过丸仔，其余 8 个换色角色仍烘焙 66 个配件；`scripts/verify.mjs` 检查 `3D accessories (8 chars) : 8/8 characters (66 baked parts)` 与 `3D custom model (Blender): wonton OK (30 primitives, 151 bones, 30 materials, 27991 verts)`（均通过）。
+
+### 11.2 自测与渲染
+
+- Blender Cycles CPU 自检渲染 5 张：`screenshots/wonton-3d/wonton-new-{front,three,back,side,face}.png`；首轮预览发现球体旋转+平移顺序导致刘海/眉毛飞出，以及碗帽过高、翻领过大、嘴型生硬，修正后定稿。
+- 游戏接入：`mod/content.js` 加 `custom: true` / `modelNote`；`mod/gameplay.js#ensureRig` 对 `custom` 多材质蒙皮网格：遍历 30 个 `SkinnedMesh`，跳过 `hero.outfit.fit()`（新网格无 `_fabric` 顶点属性与 Melody 表情 UV），按几何包围盒最低点（鞋底 primitive）升序挑选并重命名为 `MelodyOriginal` 以满足原版 `Rig` 的接触探针；其余 rig 挂载/切换逻辑不变。
+- 游戏内实拍：`screenshots/wonton-3d/wonton-game-menu.png`（主菜单展示姿态）、`wonton-game-run.png`（跑酷背面，鱼蛋碗帽俯视可见）、`wonton-game-board.png`（悬浮滑板 + 护盾）；0 页面/控制台错误。单页自动化 `tools/_tmp/test-wonton.py` 校验：`isSkinned=true, prims=30, sel=2, rigs=3`，F12 无报错；`test-wonton-actions.py` 开跑 + 空格滑板后 `shield≈21.4`、0 错误。
+- 说明：本验收期间工作区同时存在并行任务（PK 对战 / 云存档 / 在线统计）的未提交改动；合并状态下 `npm run verify` 通过（v2 模块+资源 52/52 + 3D 两项检查通过），`v21-qa` 的单页/3D 断言均通过，但双浏览器上下文测试受本机 SwiftShader 软件 WebGL 资源限制出现第二上下文启动超时（与 3D 模型无关，另有并行 PK QA 脚本覆盖）。丸仔 3D 功能在单页/游戏内已验证；最终合并提交以当前工作区为准。
+
+### 11.3 复现
+
+```bash
+# 需本机有便携 Blender 4.5.x（见 docs/WONTON_3D_MODEL.md §2）
+tools/_tmp/blender/blender-4.5.4-windows-x64/blender.exe -b \
+  --python scripts/build-new-character-blender.py -- \
+  --out assets/char-wonton.glb --render screenshots/wonton-3d
+npm run verify
+```

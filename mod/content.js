@@ -64,6 +64,8 @@ export const CHARACTERS = [
     boardNote: '蒸汽尾焰与暖橙 HUD；可叠加任意滑板属性',
     avatar: 'assets/avatar-wonton.webp',
     glb: 'assets/char-wonton.glb',
+    custom: true,
+    modelNote: '全新 Blender 3D 建模（非换色）',
     expr: 1,
     sfx: 'wonton',
     trail: 'steam',

@@ -6,7 +6,7 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 
 | 类别 | 数量 | 位置 |
 |---|---:|---|
-| 角色 | 10（大王 Melody 含 2 套衣橱造型 + 9 名同骨架换色角色，各带烘焙 3D 配件与 Kitta 语音） | 主菜单「角色」 |
+| 角色 | 10（大王 Melody 2 套造型 + 丸仔全新 Blender 全身建模 + 8 名同骨架换色角色带烘焙 3D 配件；全员 Kitta 语音） | 主菜单「角色」 |
 | 滑板 | 10（4 原版 + 6 新增），全部带属性加成 | 主菜单「装备 → 滑板」 |
 | 飞行器 | 10（2 原版 + 8 新增），全部带属性加成 | 主菜单「装备 → 飞行器」 |
 | 道具/彩蛋图鉴 | 12（8 原版道具 + 4 彩蛋小食） | 主菜单「装备 → 道具 / 彩蛋」 |
@@ -30,9 +30,14 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 | 夜莺 | 节拍·精准 | 每次正拍/擦身额外 +10 分（受双倍倍率影响） | 夜莺啼鸣+拨弦 | 音符光点；青柠粉 |
 
 - **按需加载**：启动时只加载原版 2 个 rig；选择其他角色时才加载对应 `assets/char-*.glb`（约 3.7–5.7 MB），复用到 `hero.rigs` 后由原版 `nl / Cr / u1` 动作引擎驱动，跑、跳、翻滚、滑板、飞行、踉跄、撞车、结算坐姿与 Melody 完全同源。
-- **3D 模型来源**：`scripts/build-characters.py` 读取原始 `melody` / `blue-rose` GLB，将内嵌 4096² 贴图降到 1536²/2048² 后用 HSV 分区调色板重新着色（保护肤色/五官，单独映射暖色/牛仔蓝/深色发丝），再重打包 GLB；头像由 `melody-portraits` 同规则着色生成。随后 `scripts/add-accessories.py` 以纯 Python 程序化建模，把 74 个 3D 网格（帽子/光环/翅膀/背包/星星/勺子等，带法线与 PBR 材质）追加进 GLB，挂在原骨架 `head` / `chest` 骨骼节点下，随程序化动作一起运动。**角色仍是同骨架换色 + 烘焙 3D 配件的组合，不是全新雕刻的全身网格**（详见 §6）。
+- **3D 模型来源**：丸仔（Wonton）已由 `scripts/build-new-character-blender.py` 在 Blender 4.5.4 LTS 中**从零建模**（全新全身网格、30 个 PBR 材质 primitive、27,991 顶点、151 根原骨骼），不再使用换色+配件流程（详见 §2.1 与 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)）。其余 8 名角色由 `scripts/build-characters.py` 读取原始 `melody` / `blue-rose` GLB 重着色贴图并重打包；再由 `scripts/add-accessories.py` 追加 66 个烘焙 3D 网格配件（挂 `head` / `chest` 骨骼下）。
 - **角色语音（Kitta Audio）**：10 名角色各 2 条 MP3（起跑 `start` / 终点 `finish`），由 `scripts/generate-voices.py` 调用 `POST https://fishaudio.org/api/open/v1/speech/tts` 生成；Key 只从环境变量 `FISHAUDIO_API_KEY` 读取，不入库、不出现在前端。`mod/content.js` 的 `CHARACTER_VOICES` 保存文本/音色/文件路径；`mod/audio.js#voice()` 播放并受静音与音效滑杆控制；`mod/app.js` 在 `go` / `finish` 事件触发，角色切换时自动试听起跑语音，角色面板提供两个试听按钮与底部字幕条。粤语角色：大王 Melody、丸仔、红Van、星仔、蛋挞、叮叮；普通话角色：月白、茶茶、糖水、夜莺。
 - 熟练度：每完成一局累计局数与里程，Lv = 1 + floor(局数 / 3)；存档在 `meta.mastery`。
+
+### 2.1 模型差异（2026-12-17 更新）
+
+- **丸仔（Wonton）**：已替换为**全新 Blender 从零建模的全身 3D 角色**：`scripts/build-new-character-blender.py` 用 Blender 4.5.4 LTS 程序化生成头、分层五官、栗色短发、红夹克、奶油衬衫、鱼蛋胸章、松石绿短裤、白袜红白球鞋与蓝白瓷鱼蛋碗帽；30 个 PBR 材质 primitive、27,991 顶点、151 根原骨骼、无动画（直接复用原版动作）。`mod/content.js` 标记 `custom: true`；`mod/gameplay.js#ensureRig` 对多 primitive 蒙皮网格走标准 PBR 材质分支（跳过原版 Melody face-shader，挑选含鞋底的 primitive 命名为 `MelodyOriginal` 供脚底接触探针使用）。
+- **其余 8 名新角色**：仍是原骨架换色 + `scripts/add-accessories.py` 烘焙 66 个挂骨骼 3D 配件（不再包含丸仔）。详见 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)。
 
 ## 3. 装备系统（10 滑板 + 10 飞行器 + 道具）
 
@@ -150,7 +155,7 @@ qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供�
 ### 6.1 当前是怎么实现的
 
 - 渲染：目标站使用 Three.js r178 + 自研后期/材质/骨骼动画（程序化，无动画 clip）；角色由蒙皮 GLB + 表情贴图 shader + 命名骨骼驱动。
-- 我们的新角色分三层：**换色**（脚本重着色 GLB 内嵌贴图 + 头像）、**烘焙 3D 配件**（纯 Python 程序化生成 74 个 3D 网格追加进 GLB，挂在 `head`/`chest` 骨骼下：月白光环+冰翼、丸仔鱼蛋碗帽、茶茶珍珠奶茶背包、红Van司机帽+小巴背包、星仔星环+彗星、蛋挞鸡蛋仔帽、叮叮电车铃帽+路线牌、糖水糖水杯帽+勺子、夜莺羽冠+羽翼）、**绑定复用**（懒加载到原 `hero.rigs` 由原动画引擎驱动）。因此准确说是「同骨架换色 + 专属 3D 造型配件 + 新人设、被动、音色、Kitta 语音、拖尾」，基础身体/脸型仍共享原蒙皮，不是从零雕刻的全新全身模型。
+- 丸仔已升级为**从零重建的全身 3D 模型**：Blender 程序化建模（圆脸大眼五官、栗色短发、红夹克、奶油衬衫、金扣、鱼蛋胸章、松石绿短裤、白袜红白球鞋、鱼蛋碗帽）+ 原 151 根骨骼绑定，由 `mod/gameplay.js` 的 `custom` 分支跳过原版 Melody face-shader、按标准 PBR 材质渲染并复用原版全部动作（详见 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)）。其余 8 名角色仍是「同骨架换色 + 烘焙 3D 配件（66 个）+ 新人设/被动/音色/Kitta 语音/拖尾」。
 
 ### 6.2 要做真正全新的 3D 角色，需要你提供以下任意一种
 
@@ -172,7 +177,7 @@ qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供�
 
 ```bash
 npm start                   # 自动重建开发用 v2 bridge，启动生产入口 http://127.0.0.1:4173/
-npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 50 个扩展文件 + 9/9 角色 74 个 3D 配件 + 安全构建校验
+npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 52 个扩展文件 + 8/8 换色角色 66 个配件 + 丸仔全新 3D 模型 + 安全构建校验
 npm run build:secure        # 修改 mod/* 后重建合并混淆的安全包（需 npm install）
 npm run package:public      # 生成 dist/ 纯部署目录
 npm run qa                  # 原版 35 项回归（生产入口）
@@ -188,7 +193,7 @@ FISHAUDIO_API_KEY=... npm run voices:generate   # 可选：重新生成 20 条 K
 
 ## 8. 边界与下一步
 
-- 9 名新角色是同骨架换色 + 烘焙 3D 配件组合；真正全新全身网格需按 §6.2 提供参考图/模型或图生 3D 额度。
+- 丸仔已是全新 Blender 全身 3D 模型；其余 8 名仍是同骨架换色 + 烘焙 3D 配件组合，如需同样升级可按 §6.2 方案 A 继续（免费 Blender 管线，可全部交给 agent 设计/建模/测试）。
 - 新增滑板/飞行器复用原版 3D 板模/坐骑模（base 映射）+ 叠加属性与拖尾；全新 3D 模型需另做。
 - 全服榜已随站点部署到 ZCode Sites（<https://midnight-melody-run-2sj6.zai.site>）；云端 `$DATA_DIR` 为临时存储，实例回收后榜单会清零；永久化需接外部数据库。
 - 场景主题是环境与粒子级换肤，不新增第 4 个街区几何。

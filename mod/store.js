@@ -71,6 +71,7 @@ function defaultLocalBoard() {
 export class ModStore {
   constructor(mm) {
     this.mm = mm;
+    this.onSave = null;
     this.meta = this.loadMeta();
     this.localBoard = this.loadLocalBoard();
     this.weekKey = isoWeekKey();
@@ -125,6 +126,7 @@ export class ModStore {
   saveMeta() {
     this.meta.updatedAt = Date.now();
     writeJson(META_KEY, this.meta);
+    this.onSave?.();
   }
 
   saveLocalBoard() {

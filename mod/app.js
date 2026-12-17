@@ -9,6 +9,8 @@ import { LeaderboardClient } from './online.js';
 import { GameplayExtension } from './gameplay.js';
 import { FxOverlay } from './fx.js';
 import { ModUI } from './ui.js';
+import { SaveSync, PresenceClient } from './sync.js';
+import { PkController } from './pk.js';
 
 export async function bootMod(mm, { debug = false } = {}) {
   if (!mm || mm.version < 2) {
@@ -19,9 +21,20 @@ export async function bootMod(mm, { debug = false } = {}) {
   const audio = new ModAudio(mm, store);
   const themes = new ThemeManager(mm, store);
   const online = new LeaderboardClient(store);
+  const sync = new SaveSync(mm, store, online);
+  try {
+    if (await sync.hydrate()) {
+      window.location.reload();
+      return null;
+    }
+  } catch {
+    /* offline: keep local cache */
+  }
   let ui = null;
   let gameplay = null;
   let fx = null;
+  let pk = null;
+  let presence = null;
 
   const hooks = {
     onCue(event, data, run) {
@@ -69,17 +82,32 @@ export async function bootMod(mm, { debug = false } = {}) {
     },
     onRunFinished(summary) {
       if (ui?.view === 'leaderboard') ui.loadLeaderboard();
+      sync.requestPush(300);
       void summary;
+    },
+    onRunFrame(run) {
+      pk?.onPlayFrame(run);
+    },
+    onPkRunFinished(summary) {
+      pk?.onRunFinished(summary);
     },
   };
 
   gameplay = new GameplayExtension(mm, store, audio, online, hooks);
   fx = new FxOverlay(mm, store, gameplay, themes);
   ui = new ModUI(mm, store, gameplay, audio, themes, fx, online);
+  pk = new PkController(mm, store, online, gameplay, audio);
+  pk.attachUI(ui);
+  pk.captureInvite();
+  presence = new PresenceClient(mm, store, online);
+  ui.attachServices({ sync, presence, pk });
 
   themes.apply(store.getTheme(), { silent: true });
   await gameplay.init();
   store.setCharacter(gameplay.activeId);
+
+  sync.start();
+  presence.start();
 
   online
     .flushPending()
@@ -89,7 +117,8 @@ export async function bootMod(mm, { debug = false } = {}) {
     .catch(() => {});
 
   document.documentElement.dataset.modReady = 'true';
-  const handle = { store, audio, themes, online, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID };
+  if (pk.pendingInviteCode) setTimeout(() => { if (!ui.view) ui.open('pk'); }, 300);
+  const handle = { store, audio, themes, online, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID, sync, presence, pk };
   if (debug) window.__MOD = handle;
   return handle;
 }

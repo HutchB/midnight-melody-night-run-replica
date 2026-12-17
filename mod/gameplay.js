@@ -32,6 +32,8 @@ export class GameplayExtension {
     this.lastCoreFlight = null;
     this.runBonus = this.freshRunBonus();
     this.lastTap = { t: 0, x: 0, y: 0 };
+    this.pkSeed = null;
+    this.pkCode = null;
     this.ready = false;
     this._raf = this.frame.bind(this);
   }
@@ -61,6 +63,17 @@ export class GameplayExtension {
     requestAnimationFrame(this._raf);
   }
 
+  // PK mode: force the route RNG seed so both racers get the same map.
+  setPkSeed(seed, code) {
+    this.pkSeed = Number.isFinite(seed) ? seed >>> 0 : null;
+    this.pkCode = code || null;
+  }
+
+  clearPkSeed() {
+    this.pkSeed = null;
+    this.pkCode = null;
+  }
+
   // ── Roster rigs (loaded on demand) ────────────────────────────────────────
   async ensureRig(id) {
     const def = CHARACTER_BY_ID[id];
@@ -73,15 +86,43 @@ export class GameplayExtension {
       const gltf = await new GLTFLoader().loadAsync(new URL(def.glb, document.baseURI).href);
       const scene = gltf.scene;
       let mesh = scene.getObjectByName('MelodyOriginal');
-      if (!mesh) {
+      if (def.custom) {
+        // Newly modeled Blender character: multi-material glTF → a group of
+        // SkinnedMesh primitives with standard PBR materials and no Melody
+        // face-shader pass. The engine's contact probe expects an object named
+        // 'MelodyOriginal' with geometry + skinIndex, so promote the primitive
+        // containing the lowest vertices (shoe soles) to that name.
+        const skinned = [];
         scene.traverse((o) => {
-          if (!mesh && o.isSkinnedMesh) mesh = o;
+          if (o.isSkinnedMesh) skinned.push(o);
         });
+        if (!skinned.length) throw new Error(`No skinned mesh in ${def.glb}`);
+        for (const sm of skinned) {
+          if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
+          sm.frustumCulled = false;
+        }
+        skinned.sort((a, b) => {
+          const dy = a.geometry.boundingBox.min.y - b.geometry.boundingBox.min.y;
+          if (Math.abs(dy) > 1e-4) return dy;
+          return b.geometry.attributes.position.count - a.geometry.attributes.position.count;
+        });
+        const pick = skinned[0];
+        if (scene.getObjectByName('MelodyOriginal') && scene.getObjectByName('MelodyOriginal') !== pick) {
+          scene.getObjectByName('MelodyOriginal').name = 'MelodyOriginalGroup';
+        }
+        pick.name = 'MelodyOriginal';
+        mesh = pick;
+      } else {
+        if (!mesh) {
+          scene.traverse((o) => {
+            if (!mesh && o.isSkinnedMesh) mesh = o;
+          });
+        }
+        if (!mesh) throw new Error(`No skinned mesh in ${def.glb}`);
+        mesh.frustumCulled = false;
+        await hero.outfit.fit(mesh.material, def.expr);
       }
-      if (!mesh) throw new Error(`No skinned mesh in ${def.glb}`);
       scene.name = `MelodyOriginal-${def.id}`;
-      mesh.frustumCulled = false;
-      await hero.outfit.fit(mesh.material, def.expr);
       scene.scale.setScalar(HeroScale);
       scene.visible = false;
       hero.root.add(scene);
@@ -288,6 +329,14 @@ export class GameplayExtension {
     const origReset = run.reset.bind(run);
     run.reset = (mode, ...args) => {
       const result = origReset(mode, ...args);
+      if (mode === 'intro' && this.pkSeed != null) {
+        try {
+          // origReset built a randomly seeded route; rebuild with PK seed.
+          run.route.reset(this.pkSeed, args[1] ?? 0);
+        } catch {
+          /* ignore */
+        }
+      }
       if (mode === 'intro') {
         this.runBonus = this.freshRunBonus();
         this.planEggs();
@@ -489,6 +538,7 @@ export class GameplayExtension {
         .catch((err) => self.hooks.onScoreFailed?.(err, summary));
 
       self.hooks.onRunFinished?.(summary, res, run);
+      self.hooks.onPkRunFinished?.(summary, res, run);
       return res;
     };
   }
@@ -498,7 +548,7 @@ export class GameplayExtension {
     const { profile } = this.mm;
     const char = this.activeChar();
     const eff = this.combined();
-    const seedBase = ((profile.data.races || 0) + 1) * 131 + hashString(char.id) + ((Date.now() / 600000) | 0);
+    const seedBase = this.pkSeed != null ? this.pkSeed >>> 0 : ((profile.data.races || 0) + 1) * 131 + hashString(char.id) + ((Date.now() / 600000) | 0);
     const rng = seededRandom(seedBase);
     const eggs = [
       { id: 'lemon-0', type: 'lemon', s: 132 + Math.floor(rng() * 44) },
@@ -598,5 +648,6 @@ export class GameplayExtension {
       }
     }
     this.audio.frame();
+    this.hooks.onRunFrame?.(run);
   }
 }

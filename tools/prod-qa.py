@@ -89,7 +89,7 @@ async def main():
                 if ready_attr:
                     break
                 await spage.wait_for_timeout(500)
-            ok('real CSP (no bypass): production bundle boots fully', ready_attr == 'true' and await spage.locator('.mod-fab-btn').count() == 4, {'modReady': ready_attr, 'fab': await spage.locator('.mod-fab-btn').count(), 'errors': serr[:2]})
+            ok('real CSP (no bypass): production bundle boots fully', ready_attr == 'true' and await spage.locator('.mod-fab-btn').count() == 5, {'modReady': ready_attr, 'fab': await spage.locator('.mod-fab-btn').count(), 'errors': serr[:2]})
             inline_blocked = False
             try:
                 await spage.add_script_tag(content='window.__inlineProbe = 1')

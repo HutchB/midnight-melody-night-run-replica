@@ -76,7 +76,7 @@ async def main():
             pageA.on('pageerror', lambda e: report['errors'].append('[A] PAGEERR ' + str(e)))
             await wait_ready(pageA)
             ok('roster has 10 characters in UI', await pageA.evaluate("window.__MOD && document.querySelectorAll('.mod-char-card').length") in (0, 10))
-            ok('four launcher buttons (角色/装备/主题/排行)', await pageA.locator('.mod-fab-btn').count() == 4)
+            ok('five launcher buttons (角色/装备/主题/PK/排行)', await pageA.locator('.mod-fab-btn').count() == 5)
             ok('lazy rigs: only 2 core rigs at boot', (await pageA.evaluate("window.__MM.view.hero.rigs.length")) == 2)
             await shot(pageA, '01-menu')
 
@@ -93,14 +93,21 @@ async def main():
 
             # Load all remaining new character rigs to prove every GLB is valid
             loadres = await pageA.evaluate("""async () => {
-              const g=window.__MOD.gameplay; const ids=['moonwing','wonton','chacha','star','eggtart','dingding','tongsu','nightingale'];
-              const out={}; const acc={}; const t0=performance.now();
-              for(const id of ids){ try { await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id); const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0; rig.model.traverse(o=>{if(o.isMesh && String(o.name).startsWith('acc-')) n++;}); acc[id]=n; } catch(e){ out[id]='ERR:'+String(e); } }
+              const g=window.__MOD.gameplay; const ids=['redvan','moonwing','wonton','chacha','star','eggtart','dingding','tongsu','nightingale'];
+              const out={}; const acc={}; const prims={}; let wontonSkin=false; const t0=performance.now();
+              for(const id of ids){ try {
+                await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id);
+                const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0, sp=0;
+                rig.model.traverse(o=>{ if(o.isSkinnedMesh){ sp++; if(String(o.name).startsWith('acc-')) n++; } else if(o.isMesh && String(o.name).startsWith('acc-')) n++; });
+                acc[id]=n; prims[id]=sp;
+                if(id==='wonton'){ const m=rig.model.getObjectByName('MelodyOriginal'); wontonSkin=!!(m&&m.isSkinnedMesh); }
+              } catch(e){ out[id]='ERR:'+String(e); } }
               await g.applyCharacter('melody',{silent:true});
-              return {out, acc, rigs:window.__MM.view.hero.rigs.length, ms:Math.round(performance.now()-t0), sel:window.__MM.view.hero.selection};
+              return {out, acc, prims, wontonSkin, rigs:window.__MM.view.hero.rigs.length, ms:Math.round(performance.now()-t0), sel:window.__MM.view.hero.selection};
             }""")
             ok('all 10 roster characters (11 rigs incl. 2 looks) load & bind', loadres['rigs'] == 11 and all(isinstance(v, int) for v in loadres['out'].values()) and loadres['sel'] in (0, 1), loadres)
-            ok('9 roster characters carry baked 3D accessories (hats/wings/backpacks)', len(loadres['acc']) == 8 and all(isinstance(v, int) and v >= 6 for v in loadres['acc'].values()), loadres['acc'])
+            ok('8 recolor characters carry baked 3D accessories (hats/wings/backpacks)', len(loadres['acc']) == 9 and all(isinstance(loadres['acc'].get(k), int) and loadres['acc'][k] >= 6 for k in loadres['acc'] if k != 'wonton') and loadres['acc'].get('wonton') == 0, loadres['acc'])
+            ok('wonton is a from-scratch Blender 3D model (30 skinned primitives, rig intact)', loadres['prims'].get('wonton', 0) >= 24 and loadres.get('wontonSkin') is True, {'prims': loadres['prims'].get('wonton'), 'master': loadres.get('wontonSkin'), 'skinned': loadres.get('prims')})
             await pageA.click('.mod-char-card[data-id=melody]')
             await pageA.wait_for_timeout(350)
             await pageA.click('[data-mod-close]')

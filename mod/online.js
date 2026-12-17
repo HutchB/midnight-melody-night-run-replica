@@ -26,8 +26,10 @@ export class LeaderboardClient {
         data = null;
       }
       if (!res.ok || !data || data.ok === false) {
-        const msg = data?.error || `HTTP ${res.status}`;
-        throw new Error(msg);
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
       }
       this.online = true;
       this.lastError = '';
@@ -79,7 +81,7 @@ export class LeaderboardClient {
     } catch (err) {
       // Queue only real network failures / server unavailability; drop
       // validation failures (4xx) so bad payloads never loop forever.
-      if (!/HTTP 4\d\d/.test(String(err?.message || ''))) this.store.queuePendingScore(body);
+      if (!(err?.status >= 400 && err?.status < 500)) this.store.queuePendingScore(body);
       throw err;
     }
   }
@@ -100,5 +102,57 @@ export class LeaderboardClient {
       }
     }
     return sent;
+  }
+
+  // ── Live stats / presence ─────────────────────────────────────────────────
+  async fetchStats() {
+    return this.request('/stats', { method: 'GET' });
+  }
+
+  async sendPresence(payload) {
+    return this.request('/presence', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  // ── Server-side save snapshots ────────────────────────────────────────────
+  async fetchSave() {
+    return this.request(`/save?playerId=${encodeURIComponent(this.store.getPlayerId())}`, { method: 'GET' });
+  }
+
+  async pushSave(payload) {
+    return this.request('/save', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  // ── PK rooms & racing ─────────────────────────────────────────────────────
+  async pkCreate(payload) {
+    return this.request('/pk/room', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkJoin(payload) {
+    return this.request('/pk/join', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkRoom(code) {
+    const q = new URLSearchParams({ code, playerId: this.store.getPlayerId() });
+    return this.request(`/pk/room?${q.toString()}`, { method: 'GET' });
+  }
+
+  async pkQuick(payload) {
+    return this.request('/pk/quick', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkProgress(payload) {
+    return this.request('/pk/progress', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkScore(payload) {
+    return this.request('/pk/score', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkRematch(payload) {
+    return this.request('/pk/rematch', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkLeave(payload) {
+    return this.request('/pk/leave', { method: 'POST', body: JSON.stringify(payload) });
   }
 }

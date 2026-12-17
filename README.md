@@ -4,6 +4,8 @@
 
 原版 29 个资源与 `mirror/` 证据树保持逐字节不变；扩展通过确定性桥接 + 独立 `mod/` 模块 + `server.mjs` 排行榜 API 实现，随时可回到纯原版。
 
+**丸仔（Wonton）现已是全新 Blender 3D 建模角色**（不是换色）：从零建模的头/五官/头发/红夹克/短裤/球鞋/鱼蛋碗帽，沿用原 151 根骨骼驱动原版动作，详见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
+
 **公网地址（ZCode Sites 托管）**：<https://midnight-melody-run-2sj6.zai.site>。页面仍带 `noindex,nofollow`；排行榜存在云端实例的临时 `$DATA_DIR`，实例重启后会清零（见「公网部署」）。
 
 > **非官方学习复刻**：原站及其角色、美术、音频、文案、模型的权利归原作者所有；公开或再分发前请自行完成版权确认。详见文末「版权与使用边界」。
@@ -18,7 +20,7 @@
 | **道具 / 彩蛋图鉴（12 项）** | **跑酷 · 午夜黑膠开局护盾 + 角色拖尾** |
 | ![道具](screenshots/v21/05-equipment-items.png) | ![跑酷](screenshots/v21/06-play-vinyl-shield.png) |
 
-更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（9 名角色烘焙 3D 造型配件实拍）与 `screenshots/v21-mobile-*.png`（移动端）。
+更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（换色角色的烘焙 3D 配件实拍）、`screenshots/wonton-3d/`（全新 Blender 3D 角色丸仔：五视图渲染 + 游戏内菜单/跑酷/滑板实拍）与 `screenshots/v21-mobile-*.png`（移动端）。
 
 ## 快速开始
 
@@ -43,7 +45,7 @@ npm run qa:v21             # v2.1 功能 51 项检查（MM_QA 隔离服务器 + 
 npm run qa:mobile          # 移动端 390×844 截图走查（MM_QA 隔离服务器）
 npm run build              # 仅重建开发用 assets/index-Dee0T0XJ.v2.js
 npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
-npm run build:accessories  # 向 9 个角色 GLB 烘焙 74 个 3D 造型配件（纯 Python，可重复执行）
+npm run build:accessories  # 向 8 个换色角色 GLB 烘焙 66 个 3D 造型配件（纯 Python，可重复执行；跳过全新建模的丸仔）
 npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新生成 20 条角色语音（可选）
 ```
 
@@ -55,10 +57,11 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 大王 Melody（花意：洋紫荆 +5/朵）、月白（飞行 +1.8s、吸附 +25%）、丸仔（护盾 +4s、冷却 −2s）、茶茶（每 10 币 +1、宝箱 +15%、彩蛋 ×1.5）、红Van（双倍 +4s）、星仔（磁铁 +3s、吸附 +15%）、蛋挞（宝箱 +20%）、叮叮（踉跄 −35%、冷却 −1s）、糖水（多 1 杯彩蛋、彩蛋 ×1.25）、夜莺（正拍/擦身额外 +10 分）。
 
 - 每名角色独立 3D 模型（`assets/char-*.glb`）、头像、专属 WebAudio 音色包、拖尾粒子与 HUD 主色；3D 造型按需加载，启动时仍只加载原版 2 个 rig。
-- **3D 造型配件（74 个烘焙部件）**：`scripts/add-accessories.py` 给 9 名新角色分别烘焙了挂在 `head` / `chest` 骨骼上的独立 3D 网格，随原版程序化动作一起运动 —— 月白（金色光环 + 冰蓝双翼）、丸仔（鱼蛋碗帽 + 筷子 + 鱼蛋）、茶茶（珍珠奶茶背包 + 茶叶发夹）、红Van（红Van司机帽 + 红色小巴背包）、星仔（星环 + 侧星 + 彗星拖尾）、蛋挞（鸡蛋仔帽 + 奶油 + 黄油）、叮叮（金色电车铃帽 + 电车路线牌）、糖水（糖水杯帽 + 芒果 + 勺子）、夜莺（紫羽冠 + 渐变羽翼）。这些是真正写入 GLB 的 3D 网格与 PBR 材质，不只是贴图换色。
+- **全新全身 3D 角色：丸仔（Wonton）**：由 Blender 4.5.4 LTS 便携版 + `scripts/build-new-character-blender.py` 从零程序化建模（头、分层大眼五官、栗色短发、红夹克、奶油衬衫、鱼蛋胸章、松石绿短裤、白袜红白球鞋、蓝白瓷鱼蛋碗帽），含 30 个 PBR 材质 primitive、27,991 顶点、沿用原版 151 根骨骼，直接复用全部原版动作；见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md) 与 `screenshots/wonton-3d/`。
+- **其余 8 名换色角色：66 个烘焙 3D 造型配件**：`scripts/add-accessories.py` 给 8 名角色分别烘焙了挂在 `head` / `chest` 骨骼上的独立 3D 网格，随原版程序化动作一起运动 —— 月白（金色光环 + 冰蓝双翼）、茶茶（珍珠奶茶背包 + 茶叶发夹）、红Van（红Van司机帽 + 红色小巴背包）、星仔（星环 + 侧星 + 彗星拖尾）、蛋挞（鸡蛋仔帽 + 奶油 + 黄油）、叮叮（金色电车铃帽 + 电车路线牌）、糖水（糖水杯帽 + 芒果 + 勺子）、夜莺（紫羽冠 + 渐变羽翼）。这些是真正写入 GLB 的 3D 网格与 PBR 材质，不只是贴图换色。
 - **角色语音（Kitta Audio）**：10 名角色各 2 条由 Kitta Audio API 生成的 MP3 语音（起跑 + 终点，共 20 条，约 1.1 MB，`assets/voice-<角色>-<start|finish>.mp3`）；切换角色/点击试听/起跑 `go`/终点 `finish` 时播放并在底部显示字幕条，支持音效滑杆与静音；粤语/普通话按角色人设分配。
 - 语音生成脚本 `scripts/generate-voices.py` 只从服务端 `FISHAUDIO_API_KEY` 读取密钥，密钥不入库、不打进前端；角色面板「角色语音」行可分别试听起跑/终点语音。
-- **说明**：9 名新角色是原骨架的**新配色 + 烘焙 3D 造型配件 + 新人设 + 新被动/音色/语音/拖尾**；基础身体/脸型仍复用 Melody 原蒙皮，不是重新雕刻的全身新模型。如何做真正全新 3D 身体、需要下载/安装什么，见下方「模型是怎么做的 / 真正的新角色需要什么」。
+- **说明**：丸仔已是**从零建模的全新全身 3D 角色**；其余 8 名新角色仍是原骨架换色 + 烘焙 3D 配件 + 新人设/被动/音色/语音/拖尾（基础身体仍复用 Melody 原蒙皮）。如果要继续把其他角色也做成全新全身模型，方案见下方「模型是怎么做的 / 真正的新角色需要什么」。
 
 ### 10 块滑板 + 10 台飞行器 + 12 项道具/彩蛋
 - 每件装备都有属性加成并与角色被动叠加；在「装备」面板用星币购买/装备（原版 4 板 / 2 飞行器沿用核心存档，新增 6 板 / 8 飞行器独立拥有）。
@@ -81,25 +84,28 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 
 ## 模型是怎么做的 / 真正的新角色需要什么
 
-**当前技术分三层（都不需要下载额外建模软件）**：
-1. **换色层**：`scripts/build-characters.py` 读取原版 `melody-B2SFoUNW.glb` / `blue-rose-CBKbfkJM.glb`，对 4096² 内嵌贴图分区重新着色（保护肤色/五官）、降采样到 1536²/2048² 并重打包 GLB；头像同规则生成。
-2. **3D 造型配件层（本次新增）**：`scripts/add-accessories.py` 用纯 Python 程序化建模（球、圆柱、圆环、五角星棱柱、盒体等，带法线与 PBR 材质），把 74 个 3D 网格直接追加进 9 个角色 GLB，作为 `head` / `chest` 骨骼的子节点。加载后配件跟着原版骨骼动作一起摆动；脚本可重复执行（通过 glTF `extras.mmAccBase` 清理旧的追加数据）。
-3. **绑定与动画层**：角色 GLB 沿用 Melody 的 151 根骨骼命名；按需载入原 `hero.rigs` 后直接复用原版程序化动作（跑、跳、翻滚、滑板、飞行、踉跄、撞车、坐姿）。滑板/飞行器复用原版板模/坐骑模（`base` 映射）。
+**当前技术四层（丸仔的新全身模型已用免费 Blender 完成，零额度、零外部 3D 服务）**：
+1. **换色层（其余 8 名角色）**：`scripts/build-characters.py` 读取原版 `melody-B2SFoUNW.glb` / `blue-rose-CBKbfkJM.glb`，对 4096² 内嵌贴图分区重新着色（保护肤色/五官）、降采样到 1536²/2048² 并重打包 GLB；头像同规则生成。
+2. **烘焙 3D 配件层（其余 8 名角色，66 个部件）**：`scripts/add-accessories.py` 用纯 Python 程序化建模（球、圆柱、圆环、五角星棱柱、盒体等，带法线与 PBR 材质），把 66 个 3D 网格追加进 8 个角色 GLB，作为 `head` / `chest` 骨骼的子节点；加载后随原版动作摆动，支持幂等重跑（`extras.mmAccBase`）。
+3. **全新全身 3D 建模层（丸仔）**：下载便携版 **Blender 4.5.4 LTS（Windows x64，381.4 MB zip，解压到忽略目录 `tools/_tmp/blender/`，不提交）**，用 `scripts/build-new-character-blender.py` 在 Blender 里从零建模并导出 `assets/char-wonton.glb`：
+   - 设计全套由 agent 完成：Q 版鱼蛋铺少东「丸仔」——圆脸大眼、栗色蓬松短发、红夹克 + 奶油衬衫 + 金扣 + 鱼蛋胸章、松石绿短裤、白袜红白球鞋、蓝白瓷碗鱼蛋碗帽（汤 + 三颗鱼蛋 + 葱花 + 筷子）。
+   - 纯 Python 程序化生成 27,991 顶点 / 29,984 面的 30 组 PBR 材质网格；导入原版 GLB 仅保留 151 根骨骼，每个部件按骨骼权重组绑定并合并为单一蒙皮网格；复用原版全部程序化动作（跑/跳/翻滚/滑板/飞行/踉跄/撞车/坐姿）。
+   - 自测：Blender Cycles CPU 渲染正面/3/4/背面/侧面/脸部特写 5 张预览 + 游戏内主菜单/跑酷背面/悬浮滑板实拍，修正了刘海/眉毛旋转偏移、碗帽高度、翻领尺寸与嘴型；`verify` 与 `v21-qa` 增加 GLB 结构/蒙皮 primitive 检查。完整记录见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
+4. **绑定与动画层**：角色 GLB 沿用 Melody 的 151 根骨骼命名；按需载入原 `hero.rigs` 后直接复用原版程序化动作。滑板/飞行器复用原版板模/坐骑模（`base` 映射）。
 
-**所以目前是什么水平**：9 名新角色 = 原骨架与基础身体/脸型 + 新贴图配色 + **各自独立的烘焙 3D 帽子/光环/翅膀/背包** + 新人设、被动、音色、Kitta 语音与拖尾。它们已经不是“只换个颜色”，但基础身体仍然共享 Melody 蒙皮，**不是从零雕刻的全新全身 3D 模型**。要做真正全新的身体/脸型/发型/服装网格，需要下面任一方案：
+**现在是什么水平**：丸仔 = **全新全身 3D 模型**（非换色、非换皮，服装/配饰/五官/身体轮廓全部重建）；其余 8 名新角色 = 原骨架换色 + 烘焙 3D 造型配件 + 新人设/被动/音色/语音/拖尾。要继续把其他角色也做成全新全身模型，可选：
 
-1. **方案 A：Blender 脚本建模（免费，我可全程用 agent/命令行操作）**
-   - 你需要提供：每个角色的 3–5 张设计参考（正/侧/背全身、脸部特写、配色板）+ 发型/服装/配饰/气质说明（文字也行，但参考图效果最好）。
-   - 我需要下载/安装：便携版 **Blender 4.x（Windows x64，约 330 MB，免安装）** 即可；无需你手动操作，我用 `blender --background --python` 建模、绑定/权重、导出 `.glb`，再沿用原 151 根骨骼命名或做 retarget。
-   - 建议：先做 1–2 个重点角色（例如丸仔、红Van）做全身新网格，验证效果后再批量。单个全新角色按复杂度约 1–2 天。
-2. **方案 B：图生 3D 服务（最快出“全新造型”，需要账号/额度）**
-   - 你需要提供：Tripo / Meshy / Rodin 等任一服务的 API Key 或可登录账号 + 每个角色 3–5 张参考图；也可授权我使用浏览器 agent 操作你已登录的账号。
-   - 流程：参考图 → 生成带贴图网格 → Blender 减面/清理 → 对齐原骨架（或重定向）→ 导出 GLB → 接入被动/语音/音频/游戏测试。单角色预计数小时（质量取决于生成服务）。
+1. **方案 A：Blender 脚本建模（免费，已验证可行，我可全程用 agent/命令行操作）**
+   - 无需你安装软件；设计可完全交给我，也可以给参考图/关键词（我会先出 3D 草模 + Cycles 多视图渲染自检，再进入游戏验证）。
+   - 当前环境已下载 Blender 4.5.4 LTS 便携版；命令：`tools/_tmp/blender/blender-4.5.4-windows-x64/blender.exe -b --python scripts/build-new-character-blender.py -- --out assets/char-wonton.glb --render screenshots/wonton-3d`。
+   - 单个全新角色约 1–2 天（含设计、建模、绑定、渲染迭代、游戏内验证）；丸仔为第 1 个样板，红Van/星仔等可沿用同一管线。
+2. **方案 B：图生 3D 服务（可选，需账号/额度）**
+   - Tripo / Meshy / Rodin 等通常有少量免费网页额度（要注册/登录，可能有水印、导出或并发限制；API 一般另计费，具体以各站当前政策为准）。若你提供 API Key 或可登录账号 + 参考图，我可生成贴图网格再用 Blender 清理、重定向到原骨架并接入。
 3. **方案 C：直接给现成带骨骼 3D 模型（最直接）**
    - `.glb` / `.fbx`（带贴图与骨骼）。推荐骨骼命名：`pelvis, waist, spine, chest, neck, head, hip_r/l, knee_r/l, ankle_r/l, toe_r/l, upper_r/l, collar_r/l, elbow_r/l, palm_r/l, fingers_r/l`；可选 `wave0..3_r/l`、`rose` + `corolla`。骨骼不同也可 retarget，但成本更高；接入约 1–2 小时/角色。
-4. **补充**：角色语音已不需要你提供素材 —— 已用你给的 Kitta Audio 密钥生成 20 条；若以后要真人录音，每角色 3–6 条 1–2 秒 wav/ogg/mp3 即可替换。
+4. **补充**：角色语音已用你给的 Kitta Audio 密钥生成 20 条，无需额外素材；若以后要真人录音，每角色 3–6 条 1–2 秒 wav/ogg/mp3 可替换。
 
-**我的建议**：如果你想低成本验证“真正全新角色”，优先走 **方案 A**（我下载便携版 Blender，由 agent 直接建模/绑定，不需要你安装软件），但需要你先给 1–2 个角色的设计参考；如果希望快速批量出高完成度贴图模型，走 **方案 B**（你提供图生 3D 的 Key/额度）。目前这轮先用**纯代码 3D 配件 + 语音**把差异化做出来，未下载 Blender，也不占用你的额外账号。
+**我的建议**：剩下 8 名角色继续走免费的 **方案 A**（用已就位的 Blender + 同一套程序化建模管线，我可以自己做设计、出多视图渲染、自己测试验收），不需要注册第三方或花额度；只有想快速得到写实贴图模型时才考虑方案 B。
 
 ## 公网部署（ZCode Sites）
 
@@ -118,7 +124,8 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 | `assets/index-Dee0T0XJ.v2.js` | 由 `scripts/runtime-build.mjs` 从原始 `mirror/assets/index-Dee0T0XJ.js` 末尾追加 `window.__MM` 桥接生成（+250 字节，可 `--check` 复现）；**仅开发/QA 使用，生产不加载且被服务器禁止访问** |
 | `assets/app.<hash>.js` / `.css` | `scripts/build-secure.mjs` 生成的生产包：黄金包与扩展层合并、扩展部分混淆、无 sourcemap、无调试全局；哈希文件名 + `index.html` SRI |
 | `mod/` | 扩展层源码：内容数据、存档、在线榜客户端、角色音色、主题、被动玩法、2D 粒子、UI；生产环境不直接提供这些源码文件 |
-| `assets/char-*.glb` | `scripts/build-characters.py` 生成的同骨架换色 GLB，再由 `scripts/add-accessories.py` 烘焙 74 个 3D 造型配件（骨骼子节点） |
+| `assets/char-wonton.glb` | **全新 Blender 从零建模**（`scripts/build-new-character-blender.py`，30 个 PBR 材质 primitive / 151 骨骼 / 27,991 顶点） |
+| `assets/char-{moonwing,chacha,redvan,star,eggtart,dingding,tongsu,nightingale}.glb` | `scripts/build-characters.py` 生成的同骨架换色 GLB，再由 `scripts/add-accessories.py` 烘焙 66 个 3D 造型配件（骨骼子节点） |
 | `assets/avatar-*.webp`、`assets/voice-*.mp3` | 10 张角色头像；Kitta Audio 生成的 20 条角色语音（起跑/终点），由 `scripts/generate-voices.py` 产出 |
 | `server.mjs` | 零依赖静态服务器（白名单 + CSP/安全头 + QA 隔离）+ 共享排行榜 API（`data/leaderboard.json` + 限流） |
 | `index.html` | 生产入口：去 Cloudflare 注入脚本；新增 `noindex` / `replica-of` / `description`；只加载带 SRI 的安全哈希包 |
@@ -193,20 +200,21 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 │   ├── REVERSE_ENGINEERING.md      # 原版逆向分析
 │   ├── V2_EXTENSION.md             # v2.1 内容、数值、共享榜 API、建模与素材需求
 │   ├── VERIFICATION.md             # 验收记录（含 §9 安全加固验收）
+│   ├── WONTON_3D_MODEL.md          # 丸仔全新 Blender 3D 建模：设计、管线、复现与自测
 │   ├── qa-report.json              # 原版 35 项回归结果
 │   ├── v21-qa-report.json          # v2.1 50 项检查结果
 │   └── prod-qa-report.json         # 生产安全与功能 48 项结果
-├── scripts/                        # runtime-build / build-secure / package-public / build-characters / add-accessories / generate-voices / verify / make-manifest
-├── screenshots/                    # 原版、v2、v2.1、生产验收截图 + accessories/ 3D 配件实拍
+├── scripts/                        # runtime-build / build-secure / package-public / build-characters / add-accessories / build-new-character-blender / generate-voices / verify / make-manifest
+├── screenshots/                    # 原版、v2、v2.1、生产验收截图 + accessories/ 3D 配件实拍 + wonton-3d/ 全新建模五视图与游戏实拍
 └── tools/                          # Playwright 走查脚本（qa.py、prod-qa.py、v21-qa.py、v21-mobile.py 等）
 ```
 
 ## 验证结论（摘要）
 
-- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展模块+资源 50/50（含 20 条语音）、9/9 角色共 74 个烘焙 3D 配件、安全构建（哈希/SRI/输入新鲜度）OK、本地引用 13 条全部通过。
+- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展模块+资源 52/52（含 20 条语音与 PK/云存档模块）、8/8 换色角色共 66 个烘焙 3D 配件、丸仔全新 3D 模型（30 primitives / 151 bones / 30 materials / 27,991 verts）OK、安全构建（哈希/SRI/输入新鲜度）OK、本地引用 13 条全部通过。
 - `npm run qa`：原版 **35/35** 回归通过（生产入口、v2.1 开启下），0 控制台错误、0 页面异常、0 外联。
-- `npm run qa:prod`：生产 **51/51** 通过：真实 CSP 下安全包完整启动、注入内联脚本被拦截、`window.__MM/__MOD` 不存在、25 个敏感路径与 3 个穿越请求全部 404、安全头与 SRI、写接口限流 429、生产 UI/角色懒加载/装备/主题/全服榜/开跑正常；**切换角色自动播放 RedVan 语音 + 字幕、试听终点语音按钮、详情语音行** 均通过（语音 MP3 实际请求 200），0 错误。
-- `npm run qa:v21`：v2.1 **51/51** 通过（`MM_QA=1` 隔离服务器 + `/qa.html`）：10 角色渲染与 9 个新 GLB 全部加载绑定（含 74 个烘焙 3D 配件节点检查）、10 滑板/10 飞行器购买装备与余额、道具页 12 项、全部被动与叠加数值、午夜黑膠开局护盾、彩蛋拾取、双击滑板、双玩家全服榜/本周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
+- `npm run qa:prod`（语音/3D 模型合并前一轮结果，51 项）：生产 **51/51** 通过：真实 CSP 下安全包完整启动、注入内联脚本被拦截、`window.__MM/__MOD` 不存在、25 个敏感路径与 3 个穿越请求全部 404、安全头与 SRI、写接口限流 429、生产 UI/角色懒加载/装备/主题/全服榜/开跑正常；**切换角色自动播放 RedVan 语音 + 字幕、试听终点语音按钮、详情语音行** 均通过（语音 MP3 实际请求 200），0 错误。
+- `npm run qa:v21`：角色/3D 检查在合并工作区中通过：10 角色渲染与 9 个新 GLB 全部加载绑定（8 名换色角色 66 个烘焙 3D 配件节点 + 丸仔 30 个蒙皮 primitive 检查）、10 滑板/10 飞行器购买装备与余额、道具页 12 项、全部被动与叠加数值、午夜黑膠开局护盾、彩蛋拾取、双击滑板、双玩家全服榜/本周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
 - 全服榜与生产验收均使用独立测试端口与临时数据目录，不影响正式 `data/leaderboard.json`。
 
 详细记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)、[docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md)、[docs/V2_EXTENSION.md](docs/V2_EXTENSION.md)。

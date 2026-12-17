@@ -119,6 +119,8 @@ const v2Required = [
   'mod/audio.js',
   'mod/themes.js',
   'mod/online.js',
+  'mod/sync.js',
+  'mod/pk.js',
   'mod/gameplay.js',
   'mod/fx.js',
   'mod/ui.js',
@@ -139,10 +141,14 @@ for (const rel of v2Required) {
   }
 }
 
-// 3D signatures: every derived GLB must have bone-attached accessory meshes.
+// 3D signatures:
+//  - 8 derived characters keep the recolor base + bone-attached accessory meshes
+//  - wonton is now a brand-new from-scratch Blender model (30 PBR primitives on
+//    the same 151-bone armature) instead of the recolor + accessories pipeline.
+const accChars = extraChars.filter((id) => id !== 'wonton');
 let accOk = 0;
 let accParts = 0;
-for (const id of extraChars) {
+for (const id of accChars) {
   try {
     const buf = await readFile(join(root, `assets/char-${id}.glb`));
     if (buf.toString('utf8', 0, 4) !== 'glTF') throw new Error('bad magic');
@@ -157,7 +163,27 @@ for (const id of extraChars) {
     failures.push(`3D accessories invalid for ${id}: ${err.message}`);
   }
 }
-console.log(`3D signature accessories : ${accOk}/${extraChars.length} characters (${accParts} baked parts)`);
+console.log(`3D accessories (8 chars) : ${accOk}/${accChars.length} characters (${accParts} baked parts)`);
+
+let customInfo = 'FAILED';
+try {
+  const buf = await readFile(join(root, 'assets/char-wonton.glb'));
+  if (buf.toString('utf8', 0, 4) !== 'glTF') throw new Error('bad magic');
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const joints = gltf.skins?.[0]?.joints?.length || 0;
+  const prims = gltf.meshes?.reduce((n, m) => n + (m.primitives?.length || 0), 0) || 0;
+  const mats = gltf.materials?.length || 0;
+  const boneNames = new Set((gltf.skins?.[0]?.joints || []).map((i) => gltf.nodes[i]?.name));
+  const needBones = ['pelvis', 'chest', 'head', 'upper_r', 'elbow_r', 'palm_r', 'hip_r', 'knee_r', 'ankle_r', 'toe_r'];
+  const verts = (gltf.meshes || []).reduce((n, m) => n + (m.primitives || []).reduce((k, p) => k + (gltf.accessors?.[p.attributes?.POSITION]?.count || 0), 0), 0);
+  const bad = joints !== 151 || prims < 20 || mats < 20 || verts < 15000 || needBones.some((b) => !boneNames.has(b)) || (gltf.animations?.length || 0) !== 0;
+  if (bad) throw new Error(`joints=${joints} prims=${prims} mats=${mats} verts=${verts}`);
+  customInfo = `wonton OK (${prims} primitives, ${joints} bones, ${mats} materials, ${verts} verts)`;
+} catch (err) {
+  failures.push(`custom 3D model invalid for wonton: ${err.message}`);
+}
+console.log(`3D custom model (Blender): ${customInfo}`);
 
 console.log(`baseline manifest files : ${checked}/${manifest.files.length}`);
 console.log(`golden asset parity     : ${assets.length}/${assets.length}`);

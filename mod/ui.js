@@ -33,6 +33,12 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5L19.5 6.5"/></svg>',
   refresh:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.7L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.7L20 16m0 4v-4h-4"/></svg>',
+  pk:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5 15.5 15M13 4.5h6.5V11"/><path d="M19 19.5 8.5 9M11 19.5H4.5V13"/></svg>',
+  copy:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2A1.7 1.7 0 0 0 13.8 4.5H6.2A1.7 1.7 0 0 0 4.5 6.2v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>',
+  online:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 12h16.4M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5Z"/></svg>',
   board:
     '<svg viewBox="0 0 64 40" fill="none"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--gear,#5cf7ff)" stop-opacity=".95"/><stop offset="1" stop-color="#1b1035"/></linearGradient></defs><rect x="4" y="6" width="56" height="28" rx="14" fill="url(#bg)" stroke="var(--gear,#fff)" stroke-width="1.6"/><path d="M16 20c8-6 24-6 32 0" stroke="#ffffffcc" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="46" cy="14" r="3.2" fill="#fff" fill-opacity=".85"/></svg>',
   flight:
@@ -58,6 +64,10 @@ export class ModUI {
     this.loadingChar = null;
     this.boardState = { loading: false, error: '', key: '', data: null, me: null, offline: false };
     this._boardToken = 0;
+    this.sync = null;
+    this.presence = null;
+    this.pk = null;
+    this._stats = null;
     this.root = document.createElement('div');
     this.root.id = 'mod-root';
     this.root.innerHTML = `
@@ -65,8 +75,11 @@ export class ModUI {
         <button type="button" class="mod-fab-btn" data-mod-open="characters" aria-label="角色" title="角色">${ICONS.characters}<span>角色</span></button>
         <button type="button" class="mod-fab-btn" data-mod-open="equipment" aria-label="装备" title="滑板 / 飞行器 / 道具">${ICONS.equipment}<span>装备</span></button>
         <button type="button" class="mod-fab-btn" data-mod-open="themes" aria-label="主题" title="场景主题">${ICONS.themes}<span>主题</span></button>
+        <button type="button" class="mod-fab-btn mod-fab-pk" data-mod-open="pk" aria-label="PK 对战" title="PK 对战">${ICONS.pk}<span>PK</span></button>
         <button type="button" class="mod-fab-btn" data-mod-open="leaderboard" aria-label="排行榜" title="全服排行榜">${ICONS.leaderboard}<span>排行</span></button>
       </div>
+      <button type="button" id="mod-live-pill" class="mod-live-pill" aria-label="实时在线统计" title="实时在线统计"></button>
+      <div id="mod-pk-hud" class="mod-pk-hud" hidden></div>
       <button type="button" id="mod-char-badge" class="mod-clickable" aria-label="当前角色，点击切换"></button>
       <div id="mod-toasts" aria-live="polite"></div>
       <div id="mod-overlay" hidden></div>
@@ -79,6 +92,8 @@ export class ModUI {
     this.toasts = this.root.querySelector('#mod-toasts');
     this.voiceEl = this.root.querySelector('#mod-voice-caption');
     this._voiceTimer = 0;
+    this.livePill = this.root.querySelector('#mod-live-pill');
+    this.pkWrap = this.root.querySelector('#mod-pk-hud');
     this.bind();
     this.syncPage();
     this._timer = setInterval(() => this.syncPage(), 120);
@@ -88,6 +103,10 @@ export class ModUI {
 
   bind() {
     this.root.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('#mod-live-pill')) {
+        this.open('leaderboard');
+        return;
+      }
       const opener = e.target.closest('[data-mod-open]');
       if (opener) {
         this.open(opener.dataset.modOpen);
@@ -137,12 +156,29 @@ export class ModUI {
         this.loadLeaderboard();
       } else if (action === 'voice-preview') {
         this.speak(actionEl.dataset.event || 'start', { force: true, characterId: this.gameplay.activeId });
+      } else if (action === 'pk-create') {
+        this.pk?.createRoom();
+      } else if (action === 'pk-join') {
+        this.pk?.joinRoom();
+      } else if (action === 'pk-quick') {
+        this.pk?.quickMatch();
+      } else if (action === 'pk-start') {
+        this.pk?.startMatch();
+      } else if (action === 'pk-leave') {
+        this.pk?.leave();
+      } else if (action === 'pk-rematch') {
+        this.pk?.rematch();
+      } else if (action === 'pk-copy') {
+        this.pk?.copyInvite();
       }
     });
     this.overlay.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.id === 'mod-nickname') {
         e.preventDefault();
         this.saveNickname();
+      } else if (e.key === 'Enter' && e.target.id === 'mod-pk-code') {
+        e.preventDefault();
+        this.pk?.joinRoom(e.target.value);
       }
     });
     window.addEventListener(
@@ -192,7 +228,7 @@ export class ModUI {
   }
 
   open(view) {
-    if (!['characters', 'equipment', 'themes', 'leaderboard'].includes(view)) return;
+    if (!['characters', 'equipment', 'themes', 'leaderboard', 'pk'].includes(view)) return;
     if (view === 'leaderboard') {
       this.scope = 'all';
       this.charFilter = null;
@@ -200,6 +236,7 @@ export class ModUI {
     this.view = view;
     this.overlay.hidden = false;
     this.overlay.dataset.view = view;
+    if (view === 'pk' && this.pk?.room) this.pk.pollRoom().catch(() => {});
     this.render();
     this.syncPage();
     this.audio.ui('confirm');
@@ -247,6 +284,215 @@ export class ModUI {
     return info;
   }
 
+  // ── Online services: live stats, server save status & PK ──────────────────
+  attachServices({ sync, presence, pk } = {}) {
+    this.sync = sync || null;
+    this.presence = presence || null;
+    this.pk = pk || null;
+    if (this.sync) this.sync.onStatus = () => this.refreshStatusUI();
+    if (this.presence) {
+      this.presence.onStats = (stats, meta) => this.updateLiveUI(stats, meta);
+      this.updateLiveUI(this.presence.stats, { online: this.presence.onlineOk !== false });
+    }
+    this.refreshStatusUI();
+  }
+
+  saveStatusText() {
+    return `云端存档：${this.sync?.statusText?.() || '本机缓存'}`;
+  }
+
+  refreshStatusUI() {
+    const text = this.saveStatusText();
+    this.overlay?.querySelectorAll?.('[data-save-status]').forEach((el) => {
+      el.innerHTML = `${ICONS.check} ${esc(text)} · ID ${esc(this.store.getPlayerId().slice(-6).toUpperCase())}`;
+    });
+    this.overlay?.querySelectorAll?.('[data-save-badge]').forEach((el) => {
+      el.textContent = text;
+      el.dataset.state = this.sync?.status || 'local';
+    });
+  }
+
+  liveStatsHtml() {
+    const st = this._stats || {};
+    const today = st.today || {};
+    const num = (v, f = formatNumber) => (Number.isFinite(v) ? f(v) : '—');
+    return `<div class="mod-live-stats" aria-live="polite">
+      <div class="mod-live-card"><small>当前在线</small><b><i class="mod-live-dot"></i>${num(st.online)}</b><span>过去 75 秒活跃玩家</span></div>
+      <div class="mod-live-card"><small>正在跑酷</small><b>${num(st.playing)}</b><span>实时局中人数</span></div>
+      <div class="mod-live-card"><small>今日活跃玩家</small><b>${num(today.players)}</b><span>今日 ${num(today.runs)} 局 · PK ${num(today.pkMatches)} 场</span></div>
+      <div class="mod-live-card"><small>累计数据</small><b>${num(st.totalPlayers)}</b><span>玩家 · 总 ${num(st.runsTotal)} 局 · 峰值在线 ${num(st.peakOnline)}</span></div>
+      <div class="mod-live-foot"><span><i class="mod-live-dot"></i>实时统计每 8 秒刷新 · PK 房间 ${num(st.pk?.waiting, String)} 等待 / ${num(st.pk?.racing, String)} 竞速中</span><span class="mod-save-badge" data-save-badge data-state="${esc(this.sync?.status || 'local')}">${esc(this.saveStatusText())}</span></div>
+    </div>`;
+  }
+
+  updateLiveUI(stats, meta = {}) {
+    if (stats) this._stats = stats;
+    const st = this._stats || {};
+    if (this.livePill) {
+      if (meta.online === false && !Number.isFinite(st.online)) {
+        this.livePill.innerHTML = `<i class="mod-live-dot off"></i><span>实时统计连接中…</span>`;
+      } else {
+        this.livePill.innerHTML = `<i class="mod-live-dot ${meta.online === false ? 'off' : ''}"></i><span>在线 <b>${Number.isFinite(st.online) ? st.online : '—'}</b></span><span>跑酷 <b>${Number.isFinite(st.playing) ? st.playing : '—'}</b></span><span class="mod-live-today">今日 <b>${st.today && Number.isFinite(st.today.runs) ? st.today.runs : '—'}</b> 局</span>`;
+      }
+    }
+    if (this.view === 'leaderboard') {
+      const block = this.overlay.querySelector('.mod-live-stats');
+      if (block) {
+        const holder = document.createElement('div');
+        holder.innerHTML = this.liveStatsHtml();
+        block.replaceWith(holder.firstElementChild);
+      }
+    }
+    this.refreshStatusUI();
+  }
+
+  getPkCodeInput() {
+    return this.overlay?.querySelector('#mod-pk-code')?.value || '';
+  }
+
+  pkPlayerCard(side, label, isMe, room) {
+    if (!side) {
+      return `<div class="mod-pk-player waiting"><span class="mod-pk-avatar placeholder">?</span><div class="mod-pk-player-main"><small>${label}</small><b>等待对手加入…</b><span>把房间码或邀请链接发给好友</span></div></div>`;
+    }
+    const char = CHARACTER_BY_ID[side.character] || CHARACTER_BY_ID.melody;
+    const progress = side.progress || { score: 0, meters: 0 };
+    const opp = room[room.you === 'host' ? 'guest' : 'host'];
+    const maxMeters = Math.max(100, progress.meters || 0, opp?.progress?.meters || 0);
+    const pct = Math.max(0, Math.min(100, Math.round(((progress.meters || 0) / maxMeters) * 100)));
+    const who = isMe ? 'self' : 'opp';
+    const status = side.done ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || 0)} m` : progress.meters > 0 ? `进行中 · ${formatNumber(progress.meters)} m · ${formatNumber(progress.score || 0)} 分` : '尚未出发';
+    return `<div class="mod-pk-player ${isMe ? 'me' : ''} ${side.done ? 'done' : ''}" style="--pk-accent:${char.accent}">
+      <img class="mod-pk-avatar" src="${char.avatar}" alt="">
+      <div class="mod-pk-player-main">
+        <small>${label}${isMe ? ' · 你' : ''}</small>
+        <b>${esc(side.name)} <em>${esc(char.name)}</em></b>
+        <div class="mod-pk-bar"><i data-pk-bar="${who}" style="width:${pct}%"></i></div>
+        <span class="mod-pk-player-status" data-pk-info="${who}">${esc(status)}</span>
+      </div>
+    </div>`;
+  }
+
+  pkHtml() {
+    const pk = this.pk;
+    const room = pk?.room || null;
+    const online = this._stats?.online;
+    const err = pk?.error ? `<div class="mod-pk-error">${esc(pk.error)}</div>` : '';
+    if (!room) {
+      const prefill = pk?.pendingInviteCode || '';
+      return `<section class="mod-panel mod-panel-pk" role="dialog" aria-modal="true" aria-label="PK 对战">
+        ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', 'RACE THE SAME CITY', '和好友或在线玩家跑同一张随机地图：实时看到对手进度，终点分数高者获胜。')}
+        ${err}
+        <div class="mod-pk-lobby">
+          <div class="mod-pk-card">
+            <small>FRIEND DUEL</small>
+            <h3>好友 PK</h3>
+            <p>创建 5 位房间码房间，把邀请链接或房间码发给好友；对方加入后双方点击「开始 PK」，在同一路线种子上竞速一局。</p>
+            <div class="mod-pk-actions"><button type="button" class="mod-pk-primary" data-mod-action="pk-create">创建房间</button></div>
+            <div class="mod-pk-join"><input id="mod-pk-code" maxlength="6" value="${esc(prefill)}" placeholder="输入房间码" autocomplete="off" spellcheck="false" aria-label="房间码" /><button type="button" class="mod-pk-ghost" data-mod-action="pk-join">加入房间</button></div>
+          </div>
+          <div class="mod-pk-card">
+            <small>QUICK MATCH</small>
+            <h3>随机匹配</h3>
+            <p>和其他在线玩家自动配对，无需房间码；匹配成功后由任意一方点击开始，开局即进入同一张地图。</p>
+            <div class="mod-pk-actions"><button type="button" class="mod-pk-primary" data-mod-action="pk-quick">开始随机匹配</button></div>
+            <div class="mod-pk-tip"><i class="mod-live-dot"></i>当前在线 <b>${Number.isFinite(online) ? online : '—'}</b> 人 · 已有 ${Number.isFinite(this._stats?.pk?.waiting) ? this._stats.pk.waiting : '—'} 个房间等待</div>
+          </div>
+        </div>
+        <div class="mod-pk-notes"><span>同一路线种子</span><span>实时进度条</span><span>支持角色 / 装备被动</span><span>赛后自动上传全服榜</span></div>
+      </section>`;
+    }
+    const me = room.you ? room[room.you] : null;
+    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
+    const status = room.status;
+    const finished = status === 'finished';
+    const winner = room.winner;
+    const draw = winner === 'draw';
+    const iWon = !!winner && winner === room.you;
+    let banner = '';
+    if (finished) {
+      const reason = room.reason === 'timeout' ? '对手超时未完成' : '按终点分数判定';
+      banner = `<div class="mod-pk-result ${iWon ? 'win' : draw ? 'draw' : 'lose'}">
+        <small>PK RESULT · ${esc(reason)}</small>
+        <b>${draw ? '平局！' : iWon ? '胜利！' : '惜败'}</b>
+        <div class="mod-pk-result-scores">
+          <span><em>${esc(me?.name || '你')}</em><strong>${formatNumber(me?.score ?? 0)}</strong><small>${formatNumber(me?.meters ?? 0)} m</small></span>
+          <i>VS</i>
+          <span><em>${esc(opp?.name || '对手')}</em><strong>${formatNumber(opp?.score ?? 0)}</strong><small>${formatNumber(opp?.meters ?? 0)} m</small></span>
+        </div>
+      </div>`;
+    } else if (status === 'waiting') {
+      banner = `<div class="mod-pk-status"><i class="mod-spinner"></i><b>${room.mode === 'quick' ? '正在为你匹配在线对手…' : '等待好友加入房间…'}</b><span>${room.mode === 'quick' ? '匹配到玩家后会自动就绪' : '复制邀请链接发给好友，或把房间码告诉对方'}</span></div>`;
+    } else if (status === 'ready') {
+      banner = `<div class="mod-pk-status ready"><b>双方已就位 · 同一张地图</b><span>路线种子 <code>${(room.seed >>> 0).toString(36).toUpperCase()}</code> · 点击开始 PK 后进入同一路线，终点分数高者胜</span></div>`;
+    } else if (status === 'racing') {
+      const text = me?.done ? '你已完成，等待对手跑完…' : opp?.done ? '对手已完成，轮到你冲刺！' : 'PK 竞速中…';
+      banner = `<div class="mod-pk-status racing"><b>${text}</b><span>对手进度每 1.8 秒刷新 · 你的进度每 2.4 秒上报</span></div>`;
+    }
+    const canStart = !finished && !!room.guest && !!me && !me.done && !pk?.activeRun;
+    const startLabel = pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待对手完成…' : opp?.done ? '开始 PK（对手已完成）' : '开始 PK';
+    const actions = [];
+    if (finished) actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-rematch">再来一局</button>`);
+    else if (canStart) actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-start">${startLabel}</button>`);
+    else if (room.guest) actions.push(`<button type="button" class="mod-pk-primary" disabled>${esc(startLabel)}</button>`);
+    actions.push(`<button type="button" class="mod-pk-ghost" data-mod-action="pk-leave">${status === 'waiting' ? '取消房间' : '离开房间'}</button>`);
+    if (!finished) actions.push(`<button type="button" class="mod-pk-ghost" data-mod-action="pk-copy">${ICONS.copy}复制邀请链接</button>`);
+    const statusLabel = { waiting: '等待中', ready: '已就绪', racing: '竞速中', finished: '已结束' }[status] || status;
+    return `<section class="mod-panel mod-panel-pk" role="dialog" aria-modal="true" aria-label="PK 对战">
+      ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', `ROOM ${esc(room.code)}`, '同一路线种子、实时进度 PK；结束后自动记录胜负并可立刻再来一局。')}
+      <div class="mod-pk-roomtop">
+        <div><small>房间码</small><b class="mod-pk-code">${esc(room.code)}</b></div>
+        <span>模式：${room.mode === 'quick' ? '随机匹配' : '好友 PK'} · 状态：${esc(statusLabel)}</span>
+      </div>
+      ${err}
+      ${banner}
+      <div class="mod-pk-arena">
+        ${this.pkPlayerCard(me, '你', true, room)}
+        <span class="mod-pk-vs">VS</span>
+        ${this.pkPlayerCard(opp, '对手', false, room)}
+      </div>
+      <div class="mod-pk-actions">${actions.join('')}</div>
+      <div class="mod-pk-notes"><span>房间 30 分钟有效</span><span>中途退出按弃权处理</span><span>PK 成绩仍会上全服排行榜</span></div>
+    </section>`;
+  }
+
+  updatePkProgress(room) {
+    if (!room || this.view !== 'pk') return;
+    const me = room.you ? room[room.you] : null;
+    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
+    const maxMeters = Math.max(100, me?.progress?.meters || 0, opp?.progress?.meters || 0);
+    for (const [who, side] of [['self', me], ['opp', opp]]) {
+      if (!side) continue;
+      const bar = this.overlay.querySelector(`[data-pk-bar="${who}"]`);
+      const info = this.overlay.querySelector(`[data-pk-info="${who}"]`);
+      const m = side.progress?.meters || 0;
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round((m / maxMeters) * 100)))}%`;
+      if (info) info.textContent = side.done ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `进行中 · ${formatNumber(m)} m · ${formatNumber(side.progress?.score || 0)} 分` : '尚未出发';
+    }
+  }
+
+  updatePkHud(room, own) {
+    if (!this.pkWrap || !room) return;
+    const me = room.you ? room[room.you] : null;
+    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
+    if (!me || !opp) return;
+    const myM = own?.meters ?? me.progress?.meters ?? 0;
+    const myS = own?.score ?? me.progress?.score ?? 0;
+    const oppM = opp.progress?.meters ?? 0;
+    const oppS = opp.progress?.score ?? 0;
+    this.pkWrap.hidden = false;
+    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span>
+      <span class="mod-pk-hud-side me"><small>你</small><b>${formatNumber(myM)} m</b><em>${formatNumber(myS)} 分</em></span>
+      <span class="mod-pk-hud-vs">VS</span>
+      <span class="mod-pk-hud-side opp"><small>${esc(opp.name)}</small><b>${opp.done ? `${formatNumber(opp.score)} 分` : `${formatNumber(oppM)} m`}</b><em>${opp.done ? `${formatNumber(opp.meters)} m` : `${formatNumber(oppS)} 分`}</em></span>
+      ${opp.done && !me.done ? '<span class="mod-pk-hud-note">对手已完成</span>' : me.done && !opp.done ? '<span class="mod-pk-hud-note">等待对手…</span>' : ''}`;
+  }
+
+  hidePkHud() {
+    if (!this.pkWrap) return;
+    this.pkWrap.hidden = true;
+    this.pkWrap.innerHTML = '';
+  }
+
   syncPage() {
     const { ui, run } = this.mm;
     const page = ui.current || (run.paused ? 'pause' : run.mode);
@@ -259,6 +505,7 @@ export class ModUI {
       this.badge.style.setProperty('--mod-accent', char.accent);
     }
     this.badge.hidden = this.view !== null || page !== 'menu';
+    if (this.livePill) this.livePill.hidden = this.view !== null || page !== 'menu';
     this.syncResultNote();
   }
 
@@ -442,6 +689,7 @@ export class ModUI {
     else if (this.view === 'themes') this.overlay.innerHTML = this.themesHtml();
     else if (this.view === 'leaderboard') this.overlay.innerHTML = this.leaderboardHtml();
     else if (this.view === 'equipment') this.overlay.innerHTML = this.equipmentHtml();
+    else if (this.view === 'pk') this.overlay.innerHTML = this.pkHtml();
     const panel = this.overlay.querySelector('.mod-panel');
     if (panel && scroll) panel.scrollTop = scroll;
   }
@@ -485,6 +733,7 @@ export class ModUI {
           <div><small>专属提示音</small><b>${esc(active.sfxTitle)}</b><p>${esc(active.sfxText)}</p></div>
           <div><small>拖尾 / HUD / 装备</small><b>${esc(active.boardNote)}</b><p>角色被动与滑板、飞行器属性叠加生效；所有角色共享等级与熟练度成长。</p></div>
         </div>
+        ${active.modelNote ? `<div class="mod-model-note">${ICONS.check}${esc(active.modelNote)} · 独立全身网格与 30 组 PBR 材质</div>` : ''}
         <div class="mod-voice-line" style="--v-accent:${active.accent}">
           <div><small>角色语音 · ${esc(active.voice?.title || 'Kitta Audio')}</small>
             <b>起跑：「${esc(active.voice?.start?.text || '')}」</b>
@@ -497,7 +746,7 @@ export class ModUI {
       </div>`;
     return `
       <section class="mod-panel mod-panel-side mod-view-characters" role="dialog" aria-modal="true" aria-label="角色选择">
-        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', '10 RIDERS · 10 STYLES', '10 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架换色角色，每位都带独立烘焙的 3D 造型配件（光环 / 翅膀 / 帽子 / 背包）、不同被动、专属提示音与 Kitta 角色语音、拖尾和 HUD 主题；3D 造型按需载入。')}
+        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', '10 RIDERS · 10 STYLES', '10 名角色：大王 Melody（2 套衣橱造型）+ 8 名同骨架换色角色（各带烘焙 3D 造型配件）+ 全新 Blender 从零建模的丸仔；每位都有不同被动、专属提示音与 Kitta 角色语音、拖尾和 HUD 主题，3D 造型按需载入。')}
         <div class="mod-char-grid many">${cards}</div>
         ${detail}
         <div class="mod-foot"><span>双击屏幕也可使用滑板 · 角色熟练度随每局里程成长</span><span>${ICONS.check} 全部角色已解锁</span></div>
@@ -715,6 +964,7 @@ export class ModUI {
     return `
       <section class="mod-panel mod-panel-board" role="dialog" aria-modal="true" aria-label="全服排行榜">
         ${this.headerHtml('NIGHT RUN CLUB · GLOBAL RANKING', '全服排行榜', 'ALL PLAYERS · ONE CITY', '全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。')}
+        ${this.liveStatsHtml()}
         <div class="mod-board-top">
           <div class="mod-tabs" role="tablist">${tabs}</div>
           <button type="button" class="mod-icon-btn" data-mod-action="refresh-board" aria-label="刷新排行榜" title="刷新">${ICONS.refresh}<span>刷新</span></button>
@@ -722,7 +972,7 @@ export class ModUI {
         ${filters}
         ${nickBlock}
         ${content}
-        <div class="mod-foot"><span>全服共享：访问同一服务器的所有玩家都会出现在同一张排行榜；成绩与昵称仅用于本游戏。</span><span>${ICONS.check} 我的 ID ${esc(this.store.getPlayerId().slice(-6).toUpperCase())}</span></div>
+        <div class="mod-foot"><span>全服共享：访问同一服务器的所有玩家都会出现在同一张排行榜；成绩、昵称与存档保存在同一台服务器。</span><span class="mod-save-status" data-save-status>${ICONS.check} ${esc(this.saveStatusText())} · ID ${esc(this.store.getPlayerId().slice(-6).toUpperCase())}</span></div>
       </section>`;
   }
 }
