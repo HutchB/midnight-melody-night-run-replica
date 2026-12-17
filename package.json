@@ -24,7 +24,8 @@
     "build:wonton3d": "node scripts/build-wonton-3d.mjs",
     "qa:v22": "python tools/v22-qa.py",
     "qa:v23": "python tools/v23-qa.py",
-    "qa:v24": "python tools/v24-qa.py"
+    "qa:v24": "python tools/v24-qa.py",
+    "qa:v25": "python tools/v25-qa.py"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

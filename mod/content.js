@@ -290,6 +290,7 @@ export const CHARACTERS = [
     custom: true,
     expr: 0,
     expression: 'assets/expression-whalegirl.webp',
+    restMap: { scale: 1.55, offset: [0, 0.300871, 0.045097] },
     sfx: 'whalegirl',
     trail: 'bubble',
     effects: { jetBonus: 1.0, skyMult: 1.2, stumbleGuard: 0.8 },
@@ -627,6 +628,24 @@ export const UPGRADES = [
 ];
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const UPGRADE_MAX_LEVEL = 10;
+
+// ── Difficulty progression: continuous unlock + 1800m night cycles ──────────
+export const DIFFICULTY_CYCLE_METERS = 1800;
+export const DIFFICULTY_TIERS = [
+  { index: 0, min: 0, name: '旺角热身', en: 'WARM UP', scoreMult: 1.0, coinMult: 0.0, speedMult: 1.0, gapMult: 1.0 },
+  { index: 1, min: 1800, name: '第一轮回', en: 'CYCLE I', scoreMult: 1.05, coinMult: 0.08, speedMult: 1.04, gapMult: 0.955 },
+  { index: 2, min: 3600, name: '第二轮回', en: 'CYCLE II', scoreMult: 1.12, coinMult: 0.16, speedMult: 1.08, gapMult: 0.91 },
+  { index: 3, min: 5400, name: '第三轮回', en: 'CYCLE III', scoreMult: 1.22, coinMult: 0.26, speedMult: 1.12, gapMult: 0.865 },
+  { index: 4, min: 7200, name: '第四轮回 · 夜魔', en: 'CYCLE IV · NIGHTMARE', scoreMult: 1.35, coinMult: 0.4, speedMult: 1.16, gapMult: 0.82 },
+];
+export function difficultyTierIndex(distance) {
+  const d = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  return Math.min(DIFFICULTY_TIERS.length - 1, Math.floor(d / DIFFICULTY_CYCLE_METERS));
+}
+export function difficultyTier(distance) {
+  return DIFFICULTY_TIERS[difficultyTierIndex(distance)];
+}
+
 
 // Small deterministic RNG for egg placement.
 export function seededRandom(seed) {

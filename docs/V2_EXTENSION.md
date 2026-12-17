@@ -290,3 +290,26 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 
 ### 11.4 验收
 - `npm run qa:v24`：**28/28**（独立端口 4207），覆盖 API 重复 409、空格/大小写/全角冲突、改名释放、12 字上限、清洗、分数/云存档防重名、浏览器重名内联报错与成功保存并云同步，0 错误。
+
+
+## 12. v2.5：难度曲线优化（2026-12-17）
+
+### 12.1 原版难度基线
+- 速度 `Ee(d)=14.8+12.5*(1-e^(-d/1250))`，上限 27.3 m/s；组合池在 500m / 770m 两处硬切换；组合间距 `clamp(lerp(2.12,1.14,d/1700)*Ee(d),28,36)`，约 1700m 后固定 28m；每 600m 仅视觉切换旺角/廟街/維港，无难度或奖励差异。
+
+### 12.2 实现（`mod/content.js` + `mod/gameplay.js` + `mod/app.js` + `mod/ui.js`）
+- `DIFFICULTY_CYCLE_METERS=1800`、`DIFFICULTY_TIERS[0..4]`：`{index,min,name,en,scoreMult,coinMult,speedMult,gapMult}`；`difficultyTierIndex(d)` / `difficultyTier(d)`。
+- `GameplayExtension.installDifficulty(run)`（`init` 时调用一次）：
+  - 包装 `run.route.reset` 清空 `mmPatternLog`，将 `route.pattern` 替换为 `generatePattern(route)`；
+  - 使用 `Object.defineProperty(run,'speed',{get,set})` 在 `mode==='play'` 时把原版算出的 raw speed 乘以 `speedScaleAt(distance)`（1.00/1.04/1.08/1.12/1.16），不改动 intro/menu/result。
+- `generatePattern(route)`：复刻原版 4 套开场脚本与 12 种组合的障碍/金币/道具布局；随机池改为加权：基础 8 组合权重 1，`junction/transfer/doublet/blossom` 按 `(at-from)/(full-from)` 从 240/340/480/600m 渐入到 1080/1180/1450/1580m（权重 ×(1+0.18×tier)）；间距 `timeGap=max(lerp(2.12,1.14,l/1700),1.12)*gapMult`，`gap=clamp(timeGap*routeSpeedAt(l),20,36)`；同车道净空与 roof 追加间距使用当前档位速度；`r.next` 额外 +16（junction）/+35（transfer）/+p-l（doublet）保持原版组合长度逻辑；`mmPatternLog` 记录 `{at,name,gap,tier}` 供 QA。
+- 结算（`installFinishHook`）：
+  - `tier = difficultyTier(res.meters)`；`res.score = round(res.score * scoreMult)`（>1 时），若超过 `profile.data.best` 则更新 best + `newBest=true` 并 `profile.save()`；
+  - `extra.difficulty = round((res.coins + res.bonus) * coinMult)`，计入 `extra.total` / `res.bonus` / 余额，写入 `summary.modBonus` 与 `summary.difficulty`；
+  - `UI.syncResultNote` 增加 `${tier.name} · 积分 ×${scoreMult}` 与 `轮回结算 +N`。
+- 局内（`frame`）：`difficultyTierIndex(run.distance)` 变化时触发 `hooks.onDifficultyTier(tier)`，`mod/app.js` 用左下 toast 提示「第 N 轮回 · 难度提升 · 积分 ×N · 结算星币 +N%」。
+- PK：`route.pattern` 与 reset 种子逻辑保持纯确定性（相同 seed 同路线），`run.speed` 倍率按各自距离独立计算。
+
+### 12.3 验收
+- `npm run qa:v25`：11/11（路线确定性/不同种子、高级组合 200m 前 0/中期与后期存在、后期基础间距 29.57m < 早期 33.95m、5 档倍率、speed 拦截 20→21.6→23.2、4000m 结算 10000→11200 & +16 星币、1000m 原版不变、7300m ×1.35 & +40）。
+- `npm run qa:v23` 31/31（真实 PK 起跑/结算回归）、`npm run qa:prod` 53/53、`npm run verify` 通过。

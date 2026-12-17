@@ -1,0 +1,60 @@
+{
+  "checks": [
+    {
+      "name": "server boots for v2.5 difficulty tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "page boots with difficulty mod",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "route generator produces blocks/items deterministically per seed",
+      "pass": true,
+      "detail": "{'blocks': 16, 'items': 59, 'log': 117, 'det': True}"
+    },
+    {
+      "name": "advanced patterns fade in smoothly (none before 200m, present later)",
+      "pass": true,
+      "detail": "{'advEarly': 0, 'early': ['hop', 'duck', 'roof', 'breath', 'flank'], 'mid': [3, 24], 'late': [21, 64]}"
+    },
+    {
+      "name": "spacing tightens in later cycles with safe bounds",
+      "pass": true,
+      "detail": "{'earlyGap': 33.95, 'lateGap': 29.57, 'min': 27.5, 'max': 69.61}"
+    },
+    {
+      "name": "difficulty tiers: 1800m cycle, speed +4%/cycle, score/coin multipliers",
+      "pass": true,
+      "detail": "[{'d': 0, 'idx': 0, 'name': '旺角热身', 'scoreMult': 1, 'coinMult': 0, 'speed': 1, 'gap': 1}, {'d': 1800, 'idx': 1, 'name': '第一轮回', 'scoreMult': 1.05, 'coinMult': 0.08, 'speed': 1.04, 'gap': 0.955}, {'d': 3600, 'idx': 2, 'name': '第二轮回', 'scoreMult': 1.12, 'coinMult': 0.16, 'speed': 1.08, 'gap': 0.91}, {'d': 5400, 'idx': 3, 'name': '第三轮回', 'scoreMult': 1.22, 'coinMult': 0.26, 'speed': 1.12, 'gap': 0.865}, {'d': 7200, 'idx': 4, 'name': '第四轮回 · 夜魔', 'scoreMult': 1.35, 'coinMult': 0.4, 'speed': 1.16, 'gap': 0.82}, {'d': 20000, 'idx': 4, 'name': '第四轮回 · 夜魔', 'scoreMult': 1.35, 'coinMult': 0.4, 'speed':"
+    },
+    {
+      "name": "run speed getter scales by cycle tier (1.0 / 1.08 / 1.16)",
+      "pass": true,
+      "detail": "{'hasAccessor': True, 's0': 20, 's3600': 21.6, 's7200': 23.2}"
+    },
+    {
+      "name": "cycle 2 finish multiplies score x1.12 and adds 16% settlement coins",
+      "pass": true,
+      "detail": "{'score': 11200, 'bonus': 16, 'coins': 100, 'difficulty': {'tier': 2, 'name': '第二轮回', 'en': 'CYCLE II', 'scoreMult': 1.12, 'coinMult': 0.16}, 'modBonus': {'flower': 0, 'box': 0, 'egg': 0, 'settle': 0, 'difficulty': 16, 'total': 16, 'coinExtra': 0}, 'before': {'best': 0, 'balance': 0}, 'after': {'best': 11200, 'balance': 116}, 'last': {'score': 11200, 'difficulty': {'tier': 2, 'name': '第二轮回', 'en': 'CYCLE II', 'scoreMult': 1.12, 'coinMult': 0.16}, 'modBonus': {'flower': 0, 'box': 0, 'egg': 0, 'settle': 0, 'difficulty': 16, 'total': 16, 'coinExtra': 0}}}"
+    },
+    {
+      "name": "tier 0 (under 1800m) keeps original score/rewards",
+      "pass": true,
+      "detail": "{'score': 5000, 'bonus': 0, 'coins': 50, 'modBonus': {'flower': 0, 'box': 0, 'egg': 0, 'settle': 0, 'difficulty': 0, 'total': 0, 'coinExtra': 0}, 'delta': 50}"
+    },
+    {
+      "name": "tier 4 finish: x1.35 score and 40% coin bonus",
+      "pass": true,
+      "detail": "{'score': 13500, 'bonus': 80, 'difficulty': {'tier': 4, 'name': '第四轮回 · 夜魔', 'en': 'CYCLE IV · NIGHTMARE', 'scoreMult': 1.35, 'coinMult': 0.4}, 'modBonus': {'flower': 0, 'box': 0, 'egg': 0, 'settle': 0, 'difficulty': 80, 'total': 80, 'coinExtra': 0}}"
+    },
+    {
+      "name": "no console/page errors during v2.5 flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

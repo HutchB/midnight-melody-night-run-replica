@@ -8,6 +8,8 @@ import {
   EGG_ORDER,
   EGG_TYPES,
   FLIGHT_BY_ID,
+  difficultyTier,
+  difficultyTierIndex,
   hashString,
   seededRandom,
 } from './content.js';
@@ -18,6 +20,45 @@ const CO = 1.81;
 const VI = 2.09;
 const GI = 37;
 const LANE = 3.05;
+
+// ── Difficulty tuning (mod layer) ───────────────────────────────────────────
+// The golden route generator only unlocks pattern groups at hard 500m / 770m
+// thresholds and clamps spacing to 28m forever. We replace only
+// route.pattern() with a deterministic weighted generator:
+//  - basic 8 patterns from the start; junction/transfer/doublet/blossom fade in
+//    smoothly between 240m and 1580m, and gain weight in later night cycles
+//  - spacing is time-based (2.12s -> 1.14s, then shortened by cycle gapMult)
+//  - speed gets +4% per cycle (1.00 -> 1.16), capped at cycle 4
+//  - finishing cycle N multiplies score and settlement coins
+const ROUTE_RT = {
+  train: { w: 2.67, h: 3.36, d: 19.2 },
+  tram: { w: 2.43, h: 4.8, d: 10.4 },
+  bus: { w: 2.54, h: 4.48, d: 11.3 },
+  taxi: { w: 2.15, h: 1.52, d: 4.62 },
+  jump: { w: 2.57, h: 1.06, d: 0.68 },
+  slide: { w: 2.65, h: 3.12, d: 0.72 },
+  ramp: { w: 2.65, h: 3.36, d: 10.6 },
+};
+const ROUTE_LANES = [-1, 0, 1];
+// Scripted opening rows from the golden route (openings 0-3). The first 6-9
+// patterns of a run stay authored so onboarding feels familiar.
+const ROUTE_OPENINGS = [
+  [['hop', 0, 'magnet'], ['duck', 0], ['roof', -1], ['breath', 0, 'double'], ['flank', 0, 'letter'], ['cross', 0, 'shoes'], ['hop', 0, 'box'], ['flank', 0, 'jet']],
+  [['duck', 0, 'magnet'], ['flank', 1, 'double'], ['hop', 1], ['roof', 0], ['cross', -1, 'letter'], ['fork', 0, 'shoes'], ['blossom', 0, 'box'], ['junction', 1, 'jet']],
+  [['roof', 0], ['breath', -1, 'double'], ['hurdle', -1, 'magnet'], ['express', 0, 'letter'], ['duck', 1, 'box'], ['fork', 0, 'jet']],
+  [['flank', 1, 'shoes'], ['blossom', 1, 'double'], ['cross', 0, 'magnet'], ['duck', 0, 'letter'], ['transfer', -1], ['fork', 0, 'flower'], ['hurdle', 1], ['express', 0, 'box'], ['hop', 0, 'jet']],
+];
+const ROUTE_BASIC = ['flank', 'roof', 'hop', 'duck', 'cross', 'express', 'hurdle', 'fork'];
+const ROUTE_ADVANCED = [
+  { name: 'junction', from: 240, full: 1080, weight: 0.95 },
+  { name: 'transfer', from: 340, full: 1180, weight: 0.85 },
+  { name: 'doublet', from: 480, full: 1450, weight: 0.82 },
+  { name: 'blossom', from: 600, full: 1580, weight: 0.78 },
+];
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const mixNum = (a, b, t) => a + (b - a) * t;
+const routeBaseSpeed = (d) => 14.8 + 12.5 * (1 - Math.exp(-Math.max(0, d) / 1250));
+const routeSpeedAt = (d) => routeBaseSpeed(d) * difficultyTier(d).speedMult;
 
 export class GameplayExtension {
   constructor(mm, store, audio, online, hooks = {}) {
@@ -37,6 +78,7 @@ export class GameplayExtension {
     this.lastTap = { t: 0, x: 0, y: 0 };
     this.pkSeed = null;
     this.pkCode = null;
+    this.lastDifficultyTier = 0;
     this.ready = false;
     this._raf = this.frame.bind(this);
   }
@@ -58,6 +100,7 @@ export class GameplayExtension {
     this.lastCoreBoard = this.mm.profile.data.board;
     this.lastCoreFlight = this.mm.profile.data.flight;
     this.installRunHooks();
+    this.installDifficulty(this.mm.run);
     this.installFinishHook();
     this.installDoubleTap();
     this.installEnforceHook();
@@ -111,8 +154,9 @@ export class GameplayExtension {
         // pipeline (portrait expression map, blink, glance, reactions).
         mesh = fabricMesh;
         mesh.frustumCulled = false;
+        if (!scene.getObjectByName('MelodyOriginal')) mesh.name = 'MelodyOriginal';
         await hero.outfit.fit(mesh.material, def.expr ?? 0);
-        if (def.expression) await this.applyExpressionOverride(mesh.material, def.expression);
+        await this.applyFaceShaderPatch(mesh.material, def);
       } else if (def.custom) {
         // Newly modeled Blender character (or a custom body with an original
         // sculpted head merged in): multi-material glTF → a group of
@@ -138,7 +182,8 @@ export class GameplayExtension {
         mesh = pick;
         if (fabricMesh) {
           await hero.outfit.fit(fabricMesh.material, def.expr ?? 0);
-          if (def.expression) await this.applyExpressionOverride(fabricMesh.material, def.expression);
+          await this.applyFaceShaderPatch(fabricMesh.material, def);
+          if (!scene.getObjectByName('MelodyOriginal')) fabricMesh.name = 'MelodyOriginal';
         }
       } else {
         if (!mesh) {
@@ -181,33 +226,51 @@ export class GameplayExtension {
     return job;
   }
 
-  async applyExpressionOverride(material, url) {
-    const img = await new Promise((resolve, reject) => {
-      const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => reject(new Error(`expression map failed: ${url}`));
-      im.src = new URL(url, document.baseURI).href;
-    });
+  // Hybrid sculpt patch: restores the original rest-space coordinates the
+  // portrait shader expects (head/hair were scaled in Blender), and swaps the
+  // portrait expressionMap for a character-specific repaint when provided.
+  async applyFaceShaderPatch(material, def) {
     const prev = material.onBeforeCompile;
+    const rest = def.restMap || null;
     let tex = null;
+    let img = null;
+    if (def.expression) {
+      img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error(`expression map failed: ${def.expression}`));
+        im.src = new URL(def.expression, document.baseURI).href;
+      });
+    }
     material.onBeforeCompile = function (shader, renderer) {
       if (typeof prev === 'function') prev.call(this, shader, renderer);
-      const slot = shader.uniforms && shader.uniforms.expressionMap;
-      const orig = slot && slot.value;
-      if (!orig) return;
-      if (!tex) {
-        tex = new orig.constructor(img);
-        tex.flipY = orig.flipY;
-        tex.colorSpace = orig.colorSpace;
-        tex.wrapS = orig.wrapS;
-        tex.wrapT = orig.wrapT;
-        tex.minFilter = orig.minFilter;
-        tex.magFilter = orig.magFilter;
-        tex.anisotropy = orig.anisotropy || 4;
-        tex.needsUpdate = true;
+      if (rest) {
+        const inv = 1 / rest.scale;
+        shader.vertexShader = shader.vertexShader.replace(
+          'rest=position;',
+          `rest=position*vec3(${inv.toFixed(6)},${inv.toFixed(6)},${inv.toFixed(6)})+vec3(${rest.offset.map((v) => v.toFixed(6)).join(',')});`,
+        );
       }
-      slot.value = tex;
+      if (img) {
+        const slot = shader.uniforms && shader.uniforms.expressionMap;
+        const orig = slot && slot.value;
+        if (orig) {
+          if (!tex) {
+            tex = new orig.constructor(img);
+            tex.flipY = orig.flipY;
+            tex.colorSpace = orig.colorSpace;
+            tex.wrapS = orig.wrapS;
+            tex.wrapT = orig.wrapT;
+            tex.minFilter = orig.minFilter;
+            tex.magFilter = orig.magFilter;
+            tex.anisotropy = orig.anisotropy || 4;
+            tex.needsUpdate = true;
+          }
+          slot.value = tex;
+        }
+      }
     };
+    material.customProgramCacheKey = () => `melody-hybrid-${def.id}-${def.expr ?? 0}`;
     material.needsUpdate = true;
   }
 
@@ -423,6 +486,7 @@ export class GameplayExtension {
         }
       }
       if (mode === 'intro') {
+        this.lastDifficultyTier = 0;
         this.runBonus = this.freshRunBonus();
         this.planEggs();
         if (this.combined().board.startBoard) {
@@ -434,6 +498,7 @@ export class GameplayExtension {
         }
       } else if (mode === 'menu') {
         this.eggs = [];
+        this.lastDifficultyTier = 0;
       }
       return result;
     };
@@ -459,6 +524,219 @@ export class GameplayExtension {
         this.cue('endJet');
       }
     };
+  }
+
+  // ── Difficulty: speed hook, route pattern override, cycle announcements ───
+  speedScaleAt(distance) {
+    return difficultyTier(distance).speedMult;
+  }
+
+  difficultyInfoAt(distance) {
+    return difficultyTier(distance);
+  }
+
+  installDifficulty(run) {
+    const route = run?.route;
+    if (!route) return;
+    const self = this;
+    const origRouteReset = route.reset.bind(route);
+    route.reset = (seed, opening = 0, ...rest) => {
+      route.mmPatternLog = [];
+      return origRouteReset(seed, opening, ...rest);
+    };
+    route.pattern = function difficultyPattern() {
+      return self.generatePattern(this);
+    };
+    try {
+      const desc = Object.getOwnPropertyDescriptor(run, 'speed');
+      if (!desc || typeof desc.get !== 'function') {
+        let rawSpeed = typeof run.speed === 'number' ? run.speed : 0;
+        Object.defineProperty(run, 'speed', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            if (this.mode !== 'play') return rawSpeed;
+            return rawSpeed * self.speedScaleAt(this.distance);
+          },
+          set(v) {
+            rawSpeed = Number.isFinite(v) ? v : 0;
+          },
+        });
+      }
+    } catch (err) {
+      console.warn('[mod] difficulty speed hook failed', err);
+    }
+  }
+
+  pickWeightedPattern(route) {
+    const e = route.rng;
+    const tier = difficultyTier(route.next);
+    const pool = ROUTE_BASIC.map((name) => [name, 1]);
+    const tierBoost = 1 + 0.18 * tier.index;
+    for (const adv of ROUTE_ADVANCED) {
+      const ramp = clamp01((route.next - adv.from) / (adv.full - adv.from));
+      const w = adv.weight * ramp * tierBoost;
+      if (w > 0.001) pool.push([adv.name, w]);
+    }
+    const total = pool.reduce((sum, [, w]) => sum + w, 0);
+    const pick = () => {
+      let roll = e() * total;
+      for (const [name, w] of pool) {
+        roll -= w;
+        if (roll <= 0) return name;
+      }
+      return pool[pool.length - 1][0];
+    };
+    let name = pick();
+    if (name === route.previous) name = pick();
+    return name;
+  }
+
+  // Deterministic replacement for the golden route pattern generator; same
+  // route fields, obstacle vocabulary and item placement rules, with continuous
+  // difficulty instead of 500m / 770m hard pools and a permanent 28m clamp.
+  generatePattern(r) {
+    const t = r.row++;
+    const e = r.rng;
+    const rows = ROUTE_OPENINGS[r.opening] || ROUTE_OPENINGS[0];
+    const s = rows[t];
+    const o = r.opening === 0;
+    let a;
+    let n;
+    if (s) {
+      n = s[0];
+      a = s[1] * r.side;
+    } else {
+      a = Math.min(1, Math.max(-1, r.lead + (e() < 0.25 ? 0 : e() > 0.5 ? 1 : -1)));
+      n = this.pickWeightedPattern(r);
+    }
+    const at = r.next;
+    const tier = difficultyTier(at);
+    const clearance = Math.max(
+      n === 'junction' || n === 'roof' ? 14 : 10.6,
+      routeSpeedAt(r.next) * 0.574,
+    );
+    const l = a === r.lead ? r.next : Math.max(r.next, r.tail[a + 1] + clearance);
+    const timeFactor = mixNum(2.12, 1.14, clamp01(l / 1700));
+    const timeGap = Math.max(timeFactor, 1.12) * tier.gapMult;
+    const gap = Math.min(36, Math.max(20, timeGap * routeSpeedAt(l)));
+    r.next = l + gap;
+    if (!r.mmPatternLog) r.mmPatternLog = [];
+    if (r.mmPatternLog.length < 1200) r.mmPatternLog.push({ at, name: n, gap: +gap.toFixed(2), tier: tier.index });
+    r.previous = n;
+    r.lead = a;
+    const others = ROUTE_LANES.filter((p) => p !== a);
+    if (e() < 0.5) others.reverse();
+    const [h, f] = others;
+    switch (n) {
+      case 'flank':
+        r.vehicle(h, l);
+        r.vehicle(f, l + 3);
+        r.line(a, l - 8, 8);
+        break;
+      case 'roof':
+        r.viaduct(a, l);
+        t ? r.line(a, l - 12.5, 4) : r.line(a, l - 8, 3);
+        if (o && t === 2) r.obstacle('train', 0, l + 4);
+        else {
+          r.obstacle('train', h, l + 7);
+          r.obstacle(e() < 0.5 ? 'jump' : 'slide', f, l + 1);
+        }
+        r.next = Math.max(r.next + 14, r.tail[a + 1] + routeSpeedAt(r.next + 14));
+        return;
+      case 'hop':
+        r.obstacle('jump', a, l);
+        if (o && t === 0) r.obstacle('tram', -1, l + 1, 12);
+        else r.vehicle(h, l + 1);
+        r.arc(a, l);
+        if (t > 9) r.obstacle('jump', f, l);
+        break;
+      case 'duck':
+        r.obstacle('slide', a, l);
+        if (o && t === 1) r.obstacle('bus', 1, l, 9);
+        else {
+          r.vehicle(h, l + 1);
+          r.obstacle('jump', f, l);
+        }
+        r.line(a, l - 7, 6, 0.55);
+        break;
+      case 'breath':
+        r.obstacle('taxi', r.side, l + 2, 13);
+        r.line(a, l, 7);
+        break;
+      case 'cross':
+        r.obstacle('taxi', h, l);
+        r.obstacle('slide', f, l + 3);
+        r.line(a, l - 8, 8);
+        break;
+      case 'express':
+        r.obstacle('train', f, l + 2);
+        r.obstacle('slide', h, l);
+        r.line(a, l - 8, 8);
+        break;
+      case 'hurdle':
+        for (const p of ROUTE_LANES) r.obstacle('jump', p, l);
+        r.arc(a, l);
+        break;
+      case 'fork':
+        r.obstacle('jump', h, l);
+        r.obstacle('slide', f, l);
+        r.line(a, l - 8, 8);
+        break;
+      case 'junction':
+        r.obstacle('train', h, l, 21);
+        r.obstacle(e() > 0.5 ? 'tram' : 'bus', f, l + 5, 16);
+        r.line(a, l - 12, 11);
+        r.next += 16;
+        break;
+      case 'transfer': {
+        const p = a === 0 ? h : 0;
+        const m = p === h ? f : h;
+        r.viaduct(a, l);
+        r.line(a, l - 8, 3);
+        r.obstacle('slide', m, l + 2);
+        const v = l + ROUTE_RT.ramp.d + 8;
+        r.obstacle('train', p, v);
+        r.line(p, v + 3, 5, ROUTE_RT.train.h + 0.92);
+        r.item('box', p, v + 15.7, ROUTE_RT.train.h + 0.91);
+        r.next += 35;
+        return;
+      }
+      case 'doublet': {
+        const p = l + routeSpeedAt(l) * 0.998;
+        r.obstacle('slide', a, l);
+        r.obstacle('train', h, l + 3);
+        r.obstacle('bus', f, l + 1, 8);
+        r.obstacle('jump', a, p);
+        r.line(a, l - 6, 6, 0.58);
+        r.arc(a, p);
+        r.next += p - l;
+        return;
+      }
+      case 'blossom':
+        r.obstacle('taxi', a, l, 13);
+        r.vehicle(h, l + 1);
+        r.arc(a, l + 1.64);
+        r.item('flower', a, l + 1.59, 3.78, 2.108);
+        r.line(f, l - 4, 5);
+        break;
+      default:
+        break;
+    }
+    const d = l + (n === 'junction' ? 19 : n === 'breath' ? -6 : o && t === 0 ? 12 : 14);
+    let u = s?.[2];
+    if (!s) {
+      if (l >= r.letter) u = 'letter';
+      else if (l - r.pack > 548) u = 'jet';
+      else if (d >= r.gift) u = 'flower';
+      else if (e() < 0.378) u = ['magnet', 'box', 'shoes', 'double', 'flower', 'box'][r.prize++ % 6];
+    }
+    if (u) {
+      if (u === 'letter') r.letter = l + 132;
+      if (u === 'jet') r.pack = l;
+      if (u === 'flower' && d >= r.gift) r.gift += 1800;
+      r.item(u, a, d);
+    }
   }
 
   beforeCue(event, data) {
@@ -544,7 +822,20 @@ export class GameplayExtension {
       const board = this.activeBoard();
       const flight = this.activeFlight();
       const eff = this.combined();
-      const extra = { flower: 0, box: 0, egg: 0, settle: 0, total: 0 };
+      const tier = difficultyTier(res.meters);
+      if (tier.scoreMult > 1) {
+        const rawScore = res.score || 0;
+        const boostedScore = Math.max(0, Math.round(rawScore * tier.scoreMult));
+        if (boostedScore !== rawScore) {
+          res.score = boostedScore;
+          if (boostedScore > (profile.data?.best || 0)) {
+            if (profile.data) profile.data.best = boostedScore;
+            res.newBest = true;
+            profile.save();
+          }
+        }
+      }
+      const extra = { flower: 0, box: 0, egg: 0, settle: 0, difficulty: 0, total: 0 };
       const rawBoxes = [...(res.boxes || [])];
 
       if (eff.flowerBonus > 0) {
@@ -560,7 +851,11 @@ export class GameplayExtension {
       const eggBase = self.runBonus.eggBonus || 0;
       extra.egg = eggBase > 0 ? Math.round(eggBase * (eff.eggMult || 1)) : 0;
       if (eff.settlePct > 0) extra.settle = Math.round((res.coins || 0) * eff.settlePct);
-      extra.total = extra.flower + extra.box + extra.egg + extra.settle;
+      if (tier.coinMult > 0) {
+        const basePool = Math.max(0, (res.coins || 0) + (res.bonus || 0));
+        if (basePool > 0) extra.difficulty = Math.round(basePool * tier.coinMult);
+      }
+      extra.total = extra.flower + extra.box + extra.egg + extra.settle + extra.difficulty;
 
       if (extra.total > 0) {
         res.bonus = (res.bonus || 0) + extra.total;
@@ -582,6 +877,7 @@ export class GameplayExtension {
         coins: res.coins,
         rawBonus: res.bonus,
         modBonus: { ...extra, coinExtra: self.runBonus.coinExtra || 0 },
+        difficulty: { tier: tier.index, name: tier.name, en: tier.en, scoreMult: tier.scoreMult, coinMult: tier.coinMult },
         boxes: res.boxes,
         rawBoxes,
         flowers: res.flowers,
@@ -730,6 +1026,14 @@ export class GameplayExtension {
           if (Math.abs(it.y - run.y) > 3.2) continue;
           run.collect(it);
         }
+      }
+    }
+    if (run.mode === 'play' && !run.paused) {
+      const tierIdx = difficultyTierIndex(run.distance);
+      if (tierIdx !== this.lastDifficultyTier) {
+        const prev = this.lastDifficultyTier;
+        this.lastDifficultyTier = tierIdx;
+        if (tierIdx > prev) this.hooks.onDifficultyTier?.(tierIdx, prev, run);
       }
     }
     this.audio.frame();

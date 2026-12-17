@@ -1,7 +1,7 @@
 // v2.1 extension entry. Called by the dev entry (mod/main.js) with
 // window.__MM, or by the merged production build with a private in-scope
 // bridge object (no window.__MM / window.__MOD globals in production).
-import { CHARACTER_BY_ID, EGG_TYPES } from './content.js';
+import { CHARACTER_BY_ID, DIFFICULTY_TIERS, EGG_TYPES } from './content.js';
 import { ModStore } from './store.js';
 import { ModAudio } from './audio.js';
 import { ThemeManager } from './themes.js';
@@ -89,6 +89,12 @@ export async function bootMod(mm, { debug = false } = {}) {
     },
     onRunFrame(run) {
       pk?.onPlayFrame(run);
+    },
+    onDifficultyTier(tier) {
+      const info = DIFFICULTY_TIERS[tier];
+      if (!info) return;
+      const coinPct = Math.round(info.coinMult * 100);
+      ui?.toast(`${info.name} · 难度提升 · 积分 ×${info.scoreMult} · 结算星币 +${coinPct}%`, 'gold');
     },
     onPkRunFinished(summary) {
       pk?.onRunFinished(summary);

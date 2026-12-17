@@ -743,6 +743,8 @@ export class ModUI {
     if (extra.egg) lines.push(`彩蛋饮料 +${extra.egg}`);
     if (extra.settle) lines.push(`金币加成 +${extra.settle}`);
     if (extra.coinExtra) lines.push(`连收星币 +${extra.coinExtra}`);
+    if (s.difficulty && s.difficulty.tier > 0) lines.push(`${s.difficulty.name} · 积分 ×${s.difficulty.scoreMult}`);
+    if (extra.difficulty) lines.push(`轮回结算 +${extra.difficulty}`);
     const total = extra.total || 0;
     const div = document.createElement('div');
     div.className = 'mod-result-note';

@@ -8,7 +8,7 @@
     {
       "name": "4-player room created with maxPlayers=4",
       "pass": true,
-      "detail": "{'code': 'S8Y6Q', 'max': 4}"
+      "detail": "{'code': 'T4YG6', 'max': 4}"
     },
     {
       "name": "2nd player joins 4p room -> ready (2 min)",
@@ -28,12 +28,12 @@
     {
       "name": "progress stores run state / lane / y for spectator sync",
       "pass": true,
-      "detail": "{'guest': {'score': 120, 'meters': 130, 'state': 'roll', 'lane': 1, 'y': 0.2, 'at': 1797500835206}, 'third': {'score': 260, 'meters': 220, 'state': 'jet', 'lane': -1, 'y': 3.4, 'at': 1797500835228}}"
+      "detail": "{'guest': {'score': 120, 'meters': 130, 'state': 'roll', 'lane': 1, 'y': 0.2, 'at': 1797501797800}, 'third': {'score': 260, 'meters': 220, 'state': 'jet', 'lane': -1, 'y': 3.4, 'at': 1797501797815}}"
     },
     {
       "name": "invalid state/lane/y sanitized on progress",
       "pass": true,
-      "detail": "{'score': 1, 'meters': 1, 'state': 'run', 'lane': 0, 'y': 60, 'at': 1797500835249}"
+      "detail": "{'score': 1, 'meters': 1, 'state': 'run', 'lane': 0, 'y': 60, 'at': 1797501797818}"
     },
     {
       "name": "multi PK waits until every member finishes",
@@ -98,12 +98,12 @@
     {
       "name": "UI shows 3/4 players joined with placeholders + 4p ready status",
       "pass": true,
-      "detail": "已就位 3/4 人 · 可开跑或继续等人 路线种子 1V8HB4U · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+      "detail": "已就位 3/4 人 · 可开跑或继续等人 路线种子 1K48XTH · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
     },
     {
       "name": "UI ready shows 4 players + same seed",
       "pass": true,
-      "detail": "4 人已就位 · 同一张地图 路线种子 1V8HB4U · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+      "detail": "4 人已就位 · 同一张地图 路线种子 1K48XTH · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
     },
     {
       "name": "4p HUD lists rivals, stays slim at top",
@@ -118,7 +118,7 @@
     {
       "name": "4-player result shows full ranking, my row and placement",
       "pass": true,
-      "detail": "MULTI PK RESULT · 按终点分数判定（同分看距离） 第 4 名 1 小美 900 分 · 300 m 2 阿强 800 分 · 280 m 3 夜莺 700 分 · 260 m 4 车手F0N6 你 19 分 · 19 m"
+      "detail": "MULTI PK RESULT · 按终点分数判定（同分看距离） 第 4 名 1 小美 900 分 · 300 m 2 阿强 800 分 · 280 m 3 夜莺 700 分 · 260 m 4 车手1NXG 你 11 分 · 16 m"
     },
     {
       "name": "in-run HUD hidden during spectator/result",
