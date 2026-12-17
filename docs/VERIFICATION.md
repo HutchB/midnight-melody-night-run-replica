@@ -190,7 +190,7 @@ OK — golden replica intact, v2 bridge deterministic and extension layer comple
 
 ### 7.4 v2 截图与移动模拟
 
-- 桌面 1440×900：`screenshots/v2/`（01 主菜单、02-05 主题、06/06b 排行榜、07-10 角色、11-16 丸仔跑酷/滑板/彩蛋、17 榜单、18 结算角色卡片）。
+- 桌面 1440×900：`screenshots/v2/`（01 主菜单、02-05 主题、06/06b 排行榜、07-10 角色、11-16 丸仔跑酷/滑板/彩蛋、06/06b 榜单（含玩家成绩/角色杯）、18 结算角色卡片）。
 - 移动 390×844 / DPR 2 / `has_touch`：`tools/v2-shots.py` 验证菜单悬浮按钮、触屏打开角色面板、选中月白并返回菜单，0 页面错误；截图 `screenshots/v2-mobile-menu.png`、`screenshots/v2-mobile-characters.png`、`screenshots/v2-mobile-moonwing.png`。
 
 ### 7.5 复跑 v2
