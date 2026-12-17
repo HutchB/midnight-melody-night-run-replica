@@ -377,13 +377,19 @@ def prim_star(outer=0.09, inner=0.04, depth=0.022, points=5):
 PARTS = []
 
 
-def add_part(name, prim, mat, bone, smooth=True, recalc=False):
+def add_part(name, prim, mat, bone, smooth=True, recalc=False, uv_fn=None):
     verts, faces = prim
     if not verts:
         return None
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
+    if uv_fn is not None:
+        uvl = mesh.uv_layers.new(name="UVMap")
+        for poly in mesh.polygons:
+            for li in poly.loop_indices:
+                vi = mesh.loops[li].vertex_index
+                uvl.data[li].uv = uv_fn(verts[vi])
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     mesh.materials.append(mat)
@@ -457,6 +463,9 @@ def render_views(name, out_dir, target_z=0.62, dist=3.9):
     os.makedirs(out_dir, exist_ok=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = -0.42
     scene.cycles.samples = 32
     scene.cycles.use_denoising = False
     scene.render.resolution_x = 720
@@ -464,12 +473,12 @@ def render_views(name, out_dir, target_z=0.62, dist=3.9):
     world = bpy.data.worlds.new("W")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.055, 0.045, 0.105, 1)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.72
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.45
     scene.world = world
     for lname, loc, energy, color in (
-        ("key", (1.7, -2.5, 2.3), 235, (1.0, 0.92, 0.84)),
-        ("fill", (-2.1, -1.5, 1.5), 120, (0.58, 0.74, 1.0)),
-        ("rim", (0.5, 2.3, 1.9), 190, (1.0, 0.6, 0.82)),
+        ("key", (1.7, -2.5, 2.3), 180, (1.0, 0.96, 0.92)),
+        ("fill", (-2.1, -1.5, 1.5), 70, (0.66, 0.78, 1.0)),
+        ("rim", (0.5, 2.3, 1.9), 130, (1.0, 0.66, 0.84)),
     ):
         ldata = bpy.data.lights.new(lname, "AREA")
         ldata.energy = energy
@@ -503,9 +512,41 @@ def face_surface_y(x, z, rx=0.185, rz=0.170, cz=0.845, cy=0.0, ry=0.168):
     return cy - ry * math.sqrt(max(0.01, q))
 
 
-def add_head_base(m_skin, m_skin_d, radii=(0.185, 0.168, 0.170), center=(0, 0, 0.845), ear_scale=1.0):
+def make_face_material(name, png_path, rough=0.56):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.use_backface_culling = False
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = 0.0
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    img = bpy.data.images.load(png_path, check_existing=False)
+    img.colorspace_settings.name = "sRGB"
+    tex.image = img
+    tex.interpolation = "Linear"
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def add_head_base(m_skin, m_skin_d, radii=(0.185, 0.168, 0.170), center=(0, 0, 0.845), ear_scale=1.0, face_png=None):
     cx, cy, cz = center
-    add_part("head", prim_sphere(center, radii, seg=40, rings=26), m_skin, "head")
+    if face_png:
+        rx, ry, rz = radii
+        face_mat = make_face_material(f"face_{os.path.basename(face_png)}", face_png)
+
+        def uv_fn(p):
+            ux = (p[0] - cx) / rx
+            uy = (p[1] - cy) / ry
+            uz = (p[2] - cz) / rz
+            ln = math.sqrt(ux * ux + uy * uy + uz * uz) or 1.0
+            ux, uy, uz = ux / ln, uy / ln, uz / ln
+            lon = math.atan2(ux, -uy)
+            lat = math.asin(max(-1.0, min(1.0, uz)))
+            return (0.5 + lon / (2 * math.pi), 0.5 + lat / math.pi)
+
+        add_part("head", prim_sphere(center, radii, seg=48, rings=32), face_mat, "head", uv_fn=uv_fn)
+    else:
+        add_part("head", prim_sphere(center, radii, seg=40, rings=26), m_skin, "head")
     for s, side in ((-1, "r"), (1, "l")):
         add_part(
             f"ear_{side}",
@@ -638,7 +679,7 @@ def add_feather_wing(prefix, s, side, base, specs, width=0.046, thick=0.017, tip
 # CANDIDATE A: 红Van (RedVan) — cool racer boy, red cap, letterman jacket, mini-van backpack
 # ═════════════════════════════════════════════════════════════════════════════
 def build_redvan(arm):
-    skin = make_mat("rv_skin", "#f0c39d", 0.62)
+    skin = make_mat("rv_skin", "#e6af82", 0.62)
     skin_d = make_mat("rv_skin_d", "#dca27a", 0.65)
     hair = make_mat("rv_hair", "#2c1d19", 0.48)
     hair_l = make_mat("rv_hair_l", "#4b2c22", 0.46)
@@ -668,33 +709,22 @@ def build_redvan(arm):
     cap_dark = make_mat("rv_cap_brim", "#1e1b22", 0.5)
     window = make_mat("rv_window", "#26345c", 0.2, metal=0.3)
 
-    # head + face
-    add_head_base(skin, skin_d)
+    # head + painted face texture (flush anime features, no protruding eye spheres)
+    add_head_base(skin, skin_d, face_png=os.path.join(ROOT, "tools/_tmp/candidates", "face-redvan.png"))
     for s, side in ((-1, "r"), (1, "l")):
-        add_eye_standard(
-            side, s, s * 0.072, 0.846, white, iris, iris_d, pupil, hi, lash, brow,
-            white=(0.045, 0.020, 0.045), iris=(0.031, 0.013, 0.034), iris_d=(0.024, 0.010, 0.026), pupil=(0.014, 0.008, 0.018),
-            brow_rot=s * -0.20, brow_z=0.922, brow_w=0.040, lash_scale=0.85,
-        )
-        add_part(f"blush_{side}", prim_sphere((s * 0.122, -0.122, 0.788), (0.030, 0.011, 0.016), seg=18, rings=10), blush, "head")
         # sideburn / ear tuft
         add_part(f"sideburn_{side}", prim_sphere((s * 0.160, -0.045, 0.812), (0.030, 0.050, 0.070), seg=20, rings=12, rot=(0.05, s * -0.18, s * 0.16)), hair, "head")
-    add_part("nose", prim_sphere((0, -0.168, 0.806), (0.012, 0.012, 0.010), seg=16, rings=10), skin_d, "head")
-    add_smile(mouth, width=0.035, dip=0.010, z0=0.772, radius=0.005, tilt=0.009)
-    # bandage on cheek
-    add_part("bandage", prim_sphere((0.122, face_surface_y(0.122, 0.786) - 0.004, 0.786), (0.026, 0.007, 0.012), seg=16, rings=8, rot=(0, 0.35, 0.18)), pl1, "head")
-    add_part("bandage_pad", prim_sphere((0.122, face_surface_y(0.122, 0.786) - 0.008, 0.786), (0.013, 0.006, 0.010), seg=14, rings=8, rot=(0, 0.35, 0.18)), pl2, "head")
 
     # spiky dark hair
-    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.197, 0.181, 0.183), seg=36, rings=24, keep=lambda p: (p.z > 0.885) or (p.y > 0.012)), hair, "head")
+    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.197, 0.181, 0.183), seg=36, rings=24, keep=lambda p: (p.z > 0.115) or (p.y > 0.020)), hair, "head")
     add_part("hair_back", prim_sphere((0, 0.085, 0.808), (0.165, 0.085, 0.132), seg=28, rings=18), hair, "head")
     add_part("hair_nape", prim_sphere((0, 0.103, 0.712), (0.112, 0.058, 0.060), seg=22, rings=14), hair_l, "head")
     for i, (x, y, z, sx, sy, sz, ry, tone) in enumerate([
-        (-0.140, -0.100, 0.905, 0.050, 0.040, 0.082, 0.38, "d"),
-        (-0.075, -0.133, 0.922, 0.052, 0.042, 0.090, 0.22, "l"),
-        (-0.005, -0.149, 0.925, 0.050, 0.042, 0.080, -0.12, "d"),
-        (0.062, -0.136, 0.920, 0.052, 0.040, 0.086, -0.30, "l"),
-        (0.130, -0.101, 0.908, 0.050, 0.040, 0.082, -0.42, "d"),
+        (-0.132, -0.074, 0.958, 0.050, 0.036, 0.062, 0.34, "d"),
+        (-0.070, -0.108, 0.976, 0.052, 0.038, 0.058, 0.20, "l"),
+        (0.000, -0.115, 0.988, 0.050, 0.038, 0.052, -0.04, "d"),
+        (0.070, -0.108, 0.976, 0.052, 0.038, 0.058, -0.20, "l"),
+        (0.132, -0.074, 0.958, 0.050, 0.036, 0.062, -0.34, "d"),
     ]):
         mat = hair if tone == "d" else hair_l
         add_part(f"bang_{i}", prim_sphere((x, y, z), (sx, sy, sz), seg=22, rings=14, rot=(0.12, ry, 0)), mat, "head")
@@ -820,7 +850,7 @@ def build_redvan(arm):
 # CANDIDATE B: 月白 (Moonwing) — moon fairy girl, silver-blue long hair, hanfu-modern dress, crescent halo
 # ═════════════════════════════════════════════════════════════════════════════
 def build_moonwing(arm):
-    skin = make_mat("mw_skin", "#fbe4d6", 0.62)
+    skin = make_mat("mw_skin", "#f4cdb8", 0.62)
     skin_d = make_mat("mw_skin_d", "#efc5b4", 0.65)
     hair = make_mat("mw_hair", "#b3d4ff", 0.42)
     hair_d = make_mat("mw_hair_d", "#82aee8", 0.45)
@@ -846,25 +876,13 @@ def build_moonwing(arm):
     wing_a = make_mat("mw_wing", "#d9f2ff", 0.3, emission="#8fd8ff", emission_strength=0.45)
     wing_b = make_mat("mw_wing2", "#9bd8ff", 0.32, emission="#60c4ff", emission_strength=0.4)
 
-    add_head_base(skin, skin_d)
-    # forehead crescent mark
-    add_part("moon_mark", prim_torus_arc((0, face_surface_y(0, 0.935) - 0.004, 0.935), 0.022, 0.005, math.radians(40), math.radians(320), axis="Y", seg_u=16, seg_v=6), gold, "head", recalc=True)
+    add_head_base(skin, skin_d, face_png=os.path.join(ROOT, "tools/_tmp/candidates", "face-moonwing.png"))
     for s, side in ((-1, "r"), (1, "l")):
-        add_eye_standard(
-            side, s, s * 0.069, 0.847, white, iris, iris_d, pupil, hi, lash, brow,
-            white=(0.044, 0.020, 0.058), iris=(0.033, 0.013, 0.046), iris_d=(0.025, 0.010, 0.036), pupil=(0.015, 0.009, 0.026),
-            brow_rot=s * 0.08, brow_z=0.940, brow_w=0.032, lash_scale=1.12, hi_scale=1.1,
-        )
-        # outer lash wing
-        add_part(f"lash_wing_{side}", prim_sphere((s * 0.108, -0.160, 0.888), (0.018, 0.009, 0.007), seg=18, rings=8, rot=(0, 0, s * -0.5)), lash, "head")
-        add_part(f"blush_{side}", prim_sphere((s * 0.120, -0.126, 0.789), (0.032, 0.011, 0.018), seg=18, rings=10), blush, "head")
-        # star earring
+        # gold drop earring
         add_part(f"earring_{side}", prim_sphere((s * 0.190, -0.018, 0.792), (0.014, 0.014, 0.022), seg=16, rings=10), gold, "head")
-    add_part("nose", prim_sphere((0, -0.167, 0.806), (0.011, 0.011, 0.009), seg=16, rings=10), skin_d, "head")
-    add_smile(mouth, width=0.032, dip=0.018, z0=0.773, radius=0.005, tongue=tongue)
 
     # long silver-blue hair
-    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.199, 0.185, 0.186), seg=38, rings=26, keep=lambda p: (p.z > 0.885) or (p.y > 0.010)), hair, "head")
+    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.199, 0.185, 0.186), seg=38, rings=26, keep=lambda p: (p.z > 0.115) or (p.y > 0.020)), hair, "head")
     # back hair volume / long flowing locks
     add_part("hair_back_top", prim_sphere((0, 0.088, 0.806), (0.170, 0.095, 0.145), seg=28, rings=18), hair, "head")
     add_part("hair_back_mid", prim_sphere((0, 0.118, 0.690), (0.165, 0.072, 0.200), seg=28, rings=20), hair, "head")
@@ -881,15 +899,14 @@ def build_moonwing(arm):
         add_part(f"ribbon_lock_{side}", prim_sphere((s * 0.170, -0.055, 0.735), (0.036, 0.032, 0.020), seg=18, rings=10, rot=(0, s * 0.4, s * 0.25)), blue_d, "head")
     # soft bangs (side-swept)
     for i, (x, y, z, sx, sy, sz, ry, mat) in enumerate([
-        (-0.132, -0.108, 0.910, 0.052, 0.038, 0.080, 0.22, hair_d),
-        (-0.066, -0.140, 0.926, 0.052, 0.040, 0.088, 0.12, hair),
-        (0.004, -0.152, 0.922, 0.050, 0.040, 0.078, -0.06, hair_l),
-        (0.072, -0.140, 0.928, 0.052, 0.040, 0.084, -0.16, hair),
-        (0.134, -0.106, 0.908, 0.050, 0.038, 0.078, -0.24, hair_d),
+        (-0.132, -0.076, 0.958, 0.052, 0.034, 0.062, 0.22, hair_d),
+        (-0.068, -0.110, 0.978, 0.052, 0.036, 0.058, 0.12, hair),
+        (0.002, -0.115, 0.990, 0.048, 0.036, 0.050, -0.04, hair_l),
+        (0.070, -0.110, 0.978, 0.052, 0.036, 0.058, -0.14, hair),
+        (0.132, -0.076, 0.958, 0.050, 0.034, 0.062, -0.24, hair_d),
     ]):
         add_part(f"bang_{i}", prim_sphere((x, y, z), (sx, sy, sz), seg=22, rings=14, rot=(0.10, ry, 0)), mat, "head")
-    # crescent hairpin on left side
-    add_part("hairpin_arc", prim_torus_arc((0.132, -0.128, 0.928), 0.050, 0.010, math.radians(60), math.radians(300), axis="Y", seg_u=22, seg_v=8), gold, "head", recalc=True)
+    # star hairpin on the side (painted crescent mark sits on the forehead)
     add_part("hairpin_star", prim_star(0.030, 0.013, 0.014), gold, "head", recalc=True)
     ob = PARTS[-1]
     for v in ob.data.vertices:
@@ -981,7 +998,7 @@ def build_moonwing(arm):
 # CANDIDATE C: 星仔 (Star) — nerdy-cute star boy, round gold glasses, oversized hoodie, star antenna
 # ═════════════════════════════════════════════════════════════════════════════
 def build_star(arm):
-    skin = make_mat("st_skin", "#f8d6b8", 0.62)
+    skin = make_mat("st_skin", "#f0c29c", 0.62)
     skin_d = make_mat("st_skin_d", "#ecba98", 0.65)
     hair = make_mat("st_hair", "#3f4696", 0.48)
     hair_d = make_mat("st_hair_d", "#30367a", 0.5)
@@ -1011,42 +1028,23 @@ def build_star(arm):
     sole = make_mat("st_sole", "#ffffff", 0.52)
     frame = make_mat("st_glasses", "#ffd15a", 0.25, metal=0.75)
 
-    add_head_base(skin, skin_d)
+    add_head_base(skin, skin_d, face_png=os.path.join(ROOT, "tools/_tmp/candidates", "face-star.png"))
     for s, side in ((-1, "r"), (1, "l")):
-        add_eye_standard(
-            side, s, s * 0.070, 0.846, white, iris, iris_d, pupil, hi, lash, brow,
-            white=(0.044, 0.020, 0.055), iris=(0.032, 0.013, 0.043), iris_d=(0.024, 0.010, 0.033), pupil=(0.015, 0.009, 0.024),
-            brow_rot=s * -0.1, brow_z=0.932, brow_w=0.032, lash_scale=0.92, hi_scale=1.1,
-        )
-        # star-shaped eye sparkle
-        add_part(f"eye_star_{side}", prim_star(0.013, 0.006, 0.004), cyan, "head", recalc=True)
-        ob = PARTS[-1]
-        for v in ob.data.vertices:
-            p = v.co
-            v.co = (p.x + s * 0.072 - s * 0.010, -0.187 + p.z * -1.0, 0.862 + p.y)
-        add_part(f"blush_{side}", prim_sphere((s * 0.122, -0.122, 0.788), (0.032, 0.011, 0.017), seg=18, rings=10), blush, "head")
-        # freckles
-        for k, (dx, dz) in enumerate(((0.090, 0.801), (0.104, 0.796), (0.118, 0.786))):
-            add_part(f"freckle_{side}_{k}", prim_sphere((s * dx, face_surface_y(s * dx, dz) - 0.002, dz), (0.005, 0.004, 0.005), seg=10, rings=6), skin_d, "head")
         # round glasses frames + temples
-        add_part(f"glasses_rim_{side}", prim_torus((s * 0.070, -0.183, 0.850), 0.058, 0.006, axis="Y", seg_u=28, seg_v=8), frame, "head", recalc=True)
-        add_part(f"glasses_temple_{side}", prim_cylinder((s * 0.126, -0.176, 0.852), (s * 0.168, -0.030, 0.852), 0.004, 0.004, seg=8), frame, "head")
+        add_part(f"glasses_rim_{side}", prim_torus((s * 0.070, -0.183, 0.852), 0.050, 0.005, axis="Y", seg_u=28, seg_v=8), frame, "head", recalc=True)
+        add_part(f"glasses_temple_{side}", prim_cylinder((s * 0.120, -0.176, 0.854), (s * 0.168, -0.030, 0.854), 0.004, 0.004, seg=8), frame, "head")
     add_part("glasses_bridge", prim_cylinder((-0.015, -0.184, 0.856), (0.015, -0.184, 0.856), 0.005, 0.005, seg=8), frame, "head")
-    add_part("nose", prim_sphere((0, -0.168, 0.806), (0.012, 0.012, 0.010), seg=16, rings=10), skin_d, "head")
-    # happy open smile
-    add_part("mouth", prim_sphere((0, -0.154, 0.766), (0.034, 0.016, 0.020), seg=22, rings=12), mouth, "head")
-    add_part("tongue", prim_sphere((0, -0.163, 0.759), (0.018, 0.009, 0.009), seg=16, rings=10), tongue, "head")
 
     # fluffy indigo hair + ahoge
-    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.854), (0.200, 0.185, 0.187), seg=38, rings=26, keep=lambda p: (p.z > 0.885) or (p.y > 0.010)), hair, "head")
+    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.854), (0.200, 0.185, 0.187), seg=38, rings=26, keep=lambda p: (p.z > 0.115) or (p.y > 0.020)), hair, "head")
     add_part("hair_back", prim_sphere((0, 0.085, 0.808), (0.170, 0.090, 0.138), seg=28, rings=18), hair, "head")
     add_part("hair_nape", prim_sphere((0, 0.105, 0.708), (0.115, 0.060, 0.064), seg=22, rings=14), hair_d, "head")
     for i, (x, y, z, sx, sy, sz, ry, mat) in enumerate([
-        (-0.142, -0.098, 0.902, 0.050, 0.040, 0.082, 0.34, hair_d),
-        (-0.078, -0.134, 0.922, 0.052, 0.042, 0.090, 0.16, hair),
-        (-0.004, -0.150, 0.924, 0.050, 0.042, 0.080, -0.10, hair_l),
-        (0.068, -0.136, 0.922, 0.052, 0.040, 0.086, -0.28, hair),
-        (0.136, -0.100, 0.904, 0.050, 0.040, 0.082, -0.38, hair_d),
+        (-0.132, -0.072, 0.958, 0.050, 0.036, 0.062, 0.34, hair_d),
+        (-0.070, -0.108, 0.976, 0.052, 0.038, 0.058, 0.16, hair),
+        (0.000, -0.115, 0.988, 0.050, 0.038, 0.052, -0.06, hair_l),
+        (0.070, -0.108, 0.976, 0.052, 0.038, 0.058, -0.22, hair),
+        (0.132, -0.074, 0.958, 0.050, 0.036, 0.062, -0.34, hair_d),
     ]):
         add_part(f"bang_{i}", prim_sphere((x, y, z), (sx, sy, sz), seg=22, rings=14, rot=(0.10, ry, 0)), mat, "head")
     for s, side in ((-1, "r"), (1, "l")):
@@ -1138,7 +1136,7 @@ def build_star(arm):
 # CANDIDATE D: 夜莺 (Nightingale) — elegant songbird diva, plum feathered gown, wings, microphone
 # ═════════════════════════════════════════════════════════════════════════════
 def build_nightingale(arm):
-    skin = make_mat("ng_skin", "#f4d2be", 0.6)
+    skin = make_mat("ng_skin", "#eabba0", 0.6)
     skin_d = make_mat("ng_skin_d", "#e4b7a3", 0.65)
     hair = make_mat("ng_hair", "#2c1d42", 0.44)
     hair_d = make_mat("ng_hair_d", "#1c1230", 0.48)
@@ -1168,32 +1166,14 @@ def build_nightingale(arm):
     mic_dark = make_mat("ng_mic_dark", "#1a1520", 0.3, metal=0.4)
     mic_gold = make_mat("ng_mic_gold", "#e8c06a", 0.25, metal=0.8)
 
-    add_head_base(skin, skin_d, radii=(0.185, 0.168, 0.170))
+    add_head_base(skin, skin_d, radii=(0.185, 0.168, 0.170), face_png=os.path.join(ROOT, "tools/_tmp/candidates", "face-nightingale.png"))
     for s, side in ((-1, "r"), (1, "l")):
-        add_eye_standard(
-            side, s, s * 0.070, 0.848, white, iris, iris_d, pupil, hi, lash, brow,
-            white=(0.044, 0.020, 0.048), iris=(0.032, 0.013, 0.036), iris_d=(0.025, 0.010, 0.028), pupil=(0.015, 0.009, 0.020),
-            brow_rot=s * 0.22, brow_z=0.928, brow_w=0.040, lash_scale=1.05, hi_scale=1.0,
-        )
-        # golden inner iris crescent
-        add_part(f"iris_gold_{side}", prim_torus_arc((s * 0.070, -0.180, 0.840), 0.012, 0.0035, math.radians(210), math.radians(510), axis="Y", seg_u=14, seg_v=6), iris_gold, "head", recalc=True)
-        # winged eyeliner
-        add_part(f"wing_lash_{side}", prim_sphere((s * 0.104, -0.165, 0.887), (0.016, 0.008, 0.006), seg=18, rings=8, rot=(0, 0, s * -0.45)), lash, "head")
-        # eyeshadow shimmer
-        add_part(f"eyeshadow_{side}", prim_sphere((s * 0.078, -0.150, 0.905), (0.036, 0.012, 0.011), seg=18, rings=8, rot=(0, 0, s * -0.12)), eyeshadow, "head")
-        add_part(f"blush_{side}", prim_sphere((s * 0.122, -0.122, 0.786), (0.034, 0.011, 0.016), seg=18, rings=10), blush, "head")
         # gold drop earring
         add_part(f"earring_top_{side}", prim_sphere((s * 0.188, -0.022, 0.802), (0.010, 0.010, 0.010), seg=12, rings=8), gold, "head")
         add_part(f"earring_drop_{side}", prim_sphere((s * 0.190, -0.024, 0.768), (0.014, 0.014, 0.026), seg=14, rings=10), magenta, "head")
-    add_part("nose", prim_sphere((0, -0.168, 0.806), (0.011, 0.011, 0.009), seg=16, rings=10), skin_d, "head")
-    # fuller rose lips
-    add_smile(lips, width=0.034, dip=0.012, z0=0.770, radius=0.006, tongue=None, tilt=0.0)
-    add_part("lower_lip", prim_sphere((0, -0.158, 0.757), (0.021, 0.008, 0.008), seg=16, rings=8), lips, "head")
-    # beauty mark
-    add_part("beauty_mark", prim_sphere((0.096, face_surface_y(0.096, 0.792) - 0.004, 0.792), (0.006, 0.004, 0.006), seg=10, rings=6), hair_d, "head")
 
     # long wavy plum hair with side-swept bang
-    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.200, 0.185, 0.188), seg=38, rings=26, keep=lambda p: (p.z > 0.885) or (p.y > 0.010)), hair, "head")
+    add_part("hair_cap", prim_sphere_piece((0, 0.010, 0.852), (0.200, 0.185, 0.188), seg=38, rings=26, keep=lambda p: (p.z > 0.115) or (p.y > 0.020)), hair, "head")
     add_part("hair_back_top", prim_sphere((0, 0.090, 0.804), (0.175, 0.100, 0.150), seg=28, rings=18), hair, "head")
     add_part("hair_back_mid", prim_sphere((0, 0.118, 0.680), (0.165, 0.075, 0.205), seg=28, rings=20), hair, "head")
     add_part("hair_back_low", prim_sphere((0, 0.125, 0.525), (0.140, 0.060, 0.150), seg=28, rings=18), hair_d, "head")
@@ -1210,11 +1190,11 @@ def build_nightingale(arm):
             add_part(f"front_lock_{side}", prim_sphere((s * 0.162, -0.050, 0.820), (0.034, 0.050, 0.100), seg=22, rings=14, rot=(0.05, s * 0.12, s * 0.10)), hair_d, "head")
     # side-swept bangs (covering more on the left/right)
     for i, (x, y, z, sx, sy, sz, ry, rz, mat) in enumerate([
-        (-0.132, -0.104, 0.905, 0.050, 0.038, 0.085, 0.30, -0.15, hair_d),
-        (-0.070, -0.138, 0.922, 0.055, 0.042, 0.094, 0.24, -0.10, hair_l),
-        (-0.004, -0.150, 0.928, 0.055, 0.042, 0.088, 0.16, -0.05, hair),
-        (0.060, -0.140, 0.925, 0.050, 0.040, 0.082, -0.10, 0.04, hair),
-        (0.124, -0.108, 0.908, 0.048, 0.038, 0.080, -0.26, 0.10, hair_d),
+        (-0.132, -0.076, 0.958, 0.050, 0.036, 0.064, 0.28, -0.12, hair_d),
+        (-0.070, -0.110, 0.978, 0.054, 0.038, 0.060, 0.22, -0.08, hair_l),
+        (0.000, -0.116, 0.990, 0.054, 0.038, 0.052, 0.14, -0.04, hair),
+        (0.068, -0.110, 0.978, 0.050, 0.036, 0.058, -0.10, 0.04, hair),
+        (0.130, -0.078, 0.958, 0.048, 0.034, 0.062, -0.26, 0.08, hair_d),
     ]):
         add_part(f"bang_{i}", prim_sphere((x, y, z), (sx, sy, sz), seg=22, rings=14, rot=(0.10, ry, rz)), mat, "head")
 
