@@ -53,7 +53,12 @@
     {
       "name": "all 10 roster characters (11 rigs incl. 2 looks) load & bind",
       "pass": true,
-      "detail": "{'out': {'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'rigs': 11, 'ms': 3523, 'sel': 1}"
+      "detail": "{'out': {'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'acc': {'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}, 'rigs': 11, 'ms': 3726, 'sel': 1}"
+    },
+    {
+      "name": "9 roster characters carry baked 3D accessories (hats/wings/backpacks)",
+      "pass": true,
+      "detail": "{'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}"
     },
     {
       "name": "equipment boards tab lists 10",
@@ -138,7 +143,7 @@
     {
       "name": "蛋挞 box boost +20% + egg bonus",
       "pass": true,
-      "detail": "{'flower': 0, 'box': 26, 'egg': 20, 'settle': 0, 'total': 46, 'coinExtra': 0}"
+      "detail": "{'flower': 0, 'box': 8, 'egg': 20, 'settle': 0, 'total': 28, 'coinExtra': 0}"
     },
     {
       "name": "糖水 egg x1.25",
@@ -168,12 +173,12 @@
     {
       "name": "double-tap triggers vinyl shield",
       "pass": true,
-      "detail": "{'shield': 17.900000000000006, 'ready': False}"
+      "detail": "{'shield': 18, 'ready': False}"
     },
     {
       "name": "settled run submitted to shared server",
       "pass": true,
-      "detail": "{'runs': 5, 'name': '车手0Q8B'}"
+      "detail": "{'runs': 5, 'name': '车手CXPZ'}"
     },
     {
       "name": "egg bonus counted in submitted bonus",
@@ -203,12 +208,12 @@
     {
       "name": "Player B has a distinct identity",
       "pass": true,
-      "detail": "('p-mxr0sc6d-nuej0q8b', 'p-mxr0ut72-vakew5cg')"
+      "detail": "('p-mxr2luml-diu3cxpz', 'p-mxr2o43v-hln15frm')"
     },
     {
       "name": "Player B sees Player A on the shared board",
       "pass": true,
-      "detail": "1 | 车手W5CG | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+      "detail": "1 | 车手5FRM | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
     },
     {
       "name": "Player B ranks #1 with higher score, 阿明 #2",

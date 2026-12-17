@@ -128,7 +128,7 @@
     {
       "name": "HUD shows zone/meters/score",
       "pass": true,
-      "detail": "旺角 | 19 m | 000019 | 2 | 空格"
+      "detail": "旺角 | 17 m | 000013 | 1 | 空格"
     },
     {
       "name": "pause page on Escape",
@@ -180,8 +180,8 @@
   "requests": [
     "/",
     "/api/scores",
-    "/assets/app.0bca4a0a6e.css",
-    "/assets/app.8c33c66e92.js",
+    "/assets/app.496ad131bf.css",
+    "/assets/app.f6a54a7ece.js",
     "/assets/avatar-melody.webp",
     "/assets/betta-DsOaQlMK.png",
     "/assets/blue-rose-CBKbfkJM.glb",
@@ -209,6 +209,7 @@
     "/assets/street-cast-CjJ8Ov_R.png",
     "/assets/title-CVcMYkEd.png",
     "/assets/treasures-Dtt02Rd7.webp",
+    "/assets/voice-melody-start.mp3",
     "/assets/wing-icon-TDUlIP3o.webp"
   ]
 }

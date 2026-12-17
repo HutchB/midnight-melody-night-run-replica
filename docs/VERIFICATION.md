@@ -313,3 +313,42 @@ npm run qa:v21                    # 自启 4188 QA 服务 + /qa.html + 临时数
 npm run qa:mobile                 # 自启 4189 QA 服务 + /qa.html + 临时数据
 npm run package:public            # 生成/刷新 dist/（已在 .gitignore）
 ```
+
+---
+
+## 10. 角色语音（Kitta Audio）、烘焙 3D 造型与公网部署验收（2026-12-17）
+
+### 10.1 角色语音（Kitta Audio）
+
+- 使用服务端 `FISHAUDIO_API_KEY` 调用 `POST https://fishaudio.org/api/open/v1/speech/tts`，为 10 名角色各生成 2 条 MP3（起跑 `start` + 终点 `finish`），共 20 条，合计约 1.1 MB，存放 `assets/voice-<角色>-<start|finish>.mp3`；生成脚本 `scripts/generate-voices.py`（`npm run voices:generate`），Key 只从环境变量读取，不写入仓库/前端/构建产物。
+- 选角时先用 `GET /api/open/v1/voices/{id}` 校验音色存在与语言/描述，再锁定 10 个音色（粤语 6 名：大王 Melody / 丸仔 / 红Van / 星仔 / 蛋挞 / 叮叮；普通话 4 名：月白 / 茶茶 / 糖水 / 夜莺）。首个星仔候选 `a980c144…` 虽详情存在但 TTS 返回 `ERR_VOICE_NOT_FOUND`，已替换为粤语少年音色 `75580460…`；20 条全部生成成功（HTTP 200、`Content-Type: audio/mpeg`、128 kbps 44.1 kHz 单声道）。
+- 集成：`mod/content.js` 新增 `CHARACTER_VOICES` 并挂到每个角色对象；`mod/audio.js#voice()` 负责懒加载/复用 `Audio`、受静音与音效滑杆音量控制、节流防重播；`mod/app.js` 在 `go` 时播放起跑语音、`finish` 时播放终点语音；`mod/ui.js` 在角色切换时自动播放起跑语音、角色详情提供「试听起跑语音」「试听终点语音」按钮，并在底部显示角色名 + 台词 + 音色名字幕条。
+- 服务端白名单加入 `.mp3`（`audio/mpeg`），CSP `media-src 'self' blob:` 放行；安全构建重新生成（`app.f6a54a7ece.js` / `app.496ad131bf.css`）。
+- `verify` 将 20 条语音纳入必需资源（v2 modules + assets 30/30 → 50/50）。
+
+### 10.2 烘焙 3D 造型配件
+
+- 新增 `scripts/add-accessories.py`（纯 Python，无额外依赖/无需下载建模软件）：直接解析 GLB，用程序化几何（球、圆柱、圆环、五角星棱柱、盒体）生成 74 个带法线与 PBR 材质的 3D 网格部件，追加为角色 GLB 中 `head` / `chest` 骨骼的子节点，随原版程序化动作一起运动；通过 glTF `extras.mmAccBase` 支持幂等重跑。
+- 配件分布：月白 8（光环 + 冰蓝双翼）、丸仔 8（鱼蛋碗帽 + 筷子 + 鱼蛋）、茶茶 8（珍珠奶茶背包 + 茶叶发夹）、红Van 11（司机帽 + 红色小巴背包/车窗/车轮/顶牌）、星仔 6（星环 + 侧星 + 彗星）、蛋挞 8（鸡蛋仔帽 + 奶油 + 黄油）、叮叮 7（电车铃帽 + 电车路线牌）、糖水 8（糖水杯帽 + 芒果 + 勺子）、夜莺 10（羽冠 + 羽翼）；`assets/char-*.glb` 单文件 3.8–6.0 MB。
+- 实拍截图：`screenshots/accessories/acc-<角色>-menu.png` 9 张；另验证跑酷背面视角（`redvan` 小巴背包与帽子、`chacha` 珍珠奶茶背包）在骨骼动画中正常跟随，0 错误。
+- `verify` 新增 GLB 解析检查：`3D signature accessories : 9/9 characters (74 baked parts)`；`v21-qa` 新增检查「9 roster characters carry baked 3D accessories」并验证每个 rig 中 `acc-*` 网格数量（6–11）。
+
+### 10.3 最新验收汇总
+
+| 验收 | 结果 |
+|---|---|
+| `npm run verify` | 通过：基线 59/59、黄金资产 29/29、v2 bridge OK、扩展模块+资源 50/50、3D 配件 9/9（74 parts）、安全构建 OK（`app.f6a54a7ece.js`, 634,902 bytes） |
+| `python tools/qa.py`（原版 35 项，生产入口） | **35/35**，0 错误，0 外联 |
+| `python tools/prod-qa.py`（生产安全与功能） | **51/51**，0 错误；新增 3 项语音检查：切换 RedVan 自动播放语音 MP3 + 字幕、试听终点语音按钮触发 `voice-redvan-finish.mp3`、角色详情语音行与 2 个试听按钮 |
+| `python tools/v21-qa.py`（MM_QA 隔离服务器 + `/qa.html`） | **51/51**，0 错误；新增烘焙 3D 配件检查 |
+| `python tools/v21-mobile.py`（390×844） | 通过：4 个悬浮按钮、10 张滑板卡、角色按需加载、排行榜正常，0 页面错误（回归时曾出现一次偶发超时，复跑 51/51 通过） |
+
+### 10.4 公网部署（ZCode Sites）
+
+- 用 ZCode Sites skill 构建 stage（`.zcode-site/stage/`，已 `.gitignore`）：`index.html` + 69 个公开 `assets/*`（含 9 个角色 GLB、10 头像、20 语音、3 个安全构建文件与核心资源，排除两个开发 bundle）+ `server.mjs` + 极简 `package.json` + `start.sh`（`HOST=0.0.0.0 PORT=3000 MM_DATA_DIR=$DATA_DIR` 前台 `exec node server.mjs`）。
+- `zcode-site check .zcode-site/stage` → `{"status":"live","httpStatus":200}`。
+- `zcode-site deploy .zcode-site/stage --new --name "霓虹夜跑 Midnight Melody" --prefix midnight-melody-run`：打包 67,263,279 字节（解包 93,797,791 字节，73 文件），创建站点 `2133416273953677312`，部署 `2133416274385690624` 状态 success，站点 URL <https://midnight-melody-run-2sj6.zai.site>（`.zcode-site.json` 记录 siteId / domainLabel）。
+- 线上探测：`/` 200、`/api/health` 200（players 0）、安全 JS 200、`voice-melody-start.mp3` 200、`avatar-melody.webp` 200；`/qa.html`、`/mod/main.js`、`/server.mjs`、`/docs/VERIFICATION.md` 均 404。
+- 首次部署（12:17）后，将语音、烘焙 3D 配件与最新安全构建（`app.f6a54a7ece.js`）重新打包 stage（`package.json` 记录 73 文件 / 94,143,414 字节解包）并二次部署（deploymentId `2133424406646218752`，status success）；随后为放行平台徽标图标域微调 `img-src` 并再次部署（deploymentId `2133426943369666560`，status success），线上已是最新版本。
+- 公网真实 CSP 无绕过探测（Playwright）：`data-mod-ready=true`、`window.__MM/__MOD` 均为 `undefined`、只加载 `app.f6a54a7ece.js` 与平台注入的 `zcode-site.js`、4 个悬浮按钮；切换「星仔」后底部字幕出现「星仔「星仔上線！今晚同你追住啲星跑！」Kitta · 粤语少年」，请求 `assets/voice-star-start.mp3`；页面右下角显示 ZCode 平台徽标。平台注入的 `https://zcode.z.ai/favicon-48x48.png` 图标因 CSP 被拦，已把该平台图标域加入 `img-src`（不改动其它 CSP 指令）。
+- 说明：ZCode Sites 单实例 `$DATA_DIR` 为临时存储，实例回收/重启会清空排行榜数据；若需永久榜单要接入外部数据库。

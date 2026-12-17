@@ -8,7 +8,7 @@
     {
       "name": "CSP header present",
       "pass": true,
-      "detail": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      "detail": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://zcode.z.ai; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     },
     {
       "name": "security headers present",
@@ -173,12 +173,12 @@
     {
       "name": "no window.__MM / window.__MOD debug globals in production",
       "pass": true,
-      "detail": "{'mm': 'undefined', 'mod': 'undefined', 'bridgeKeys': [], 'appReady': 'true', 'fab': 4, 'scripts': ['app.8c33c66e92.js'], 'sheets': ['app.0bca4a0a6e.css', 'index-C9I0bkVi.css']}"
+      "detail": "{'mm': 'undefined', 'mod': 'undefined', 'bridgeKeys': [], 'appReady': 'true', 'fab': 4, 'scripts': ['app.f6a54a7ece.js'], 'sheets': ['app.496ad131bf.css', 'index-C9I0bkVi.css']}"
     },
     {
       "name": "production loads hashed secure js/css only",
       "pass": true,
-      "detail": "{'scripts': ['app.8c33c66e92.js'], 'sheets': ['app.0bca4a0a6e.css', 'index-C9I0bkVi.css']}"
+      "detail": "{'scripts': ['app.f6a54a7ece.js'], 'sheets': ['app.496ad131bf.css', 'index-C9I0bkVi.css']}"
     },
     {
       "name": "no /mod/ or dev bundle requests from production page",
@@ -192,6 +192,21 @@
     },
     {
       "name": "production lazy character switch works (RedVan)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "character voice plays on switch (Kitta MP3 + caption)",
+      "pass": true,
+      "detail": "{'caption': '红Van\\n「红Van埋站，坐稳，今晚飙到尽！」\\nKitta · 沉稳粤语男声', 'requests': 1}"
+    },
+    {
+      "name": "character voice preview button plays finish line",
+      "pass": true,
+      "detail": "{'voiceRequests': ['voice-redvan-start.mp3', 'voice-redvan-finish.mp3']}"
+    },
+    {
+      "name": "character detail exposes voice line & preview controls",
       "pass": true,
       "detail": ""
     },
@@ -218,7 +233,7 @@
     {
       "name": "production bundle can submit to shared API",
       "pass": true,
-      "detail": "{'ok': True, 'weekKey': '2026-W51', 'entry': {'name': '生产测试员', 'character': 'redvan', 'board': 'neon', 'flight': 'phoenix', 'score': 2026, 'meters': 260, 'coins': 24, 'bonus': 16, 'date': '12-17', 'week': '2026-W51', 'ts': 1797479032483, 'self': True, 'rank': 1, 'rankAll': 1}, 'rankWeek': 1, 'rankAll': 1, 'totalPlayers': 1}"
+      "detail": "{'ok': True, 'weekKey': '2026-W51', 'entry': {'name': '生产测试员', 'character': 'redvan', 'board': 'neon', 'flight': 'phoenix', 'score': 2026, 'meters': 260, 'coins': 24, 'bonus': 16, 'date': '12-17', 'week': '2026-W51', 'ts': 1797483563210, 'self': True, 'rank': 1, 'rankAll': 1}, 'rankWeek': 1, 'rankAll': 1, 'totalPlayers': 1}"
     },
     {
       "name": "production leaderboard shows shared player entry",
