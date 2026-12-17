@@ -441,5 +441,7 @@ npm run verify
 - 截图归档：`screenshots/v23/00-pk-lobby-4p.png`、`01-upgrades.png`、`02-pk-4p-ready.png`、`03-pk-4p-hud.png`、`04-pk-spectate.png`、`05-pk-4p-result.png`、`06-mobile-pk-ready.png`、`07-mobile-pk-hud.png`。
 - 报告：`docs/v23-qa-report.json`（31 项全部 pass）。
 
-### 12.3 公网部署
-- 见 `.zcode-site.json` 与 `docs/ZCODE_DEPLOY.md`；重新打包并部署后需复测线上 `/api/health`（`storage:"sqlite"`）、`/api/stats`、`/api/pk/room`、`meta.upgrades` 云存档与安全路径 404。
+### 12.3 公网部署（v2.3，version 6）
+- 从提交树（`4e50fd8`，已修正为 3 个带表情贴图的 Blender 角色 GLB + `app.7dc13fbbb1.js`）重新打包公开面：150 文件 / 101,109,568 字节解包（包体 70,422,592 字节），部署 `deploymentId 2133490691295928320`（version 6）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check .zcode-site/stage` 返回 `{"status":"live","httpStatus":200}`；线上复测：`/` 200 且引用 `assets/app.7dc13fbbb1.js`，JS/CSS 200（735,080 / 57,372 字节），`/api/health` 200（`storage:"sqlite"`），`/api/stats` 200，`POST /api/pk/room` 返回 `maxPlayers:4, status:waiting`，`char-doubao.glb`（1,569,312 字节）、`avatar-whalegirl.webp`、`voice-doubao-start.mp3`、`face-doubao-neutral.png` 均 200；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
+- 说明：部署后工作区仍有并行角色建模会话继续尝试 hybrid 角色实验（未提交）；本次提交/部署固定使用已验证的 `4e50fd8` 快照，不包含其实验中的临时文件。

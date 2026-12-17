@@ -179,7 +179,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 65 条标准普通话角�
 - 线上地址：<https://midnight-melody-run-2sj6.zai.site>（站点 ID `2133416273953677312`，部署记录见 `.zcode-site.json`）。
 - 构建方式：用 `scripts/package-public` 同样的公开面打包到 `.zcode-site/stage/`（`index.html` + 公开 `assets/*` + `server.mjs` + 极简 `package.json` + `start.sh`），**不含** `mod/` 源码、`qa.html`、开发 bundle、文档、分析、镜像、工具、数据与任何密钥；当前版本打包 148 文件（解包约 101 MB），满足 ZCode Sites ≤200 MB 限制。
 - 云端启动：`start.sh` 以 `HOST=0.0.0.0 PORT=3000` 前台启动 `node server.mjs`，`MM_DATA_DIR` 指向云端可写的 `$DATA_DIR`（SQLite 文件 `$DATA_DIR/midnight-melody.sqlite`）；`/qa.html`、`/mod/*`、开发 bundle 全部 404，CSP / SRI / 安全头 / API 限流保持生效。
-- 已验证（最新部署 `2133464761777250304`，version 5）：ZCode `check` 本地健康检查 `{"status":"live","httpStatus":200}`；部署成功且 `GET /` 返回 200；线上探测 `/`、`/api/health`（返回 `storage:"sqlite"`）、`/api/stats`、安全 JS、语音 MP3、头像均 200；`POST /api/presence` 返回在线 1/跑酷 1，`POST /api/pk/room` 成功创建房间；`/qa.html`、`/mod/main.js`、`/server.mjs`、`/docs/VERIFICATION.md` 均 404。云平台健康检查通过、`site is live`。
+- 已验证（最新部署 `2133490691295928320`，version 6，v2.3 多人 PK/强化/13 角色/65 语音）：`zcode-site check` 本地健康检查 `{"status":"live","httpStatus":200}`；部署包 150 文件 / 70,422,592 字节（解包 101,109,568 字节），site is live；线上探测 `/` 200（引用 `app.7dc13fbbb1.js`）、`/api/health` 200（`storage:"sqlite"`）、`/api/stats` 200、`/api/pk/room` 创建 4 人房成功（`maxPlayers:4`）、安全 JS/CSS/GLB/头像/语音/表情贴图均 200；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
 - **已知限制**：ZCode Sites 为单实例、`$DATA_DIR` 为临时存储，实例重启/回收后 **SQLite 里的排行榜、在线统计与云端存档都会清零**（本地浏览器缓存会在下次启动时把个人存档快照补传回去，但排行榜历史与昵称记录不能恢复）。要永久保存，需要接入持久化卷/外部数据库或定时备份。站点保留 `noindex,nofollow`，不主动进搜索引擎；版权与公开决定由你承担。
 - 后续更新：修改源码 → `npm run build:secure` → 重建 `.zcode-site/stage/`（或 `npm run package:public` 后同步公开文件）→ `zcode-site deploy .zcode-site/stage`。
 
