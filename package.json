@@ -5,10 +5,14 @@
   "type": "module",
   "description": "Non-official study replica of 霓虹夜跑 · Midnight Melody (source: midnight-melody-night-run.jaoz9657.chatgpt.site)",
   "scripts": {
+    "prestart": "node scripts/runtime-build.mjs",
     "start": "node server.mjs",
     "dev": "node server.mjs",
+    "build": "node scripts/runtime-build.mjs",
+    "build:characters": "python scripts/build-characters.py",
     "verify": "node scripts/verify.mjs",
     "manifest": "node scripts/make-manifest.mjs",
-    "qa": "python tools/qa.py"
+    "qa": "python tools/qa.py",
+    "qa:v2": "python tools/v2-qa.py"
   }
 }
