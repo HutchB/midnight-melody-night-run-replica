@@ -1,6 +1,5 @@
-// Data-driven content for the v2 extension layer.
-// Character roster, atmosphere packs and collectible eggs live here so the
-// runtime hooks stay small and content can be edited without touching core.
+// Data-driven content for the v2.1 night-run club.
+// Roster (10), skateboards (10), aircraft (10), eggs (4), atmosphere packs (4).
 
 export const META_KEY = 'hk.midnight-melody.meta.v2';
 export const BOARD_KEY = 'hk.midnight-melody.leaderboard.v2';
@@ -20,11 +19,11 @@ export const CHARACTERS = [
     sfxText: '金币清亮和弦、起跑钟声与蓝玫瑰提示音。',
     boardNote: '默认滑板 / 衣橱可换「可可晚風」「藍調玫瑰」',
     avatar: 'mod/assets/avatar-melody.webp',
-    rigIndex: null,
     glb: null,
     expr: 1,
     sfx: 'melody',
     trail: 'rose',
+    effects: { flowerBonus: 5 },
     accent: '#ff6fae',
     theme: { cyan: '#5cf7ff', gold: '#ffdd70', magenta: '#fc6caa' },
     color: '#ff6fae',
@@ -36,17 +35,17 @@ export const CHARACTERS = [
     role: '飞行 · 驭风',
     tagline: '月光精灵，乘风多滑翔 1.8 秒',
     passiveTitle: '驭风',
-    passiveText: '喷气背包 / 守宫坐骑飞行 +1.8 秒；高空星币吸附范围 +25%。',
-    passiveShort: '飞行 +1.8s · 空中吸币',
+    passiveText: '飞行类道具基础 +1.8 秒；高空星币吸附范围再 +25%。',
+    passiveShort: '飞行 +1.8s · 空中吸币 +25%',
     sfxTitle: '木琴 · 云铃 · 空灵滑音',
     sfxText: '金币如风铃叠响，起跳与滑板带月光滑音。',
-    boardNote: '专属「月白羽翼」尾焰与冰蓝 HUD；滑板工房仍可自由换板',
+    boardNote: '月光星屑拖尾与冰蓝 HUD；滑板工房仍可自由换板',
     avatar: 'mod/assets/avatar-moonwing.webp',
-    rigIndex: 2,
     glb: 'assets/char-moonwing.glb',
     expr: 0,
     sfx: 'moonwing',
     trail: 'moon',
+    effects: { jetBonus: 1.8, skyMult: 1.25 },
     accent: '#8fe7ff',
     theme: { cyan: '#9fe8ff', gold: '#e8f7ff', magenta: '#7d8cff' },
     color: '#8fe7ff',
@@ -56,19 +55,19 @@ export const CHARACTERS = [
     name: '丸仔',
     en: 'WONTON',
     role: '生存 · 铁壁',
-    tagline: '车长的铁壁，滑板护盾 22 秒',
+    tagline: '车长的铁壁，滑板更持久',
     passiveTitle: '铁壁',
-    passiveText: '悬浮滑板护盾 22 秒（+4 秒），破板/自然结束冷却缩短 2 秒。',
+    passiveText: '悬浮滑板护盾额外 +4 秒；破板/自然结束冷却缩短 2 秒。',
     passiveShort: '护盾 +4s · 冷却 −2s',
     sfxTitle: '鼓点 · 铁轨 · 木鱼',
     sfxText: '金币是木鱼与铜锣，滑板起飞带低沉鼓点。',
-    boardNote: '专属「蒸笼号」蒸汽尾焰与暖橙 HUD',
+    boardNote: '蒸汽尾焰与暖橙 HUD；可叠加任意滑板属性',
     avatar: 'mod/assets/avatar-wonton.webp',
-    rigIndex: 3,
     glb: 'assets/char-wonton.glb',
     expr: 1,
     sfx: 'wonton',
     trail: 'steam',
+    effects: { shieldBonus: 4, cooldownDelta: -2 },
     accent: '#ff9a57',
     theme: { cyan: '#ffb35c', gold: '#ffd36b', magenta: '#ff6b5c' },
     color: '#ff9a57',
@@ -80,26 +79,276 @@ export const CHARACTERS = [
     role: '经济 · 茶记',
     tagline: '茶记小富婆，星币与宝箱都多一点',
     passiveTitle: '茶记小富婆',
-    passiveText: '每拾 10 枚星币多得 1 枚；宝箱金币 +15%；每局多一杯彩蛋饮料。',
-    passiveShort: '金币 +10% · 宝箱 +15%',
+    passiveText: '每拾 10 枚星币多得 1 枚；宝箱金币 +15%；每局多一杯彩蛋饮料；彩蛋奖励 ×1.5。',
+    passiveShort: '金币 +10% · 宝箱 +15% · 彩蛋 ×1.5',
     sfxTitle: '拨弦 · 杯碟 · 收银铃',
     sfxText: '金币像碰杯，起跑有收银机与汽水声。',
-    boardNote: '专属「奶茶波波」柠檬茶拖尾与奶油绿 HUD',
+    boardNote: '柠檬/茶叶拖尾与奶油绿 HUD',
     avatar: 'mod/assets/avatar-chacha.webp',
-    rigIndex: 4,
     glb: 'assets/char-chacha.glb',
     expr: 0,
     sfx: 'chacha',
     trail: 'tea',
+    effects: { coinRate: 10, boxBoostPct: 0.15, extraEgg: 1, eggMult: 1.5 },
     accent: '#c9e56b',
     theme: { cyan: '#ffe9a6', gold: '#ffd76a', magenta: '#a6e07a' },
     color: '#c9e56b',
+  },
+  {
+    id: 'redvan',
+    name: '红Van',
+    en: 'RED VAN',
+    role: '冲刺 · 双倍',
+    tagline: '红 Van 一脚油门，双倍时间更久',
+    passiveTitle: '地板油',
+    passiveText: '双倍积分道具时长额外 +4 秒。',
+    passiveShort: '双倍积分 +4s',
+    sfxTitle: '电子拨弦 · 引擎低鸣',
+    sfxText: '金币像加速换挡，滑板起飞有引擎轰鸣。',
+    boardNote: '疾风速度线拖尾与红黄 HUD',
+    avatar: 'mod/assets/avatar-redvan.webp',
+    glb: 'assets/char-redvan.glb',
+    expr: 1,
+    sfx: 'redvan',
+    trail: 'speed',
+    effects: { doubleBonus: 4 },
+    accent: '#ffcb45',
+    theme: { cyan: '#ffd45c', gold: '#fff1c2', magenta: '#ff4f5e' },
+    color: '#ffcb45',
+  },
+  {
+    id: 'star',
+    name: '星仔',
+    en: 'STAR CHASER',
+    role: '收集 · 磁铁',
+    tagline: '把整条街的星币都吸过来',
+    passiveTitle: '引力星',
+    passiveText: '磁铁道具时长额外 +3 秒；飞行器高空吸附范围再 +15%。',
+    passiveShort: '磁铁 +3s · 空中吸附 +15%',
+    sfxTitle: '玻璃铃 · 星河回响',
+    sfxText: '金币是上行琶音，起跳像流星划过。',
+    boardNote: '星河光点拖尾与紫青 HUD',
+    avatar: 'mod/assets/avatar-star.webp',
+    glb: 'assets/char-star.glb',
+    expr: 0,
+    sfx: 'star',
+    trail: 'galaxy',
+    effects: { magnetBonus: 3, skyMult: 1.15 },
+    accent: '#c2a4ff',
+    theme: { cyan: '#c2a4ff', gold: '#e9e1ff', magenta: '#5ce1ff' },
+    color: '#c2a4ff',
+  },
+  {
+    id: 'eggtart',
+    name: '蛋挞',
+    en: 'EGG TART',
+    role: '烘焙 · 宝箱',
+    tagline: '酥皮宝箱，开出来的星币更多',
+    passiveTitle: '酥皮福利',
+    passiveText: '神秘宝箱结算金币额外 +20%。',
+    passiveShort: '宝箱金币 +20%',
+    sfxTitle: '木琴 · 烤箱叮声',
+    sfxText: '金币像蛋挞出炉的叮声，温暖酥脆。',
+    boardNote: '金酥碎屑拖尾与焦糖金 HUD',
+    avatar: 'mod/assets/avatar-eggtart.webp',
+    glb: 'assets/char-eggtart.glb',
+    expr: 1,
+    sfx: 'eggtart',
+    trail: 'crumb',
+    effects: { boxBoostPct: 0.2 },
+    accent: '#ffbf62',
+    theme: { cyan: '#ffcf7a', gold: '#ffeab0', magenta: '#f59b4a' },
+    color: '#ffbf62',
+  },
+  {
+    id: 'dingding',
+    name: '叮叮',
+    en: 'DING DING',
+    role: '生存 · 稳健',
+    tagline: '叮叮车长，稳稳到站',
+    passiveTitle: '准点到站',
+    passiveText: '踉跄时间缩短 35%；滑板冷却额外缩短 1 秒。',
+    passiveShort: '踉跄 −35% · 冷却 −1s',
+    sfxTitle: '铜铃 · 铁轨回响',
+    sfxText: '金币是清脆车铃，滑板起飞像电车出站。',
+    boardNote: '水波涟漪拖尾与电车青 HUD',
+    avatar: 'mod/assets/avatar-dingding.webp',
+    glb: 'assets/char-dingding.glb',
+    expr: 1,
+    sfx: 'dingding',
+    trail: 'wave',
+    effects: { stumbleGuard: 0.65, cooldownDelta: -1 },
+    accent: '#6fe3d2',
+    theme: { cyan: '#8ff2e4', gold: '#e8fff9', magenta: '#3fc4b0' },
+    color: '#6fe3d2',
+  },
+  {
+    id: 'tongsu',
+    name: '糖水',
+    en: 'TONG SUI',
+    role: '彩蛋 · 甜品',
+    tagline: '夜糖水铺，彩蛋饮料多一碗',
+    passiveTitle: '糖水自由',
+    passiveText: '每局额外多一杯彩蛋饮料，彩蛋奖励 +25%。',
+    passiveShort: '彩蛋 +1 杯 · 奖励 +25%',
+    sfxTitle: '钢片琴 · 糖水勺',
+    sfxText: '金币像糖水冒泡，提示音清甜柔软。',
+    boardNote: '糖霜花瓣拖尾与莓紫 HUD',
+    avatar: 'mod/assets/avatar-tongsu.webp',
+    glb: 'assets/char-tongsu.glb',
+    expr: 0,
+    sfx: 'tongsu',
+    trail: 'sweet',
+    effects: { extraEgg: 1, eggMult: 1.25 },
+    accent: '#ff9ad5',
+    theme: { cyan: '#ffb3e2', gold: '#fff0fa', magenta: '#a88bff' },
+    color: '#ff9ad5',
+  },
+  {
+    id: 'nightingale',
+    name: '夜莺',
+    en: 'NIGHTINGALE',
+    role: '节拍 · 精准',
+    tagline: '踩准每一个正拍与擦身',
+    passiveTitle: '夜莺和声',
+    passiveText: '每次正拍 / 擦身额外 +10 分（受双倍积分倍率影响）。',
+    passiveShort: '正拍/擦身 +10 分',
+    sfxTitle: '夜莺啼鸣 · 拨弦',
+    sfxText: '金币像鸟鸣转音，完美动作有清亮和声。',
+    boardNote: '音符光点拖尾与青柠粉 HUD',
+    avatar: 'mod/assets/avatar-nightingale.webp',
+    glb: 'assets/char-nightingale.glb',
+    expr: 0,
+    sfx: 'nightingale',
+    trail: 'note',
+    effects: { beatBonus: 10 },
+    accent: '#b8f36b',
+    theme: { cyan: '#c8ff8a', gold: '#f6ffd9', magenta: '#ff7fc4' },
+    color: '#b8f36b',
   },
 ];
 
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 export const DEFAULT_CHARACTER = 'melody';
 
+// ── Equipment: 10 boards ────────────────────────────────────────────────────
+export const BOARDS = [
+  {
+    id: 'core0', name: '銀燕逐風', en: 'SILVER SWALLOW', price: 0, base: 0, core: true, coreIndex: 0,
+    tagline: '螺钿银燕 · 冰蓝尾焰', attrs: {}, trail: { kind: 'petal', color: '#bfe3ff' },
+  },
+  {
+    id: 'core1', name: '紫荊流金', en: 'BAUHINIA GOLD', price: 260, base: 1, core: true, coreIndex: 1,
+    tagline: '紫荆花雨 · 每 12 枚星币额外 +1', attrs: { coinRate: 12 }, trail: { kind: 'petal', color: '#ffd76a' },
+  },
+  {
+    id: 'core2', name: '月下游鱗', en: 'MOON KOI', price: 520, base: 2, core: true, coreIndex: 2,
+    tagline: '斗鱼伴游 · 喷气时长 +1.2 秒', attrs: { jetBonus: 1.2 }, trail: { kind: 'bubble', color: '#7be7e0' },
+  },
+  {
+    id: 'core3', name: '玉露飛餃', en: 'JADE DUMPLING', price: 1314, base: 3, core: true, coreIndex: 3, legendary: true,
+    tagline: '蒸气传奇 · 护盾 +2 秒，冷却 −1 秒', attrs: { shield: 2, cooldown: -1 }, trail: { kind: 'steam', color: '#ffe1a6' },
+  },
+  {
+    id: 'neon', name: '霓虹脈衝', en: 'NEON PULSE', price: 680, base: 0,
+    tagline: '电流板身 · 护盾 +1 秒，冷却 −1 秒', attrs: { shield: 1, cooldown: -1 }, trail: { kind: 'spark', color: '#5cf7ff' },
+  },
+  {
+    id: 'gold', name: '金箔招財', en: 'GOLD LEAF', price: 460, base: 1,
+    tagline: '招财金箔 · 每 10 枚星币额外 +1', attrs: { coinRate: 10 }, trail: { kind: 'petal', color: '#ffd76a' },
+  },
+  {
+    id: 'ferry', name: '雨夜渡輪', en: 'NIGHT FERRY', price: 390, base: 2,
+    tagline: '海风甲板 · 滑板冷却 −2 秒', attrs: { cooldown: -2 }, trail: { kind: 'bubble', color: '#8fd7ff' },
+  },
+  {
+    id: 'rocket', name: '火箭布丁', en: 'ROCKET PUDDING', price: 520, base: 0,
+    tagline: '焦糖推进器 · 喷气时长 +1.6 秒', attrs: { jetBonus: 1.6 }, trail: { kind: 'flame', color: '#ff8a3d' },
+  },
+  {
+    id: 'vinyl', name: '午夜黑膠', en: 'MIDNIGHT VINYL', price: 720, base: 1,
+    tagline: '开场即播 · 开局自动展开一块护盾', attrs: { startBoard: true }, trail: { kind: 'note', color: '#b48cff' },
+  },
+  {
+    id: 'lucky', name: '招財貓貓', en: 'LUCKY PAW', price: 888, base: 2,
+    tagline: '招财猫爪 · 本局星币结算 +8%', attrs: { settlePct: 0.08 }, trail: { kind: 'star', color: '#ffd76a' },
+  },
+];
+
+// ── Equipment: 10 aircraft ──────────────────────────────────────────────────
+export const FLIGHTS = [
+  {
+    id: 'core0', name: '月白小翼', en: 'MOONWING', price: 0, base: 0, core: true, coreIndex: 0,
+    tagline: '遇见小守宫，骑上它飞过维港', attrs: { jetBonus: 0.5, skyRadius: 1.2 },
+  },
+  {
+    id: 'core1', name: '星際引擎', en: 'STAR ENGINE', price: 0, base: 1, core: true, coreIndex: 1,
+    tagline: '拾取喷气背包，双引擎升空', attrs: { jetBonus: 1.0, skyRadius: 1.6 },
+  },
+  {
+    id: 'crane', name: '紙鶴滑翔翼', en: 'PAPER CRANE', price: 360, base: 0,
+    tagline: '纸鹤乘风 · 飞行 +1.8 秒', attrs: { jetBonus: 1.8, skyRadius: 1.4 },
+  },
+  {
+    id: 'flyfish', name: '霓虹飛魚', en: 'NEON FLYFISH', price: 480, base: 1,
+    tagline: '飞鱼掠空 · 高空吸附范围 3.0 m', attrs: { jetBonus: 0.8, skyRadius: 3.0 },
+  },
+  {
+    id: 'goldfish', name: '金魚燈籠機', en: 'GOLDFISH LANTERN', price: 520, base: 0,
+    tagline: '金鱼灯笼 · 飞行 +1.2 秒，吸附 2.2 m', attrs: { jetBonus: 1.2, skyRadius: 2.2 },
+  },
+  {
+    id: 'ferryair', name: '渡輪晴空號', en: 'FERRY SKYLINE', price: 640, base: 1,
+    tagline: '渡轮汽笛 · 飞行 +2.2 秒', attrs: { jetBonus: 2.2, skyRadius: 1.0 },
+  },
+  {
+    id: 'rocketair', name: '天星火箭', en: 'TSTAR ROCKET', price: 780, base: 1,
+    tagline: '天星火箭 · 飞行 +2.6 秒，落地额外无敌 0.3 秒', attrs: { jetBonus: 2.6, skyRadius: 0.8, landInvincible: 0.3 },
+  },
+  {
+    id: 'vinylair', name: '黑膠唱片機', en: 'VINYL SPINNER', price: 600, base: 0,
+    tagline: '黑胶盘旋 · 飞行 +1.4 秒，吸附 1.8 m', attrs: { jetBonus: 1.4, skyRadius: 1.8 },
+  },
+  {
+    id: 'luckyair', name: '招財貓飛艇', en: 'LUCKY AIRSHIP', price: 888, base: 0,
+    tagline: '招财猫飞艇 · 飞行 +1.0 秒，吸附 2.4 m，星币结算 +6%', attrs: { jetBonus: 1.0, skyRadius: 2.4, settlePct: 0.06 },
+  },
+  {
+    id: 'phoenix', name: '星月鳳凰', en: 'STAR PHOENIX', price: 1314, base: 1, legendary: true,
+    tagline: '星月凤凰 · 飞行 +3.0 秒，吸附 2.0 m，落地无敌 +0.4 秒', attrs: { jetBonus: 3.0, skyRadius: 2.0, landInvincible: 0.4 },
+  },
+];
+
+export const BOARD_BY_ID = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
+export const FLIGHT_BY_ID = Object.fromEntries(FLIGHTS.map((f) => [f.id, f]));
+export const DEFAULT_BOARD = 'core0';
+export const DEFAULT_FLIGHT = 'core0';
+
+export function boardAttrChips(b) {
+  const a = b.attrs || {};
+  const chips = [];
+  if (a.shield) chips.push(`护盾 +${a.shield}s`);
+  if (a.cooldown) chips.push(`冷却 ${a.cooldown}s`);
+  if (a.jetBonus) chips.push(`喷气 +${a.jetBonus}s`);
+  if (a.coinRate) chips.push(`每 ${a.coinRate} 币 +1`);
+  if (a.startBoard) chips.push('开局自带护盾');
+  if (a.settlePct) chips.push(`金币结算 +${Math.round(a.settlePct * 100)}%`);
+  if (!chips.length) chips.push('均衡 · 原版手感');
+  return chips;
+}
+
+export function flightAttrChips(f) {
+  const a = f.attrs || {};
+  const chips = [];
+  if (a.jetBonus) chips.push(`飞行 +${a.jetBonus}s`);
+  if (a.skyRadius) chips.push(`空中吸附 ${a.skyRadius}m`);
+  if (a.landInvincible) chips.push(`落地无敌 +${a.landInvincible}s`);
+  if (a.settlePct) chips.push(`金币结算 +${Math.round(a.settlePct * 100)}%`);
+  if (!chips.length) chips.push('均衡');
+  return chips;
+}
+
+// ── Theme packs ─────────────────────────────────────────────────────────────
 export const CLASSIC_ENV = {
   fogColor: '#2a3946',
   fogDensity: 0.0151,
@@ -115,78 +364,41 @@ export const CLASSIC_ENV = {
 
 export const THEMES = [
   {
-    id: 'classic',
-    name: '经典霓虹',
-    en: 'NEON CLASSIC',
+    id: 'classic', name: '经典霓虹', en: 'NEON CLASSIC',
     desc: '原版旺角、庙街与维港夜色，最熟悉的霓虹雨夜。',
-    swatch: ['#5cf7ff', '#ffdd70', '#fc6caa'],
-    tags: ['标准', '雨夜', '维港烟花'],
-    env: CLASSIC_ENV,
-    overlay: null,
+    swatch: ['#5cf7ff', '#ffdd70', '#fc6caa'], tags: ['标准', '雨夜', '维港烟花'],
+    env: CLASSIC_ENV, overlay: null,
   },
   {
-    id: 'storm',
-    name: '暴雨夜',
-    en: 'STORM NIGHT',
+    id: 'storm', name: '暴雨夜', en: 'STORM NIGHT',
     desc: '更浓的冷雾、更深的街影和斜织雨幕，速度感更狠。',
-    swatch: ['#7fd7ff', '#b8d7ee', '#33405f'],
-    tags: ['冷雾', '暴雨', '低曝光'],
+    swatch: ['#7fd7ff', '#b8d7ee', '#33405f'], tags: ['冷雾', '暴雨', '低曝光'],
     env: {
-      ...CLASSIC_ENV,
-      fogColor: '#1b2b38',
-      fogDensity: 0.026,
-      exposure: 0.84,
-      bloomStrength: 0.18,
-      bloomRadius: 0.46,
-      bloomThreshold: 1.18,
-      keyColor: '#cfe3f2',
-      keyIntensity: 1.95,
-      neonColor: '#7fd7ff',
-      neonIntensity: 6.4,
+      ...CLASSIC_ENV, fogColor: '#1b2b38', fogDensity: 0.026, exposure: 0.84,
+      bloomStrength: 0.18, bloomRadius: 0.46, bloomThreshold: 1.18,
+      keyColor: '#cfe3f2', keyIntensity: 1.95, neonColor: '#7fd7ff', neonIntensity: 6.4,
     },
     overlay: 'rain',
   },
   {
-    id: 'fireworks',
-    name: '跨年烟花',
-    en: 'NEW YEAR FIREWORKS',
+    id: 'fireworks', name: '跨年烟花', en: 'NEW YEAR FIREWORKS',
     desc: '紫粉夜空、更亮的霓虹与整点烟花，像跑进倒数现场。',
-    swatch: ['#ff7ac8', '#ffd36b', '#7f6cff'],
-    tags: ['紫粉', '烟花', '高辉光'],
+    swatch: ['#ff7ac8', '#ffd36b', '#7f6cff'], tags: ['紫粉', '烟花', '高辉光'],
     env: {
-      ...CLASSIC_ENV,
-      fogColor: '#33204f',
-      fogDensity: 0.0118,
-      exposure: 1.01,
-      bloomStrength: 0.29,
-      bloomRadius: 0.48,
-      bloomThreshold: 1.06,
-      keyColor: '#ffd9e8',
-      keyIntensity: 2.65,
-      neonColor: '#ff7ac8',
-      neonIntensity: 7.0,
+      ...CLASSIC_ENV, fogColor: '#33204f', fogDensity: 0.0118, exposure: 1.01,
+      bloomStrength: 0.29, bloomRadius: 0.48, bloomThreshold: 1.06,
+      keyColor: '#ffd9e8', keyIntensity: 2.65, neonColor: '#ff7ac8', neonIntensity: 7.0,
     },
     overlay: 'fireworks',
   },
   {
-    id: 'lantern',
-    name: '中秋灯夜',
-    en: 'LANTERN NIGHT',
+    id: 'lantern', name: '中秋灯夜', en: 'LANTERN NIGHT',
     desc: '琥珀色暖灯、上升的孔明灯与桂花金粉，温柔又热闹。',
-    swatch: ['#ffb357', '#ffe6a8', '#c94f6d'],
-    tags: ['暖金', '灯笼', '孔明灯'],
+    swatch: ['#ffb357', '#ffe6a8', '#c94f6d'], tags: ['暖金', '灯笼', '孔明灯'],
     env: {
-      ...CLASSIC_ENV,
-      fogColor: '#3a2634',
-      fogDensity: 0.0185,
-      exposure: 0.98,
-      bloomStrength: 0.265,
-      bloomRadius: 0.45,
-      bloomThreshold: 1.11,
-      keyColor: '#ffc27a',
-      keyIntensity: 2.8,
-      neonColor: '#ffb357',
-      neonIntensity: 6.6,
+      ...CLASSIC_ENV, fogColor: '#3a2634', fogDensity: 0.0185, exposure: 0.98,
+      bloomStrength: 0.265, bloomRadius: 0.45, bloomThreshold: 1.11,
+      keyColor: '#ffc27a', keyIntensity: 2.8, neonColor: '#ffb357', neonIntensity: 6.6,
     },
     overlay: 'lantern',
   },
@@ -195,28 +407,32 @@ export const THEMES = [
 export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 export const DEFAULT_THEME = 'classic';
 
+// ── Collectible eggs (drinks / HK snacks) ───────────────────────────────────
 export const EGG_TYPES = {
   lemon: { id: 'lemon', name: '柠檬茶', en: 'LEMON TEA', coins: 12, color: '#ffe45c', glow: '#fff6a8', text: '#5b4300' },
   latte: { id: 'latte', name: '零卡拿铁', en: 'ZERO LATTE', coins: 24, color: '#ead7c3', glow: '#fff1d9', text: '#4d3321' },
+  pineapple: { id: 'pineapple', name: '菠萝油', en: 'PINEAPPLE BUN', coins: 18, color: '#ffc65c', glow: '#ffe6a8', text: '#5a3400' },
+  eggwaffle: { id: 'eggwaffle', name: '鸡蛋仔', en: 'EGG WAFFLE', coins: 20, color: '#ffd98a', glow: '#fff0c4', text: '#5a3a10' },
 };
+export const EGG_ORDER = ['lemon', 'latte', 'pineapple', 'eggwaffle'];
 
-// Deterministic weekly "legend" benchmarks for the local leaderboard.
-export const RIVALS = [
-  { name: '旺角小巴', character: 'wonton', score: 26840, meters: 1128, title: '夜班车神' },
-  { name: '庙街玫瑰', character: 'melody', score: 22470, meters: 986, title: '蓝玫瑰收藏家' },
-  { name: '月白观察员', character: 'moonwing', score: 19920, meters: 902, title: '云上散步' },
-  { name: '半糖茶茶', character: 'chacha', score: 17650, meters: 815, title: '少冰走甜' },
-  { name: '叮叮120', character: 'wonton', score: 15110, meters: 702, title: '上环方向' },
-  { name: '花墟阿姐', character: 'melody', score: 12360, meters: 604, title: '今日有花' },
-  { name: '维港夜风', character: 'moonwing', score: 9880, meters: 512, title: '追风筝的人' },
-  { name: '零卡拿铁', character: 'chacha', score: 7640, meters: 418, title: '走冰零卡' },
-  { name: '旺角天桥', character: 'melody', score: 5320, meters: 326, title: '桥上等人' },
-  { name: '庙街花灯', character: 'moonwing', score: 3180, meters: 238, title: '灯下看鱼' },
-  { name: '新手大王', character: 'melody', score: 1460, meters: 142, title: '第一次夜跑' },
-  { name: '饺子车长', character: 'wonton', score: 820, meters: 96, title: '别跑！' },
+// Guide for the equipment "道具" tab.
+export const ITEM_GUIDE = [
+  { id: 'board', name: '悬浮滑板', kind: 'power', base: '18 秒护盾', desc: '抵挡一次碰撞；护盾/冷却受角色与滑板属性叠加。' },
+  { id: 'magnet', name: '磁铁', kind: 'power', base: 12, desc: '吸取三轨星币；星仔与部分装备可延长时长。' },
+  { id: 'shoes', name: '超级跑鞋', kind: 'power', base: 10, desc: '跳得更高更远，可跃上的士与车顶。' },
+  { id: 'jet', name: '喷气背包 / 守宫坐骑', kind: 'power', base: 9.6, desc: '飞升高空收星币；飞行时长与吸附范围受角色、滑板、飞行器叠加。' },
+  { id: 'double', name: '双倍积分', kind: 'power', base: 14, desc: '得分翻倍；红 Van 可额外延长 4 秒。' },
+  { id: 'box', name: '神秘宝箱', kind: 'settle', base: '38 / 68 / 128', desc: '结算开出星币（67% / 26% / 7%）；茶茶 +15%，蛋挞 +20%。' },
+  { id: 'flower', name: '洋紫荆', kind: 'settle', base: '+15/朵', desc: '结算每朵 15 星币；大王 Melody 额外 +5。' },
+  { id: 'letter', name: '每日集字', kind: 'settle', base: '+180', desc: '每天沿路拾取金色字母，拼出 MELODY 得 180 星币。' },
+  { id: 'lemon', name: '柠檬茶', kind: 'egg', base: '+12', desc: '彩蛋饮料，结算计入加成；茶茶/糖水/特定装备有额外倍率。' },
+  { id: 'latte', name: '零卡拿铁', kind: 'egg', base: '+24', desc: '彩蛋饮料，高价值；每局与其它彩蛋一起随机投放。' },
+  { id: 'pineapple', name: '菠萝油', kind: 'egg', base: '+18', desc: '港式茶记彩蛋：热菠萝包夹冰冻牛油。' },
+  { id: 'eggwaffle', name: '鸡蛋仔', kind: 'egg', base: '+20', desc: '街头小食彩蛋：外脆内软的鸡蛋仔。' },
 ];
 
-// Small deterministic RNG for seasonal benchmark jitter and egg placement.
+// Small deterministic RNG for egg placement.
 export function seededRandom(seed) {
   let t = seed | 0;
   return () => {

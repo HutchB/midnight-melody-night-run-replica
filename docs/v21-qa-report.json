@@ -1,0 +1,256 @@
+{
+  "checks": [
+    {
+      "name": "isolated shared-board server boots",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'players': 0, 'weekKey': '2026-W51'}"
+    },
+    {
+      "name": "API rejects invalid playerId",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "API rejects implausible score",
+      "pass": true,
+      "detail": "422"
+    },
+    {
+      "name": "API sanitizes nickname",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'player-api-test-1', 'name': 'b坏人/b'}"
+    },
+    {
+      "name": "API rejects empty nickname",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "roster has 10 characters in UI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "four launcher buttons (角色/装备/主题/排行)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "lazy rigs: only 2 core rigs at boot",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "10 character cards rendered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "RedVan lazy-loaded as new rig",
+      "pass": true,
+      "detail": "{'sel': 2, 'active': 'redvan', 'rigs': 3, 'count': {'redvan': 2}}"
+    },
+    {
+      "name": "all 10 roster characters (11 rigs incl. 2 looks) load & bind",
+      "pass": true,
+      "detail": "{'out': {'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'rigs': 11, 'ms': 1241, 'sel': 1}"
+    },
+    {
+      "name": "equipment boards tab lists 10",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "buy+equip core board 紫荊流金",
+      "pass": true,
+      "detail": "{'bal': 4740, 'board': 1, 'id': 'core1'}"
+    },
+    {
+      "name": "buy+equip extra board 霓虹脈衝 (base visual + overlay stats)",
+      "pass": true,
+      "detail": "{'bal': 4060, 'board': 0, 'id': 'neon'}"
+    },
+    {
+      "name": "insufficient funds blocks purchase with toast",
+      "pass": true,
+      "detail": "还差 520 枚星币"
+    },
+    {
+      "name": "buy+equip 火箭布丁 adds jet +1.6s",
+      "pass": true,
+      "detail": "{'bal': 2480, 'id': 'rocket', 'jet': 2.1}"
+    },
+    {
+      "name": "equipment flights tab lists 10",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "buy+equip 星月鳳凰 (price 1314, flight base 1)",
+      "pass": true,
+      "detail": "{'bal': 1166, 'flight': 1, 'id': 'phoenix'}"
+    },
+    {
+      "name": "equipment items tab lists 12 entries",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "items summary reflects stacked jet duration (14.2s)",
+      "pass": true,
+      "detail": "当前配装 | 大王 Melody · 火箭布丁 · 星月鳳凰 | 飞行 14.2s | 护盾 18s | 冷却 8s | 空中吸附 2m"
+    },
+    {
+      "name": "星仔 magnet +3s & sky +15%",
+      "pass": true,
+      "detail": "15"
+    },
+    {
+      "name": "红Van double +4s",
+      "pass": true,
+      "detail": "18"
+    },
+    {
+      "name": "叮叮 stumble -35% + board cd -2 + char cd -1",
+      "pass": true,
+      "detail": "stumble=3.055 end=5 break=7"
+    },
+    {
+      "name": "夜莺 beat +10 / double skim +20",
+      "pass": true,
+      "detail": "(10, 20)"
+    },
+    {
+      "name": "月白 + 火箭布丁 + 星月鳳凰 jet = 16.0s",
+      "pass": true,
+      "detail": "16"
+    },
+    {
+      "name": "coin-rate stacking (茶茶10 + 紫荊12) gives +2 over 12 coins",
+      "pass": true,
+      "detail": "(2, 2)"
+    },
+    {
+      "name": "egg counts: base 4 / 糖水 5 / 茶茶 5 & mults",
+      "pass": true,
+      "detail": "{'starMagnet': 15, 'starSkyMult': 1.15, 'redvanDouble': 18, 'dingStumble': 3.055, 'dingShield': 18, 'dingEndCd': 5, 'dingBreakCd': 7, 'nightBeat': 10, 'nightSkimDouble': 20, 'moonJet': 16, 'coinRate12': 2, 'coinExtra': 2, 'eggsBase': 4, 'eggsTongsu': 5, 'eggMultTongsu': 1.25, 'eggsChacha': 5, 'eggMultChacha': 1.5}"
+    },
+    {
+      "name": "蛋挞 box boost +20% + egg bonus",
+      "pass": true,
+      "detail": "{'flower': 0, 'box': 14, 'egg': 20, 'settle': 0, 'total': 34, 'coinExtra': 0}"
+    },
+    {
+      "name": "糖水 egg x1.25",
+      "pass": true,
+      "detail": "{'flower': 0, 'box': 0, 'egg': 25, 'settle': 0, 'total': 25, 'coinExtra': 0}"
+    },
+    {
+      "name": "招財貓貓 8% + 招財貓飛艇 6% settle bonus = 14",
+      "pass": true,
+      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 14, 'total': 19, 'coinExtra': 0}"
+    },
+    {
+      "name": "大王洋紫荆 +5/朵",
+      "pass": true,
+      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 0, 'total': 5, 'coinExtra': 0}"
+    },
+    {
+      "name": "午夜黑膠 startBoard grants opening shield",
+      "pass": true,
+      "detail": "{'shield': 17.85833333333334, 'eggs': 4, 'mode': 'play'}"
+    },
+    {
+      "name": "egg pickup works in live run",
+      "pass": true,
+      "detail": "{'taken': ['lemon'], 'bonus': 12}"
+    },
+    {
+      "name": "double-tap triggers vinyl shield",
+      "pass": true,
+      "detail": "{'shield': 17.900000000000006, 'ready': False}"
+    },
+    {
+      "name": "settled run submitted to shared server",
+      "pass": true,
+      "detail": "{'runs': 5, 'name': '车手7QJC'}"
+    },
+    {
+      "name": "egg bonus counted in submitted bonus",
+      "pass": true,
+      "detail": "12"
+    },
+    {
+      "name": "first-time naming onboarding visible",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "leaderboard has 4 tabs (全服/本周/我的记录/角色杯)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "own score already visible on global board before naming",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "naming works and updates shared board",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Player B has a distinct identity",
+      "pass": true,
+      "detail": "('p-mxqzj1vt-9ske7qjc', 'p-mxqzlvl3-cn6n1q0j')"
+    },
+    {
+      "name": "Player B sees Player A on the shared board",
+      "pass": true,
+      "detail": "1 | 车手1Q0J | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+    },
+    {
+      "name": "Player B ranks #1 with higher score, 阿明 #2",
+      "pass": true,
+      "detail": "['1 小美 我 月白 4,321 420 m 12-17', '2 阿明 本周 蛋挞 600 220 m 12-17']"
+    },
+    {
+      "name": "Player A sees 小美 #1 and self 阿明 #2 on refresh",
+      "pass": true,
+      "detail": "['1 小美 本周 月白 4,321 420 m 12-17', '2 阿明 我 蛋挞 600 220 m 12-17']"
+    },
+    {
+      "name": "本周榜 shows both players",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "我的记录 shows personal archive only (no 小美)",
+      "pass": true,
+      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 全服总榜 | 本周榜 | 我的记"
+    },
+    {
+      "name": "角色杯 has 11 character filter chips",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "renaming updates name across shared board",
+      "pass": true,
+      "detail": "1 | 小美 | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明哥 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+    },
+    {
+      "name": "no external requests",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console/page errors",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": [],
+  "requests": []
+}

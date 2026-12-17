@@ -1,8 +1,9 @@
-// v2 extension bootstrap. Runs after the golden bundle exposes window.__MM.
+// v2.1 extension bootstrap. Runs after the golden bundle exposes window.__MM.
 import { CHARACTER_BY_ID, EGG_TYPES } from './content.js';
 import { ModStore } from './store.js';
 import { ModAudio } from './audio.js';
 import { ThemeManager } from './themes.js';
+import { LeaderboardClient } from './online.js';
 import { GameplayExtension } from './gameplay.js';
 import { FxOverlay } from './fx.js';
 import { ModUI } from './ui.js';
@@ -14,17 +15,24 @@ async function boot() {
     return;
   }
 
-  const store = new ModStore();
+  const store = new ModStore(mm);
   const audio = new ModAudio(mm, store);
   const themes = new ThemeManager(mm, store);
+  const online = new LeaderboardClient(store);
+  let ui = null;
+  let gameplay = null;
+  let fx = null;
+
   const hooks = {
     onCue(event, data, run) {
       audio.cue(event, data, run);
     },
     onEgg(egg, bonus, type, run) {
       const char = gameplay.activeChar();
-      const total = Math.round(bonus * (char.id === 'chacha' ? 1.5 : 1));
-      ui.toast(`拾到「${type.name}」 · 彩蛋 +${total} 星币${char.id === 'chacha' ? '（茶茶 ×1.5）' : ''}`, 'gold');
+      const mult = gameplay.combined().eggMult || 1;
+      const total = Math.round(bonus * mult);
+      const extra = char.id === 'chacha' ? '（茶茶 ×1.5）' : char.id === 'tongsu' ? '（糖水 ×1.25）' : '';
+      ui.toast(`拾到「${type.name}」 · 彩蛋 +${total} 星币${extra}`, 'gold');
       fx.burst(egg.type, type.name);
       void run;
     },
@@ -39,23 +47,49 @@ async function boot() {
       themes.apply(store.getTheme(), { silent: true });
       void char;
     },
+    onRigError(id) {
+      ui.toast(`角色「${CHARACTER_BY_ID[id]?.name || id}」造型载入失败`, 'warn');
+    },
+    onEquipmentChanged(kind) {
+      if (ui?.view === 'equipment') ui.render();
+    },
+    onScoreSubmitted(res, summary) {
+      if (!store.meta.nicknameChosen) {
+        ui.toast('成绩已上全服榜 · 打开「排行」给自己起个名字', 'gold');
+      } else if (res?.rankWeek) {
+        ui.toast(`成绩已上全服榜 · 本周第 ${res.rankWeek} 名`, 'gold');
+      }
+      if (ui?.view === 'leaderboard') ui.loadLeaderboard();
+      void summary;
+    },
+    onScoreFailed() {
+      // Score already queued in localStorage by LeaderboardClient; retried later.
+    },
     onRunFinished(summary) {
-      // Leaderboard is already recorded; refresh if the overlay is open.
-      if (ui?.view === 'leaderboard') ui.render();
+      if (ui?.view === 'leaderboard') ui.loadLeaderboard();
       void summary;
     },
   };
 
-  const gameplay = new GameplayExtension(mm, store, audio, hooks);
-  const fx = new FxOverlay(mm, store, gameplay, themes);
-  const ui = new ModUI(mm, store, gameplay, audio, themes, fx);
+  gameplay = new GameplayExtension(mm, store, audio, online, hooks);
+  fx = new FxOverlay(mm, store, gameplay, themes);
+  ui = new ModUI(mm, store, gameplay, audio, themes, fx, online);
 
-  // Apply saved theme immediately, then wait for the roster rigs.
+  // Apply saved theme immediately, then load the active character's rig on demand.
   themes.apply(store.getTheme(), { silent: true });
   await gameplay.init();
   store.setCharacter(gameplay.activeId);
+
+  // Best-effort sync of any queued scores / profile name when the server is reachable.
+  online
+    .flushPending()
+    .then(() => {
+      if (store.meta.nicknameChosen) return online.submitProfile(store.getNickname());
+    })
+    .catch(() => {});
+
   document.documentElement.dataset.modReady = 'true';
-  window.__MOD = { store, audio, themes, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID };
+  window.__MOD = { store, audio, themes, online, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID };
 }
 
 boot().catch((err) => {

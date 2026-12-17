@@ -13,6 +13,7 @@
     "verify": "node scripts/verify.mjs",
     "manifest": "node scripts/make-manifest.mjs",
     "qa": "python tools/qa.py",
-    "qa:v2": "python tools/v2-qa.py"
+    "qa:v2": "python tools/v21-qa.py",
+    "qa:v21": "python tools/v21-qa.py"
   }
 }

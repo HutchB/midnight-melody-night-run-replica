@@ -124,6 +124,59 @@ def recolor(rgb: np.ndarray, kind: str) -> np.ndarray:
         ns = np.where(warm > 0, s * 0.74, ns)
         ns = np.where(blue > 0, s * 0.78, ns)
         nv = np.where(warm > 0, np.clip(v * 1.04 + 0.008, 0, 1), nv)
+    elif kind == "van":
+        # Red minibus: bright warm tones -> golden-yellow (hat), dark warm tones -> crimson (coat/hair).
+        w_hi = (warm > 0) & (v >= 0.56)
+        w_lo = (warm > 0) & (v < 0.56)
+        nh = np.where(w_hi, 43.0 + (h / 68.0) * 10.0, nh)
+        nh = np.where(w_lo, 357.0, nh)
+        nh = np.where(blue > 0, 352.0, nh)
+        ns = np.where(w_hi, np.clip(s * 1.08, 0, 1), ns)
+        ns = np.where(w_lo, np.clip(s * 1.06, 0, 1), ns)
+        ns = np.where(blue > 0, np.clip(s * 1.02, 0, 1), ns)
+        nv = np.where(w_hi, np.clip(v * 1.04 + 0.01, 0, 1), nv)
+        nv = np.where(w_lo, np.clip(v * 0.95, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 0.93, 0, 1), nv)
+    elif kind == "star":
+        # Violet starry night + cyan highlights.
+        nh = np.where(warm > 0, 266.0 + (h / 68.0) * 14.0, nh)
+        nh = np.where(blue > 0, 188.0 + (h - 160.0) * 0.1, nh)
+        ns = np.where(warm > 0, s * 0.96, ns)
+        ns = np.where(blue > 0, s * 0.84, ns)
+        nv = np.where(warm > 0, np.clip(v * 1.03 + 0.012, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 1.06, 0, 1), nv)
+    elif kind == "eggtart":
+        # Caramel pastry gold + teal denim.
+        nh = np.where(warm > 0, 35.0 + (h / 68.0) * 9.0, nh)
+        nh = np.where(blue > 0, 164.0 + (h - 160.0) * 0.08, nh)
+        ns = np.where(warm > 0, np.clip(s * 0.94, 0, 1), ns)
+        ns = np.where(blue > 0, s * 0.74, ns)
+        nv = np.where(warm > 0, np.clip(v * 1.05 + 0.012, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 1.0, 0, 1), nv)
+    elif kind == "dingding":
+        # Tram teal / jade palette.
+        nh = np.where(warm > 0, 170.0 + (h / 68.0) * 12.0, nh)
+        nh = np.where(blue > 0, 192.0 + (h - 160.0) * 0.1, nh)
+        ns = np.where(warm > 0, s * 0.88, ns)
+        ns = np.where(blue > 0, s * 0.80, ns)
+        nv = np.where(warm > 0, np.clip(v * 1.035 + 0.01, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 1.05, 0, 1), nv)
+    elif kind == "tongsu":
+        # Sweet tong sui: strawberry pink + purple.
+        nh = np.where(warm > 0, 322.0 + (h / 68.0) * 14.0, nh)
+        nh = np.where(blue > 0, 274.0 + (h - 160.0) * 0.12, nh)
+        ns = np.where(warm > 0, np.clip(s * 0.92, 0, 1), ns)
+        ns = np.where(blue > 0, s * 0.86, ns)
+        nv = np.where(warm > 0, np.clip(v * 1.035 + 0.012, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 1.04, 0, 1), nv)
+    elif kind == "nightingale":
+        # Lime songbird + rose accents.
+        nh = np.where(warm > 0, 94.0 + (h / 68.0) * 14.0, nh)
+        nh = np.where(blue > 0, 318.0 + (h - 160.0) * 0.12, nh)
+        ns = np.where(warm > 0, s * 0.84, ns)
+        ns = np.where(blue > 0, s * 0.86, ns)
+        nv = np.where(warm > 0, np.clip(v * 1.03 + 0.012, 0, 1), nv)
+        nv = np.where(blue > 0, np.clip(v * 1.02, 0, 1), nv)
     else:
         raise ValueError(kind)
 
@@ -151,7 +204,7 @@ def recolor_rgba(im: Image.Image, kind: str) -> Image.Image:
     return Image.fromarray(np.concatenate([out, alpha], axis=-1), "RGBA")
 
 
-def build_character(name: str, src_glb: str, kind: str, expr_source: str):
+def build_character(name: str, src_glb: str, kind: str, expr_source: str, tex_size: int = 2048):
     js, bin_chunk = read_glb(SRC / src_glb)
     image_index = 0
     img_bv = js["bufferViews"][js["images"][image_index]["bufferView"]]
@@ -160,7 +213,7 @@ def build_character(name: str, src_glb: str, kind: str, expr_source: str):
     from io import BytesIO
 
     tex = Image.open(BytesIO(raw)).convert("RGB")
-    tex_small = tex.resize((2048, 2048), Image.Resampling.LANCZOS)
+    tex_small = tex.resize((tex_size, tex_size), Image.Resampling.LANCZOS)
     new_tex = recolor(np.asarray(tex_small), kind)
     buf = BytesIO()
     Image.fromarray(new_tex, "RGB").save(buf, format="JPEG", quality=88, optimize=True)
@@ -190,6 +243,12 @@ def main():
     build_character("moonwing", "melody-B2SFoUNW.glb", "moonwing", "melody")
     build_character("wonton", "blue-rose-CBKbfkJM.glb", "wonton", "rose")
     build_character("chacha", "melody-B2SFoUNW.glb", "chacha", "melody")
+    build_character("redvan", "blue-rose-CBKbfkJM.glb", "van", "rose", 1536)
+    build_character("star", "melody-B2SFoUNW.glb", "star", "melody", 1536)
+    build_character("eggtart", "blue-rose-CBKbfkJM.glb", "eggtart", "rose", 1536)
+    build_character("dingding", "blue-rose-CBKbfkJM.glb", "dingding", "rose", 1536)
+    build_character("tongsu", "melody-B2SFoUNW.glb", "tongsu", "melody", 1536)
+    build_character("nightingale", "melody-B2SFoUNW.glb", "nightingale", "melody", 1536)
     sheet = Image.open(SRC / "melody-portraits-Co7YSEYd.webp").convert("RGBA")
     half = sheet.width // 2
     OUT_MOD_ASSETS.mkdir(parents=True, exist_ok=True)

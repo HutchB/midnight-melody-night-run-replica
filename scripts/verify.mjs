@@ -61,23 +61,21 @@ for (const rel of new Set(refs)) {
 const runtime = await checkRuntime();
 if (!runtime.ok) failures.push(`v2 runtime bridge is stale: ${runtime.reason || runtime.actualSha}`);
 
+const extraChars = ['moonwing', 'wonton', 'chacha', 'redvan', 'star', 'eggtart', 'dingding', 'tongsu', 'nightingale'];
 const v2Required = [
   'mod/content.js',
   'mod/store.js',
   'mod/audio.js',
   'mod/themes.js',
+  'mod/online.js',
   'mod/gameplay.js',
   'mod/fx.js',
   'mod/ui.js',
   'mod/main.js',
   'mod/main.css',
   'mod/assets/avatar-melody.webp',
-  'mod/assets/avatar-moonwing.webp',
-  'mod/assets/avatar-wonton.webp',
-  'mod/assets/avatar-chacha.webp',
-  'assets/char-moonwing.glb',
-  'assets/char-wonton.glb',
-  'assets/char-chacha.glb',
+  ...extraChars.map((id) => `mod/assets/avatar-${id}.webp`),
+  ...extraChars.map((id) => `assets/char-${id}.glb`),
 ];
 for (const rel of v2Required) {
   try {

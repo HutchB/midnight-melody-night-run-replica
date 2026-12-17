@@ -149,7 +149,7 @@ python tools/audio-check.py
 
 ---
 
-## 7. v2 扩展层验收（2026-12-17）
+## 7. v2 扩展层验收（2026-12-17，历史记录；已被 §8 v2.1 取代）
 
 ### 7.1 构建与完整性
 
@@ -173,7 +173,7 @@ OK — golden replica intact, v2 bridge deterministic and extension layer comple
 
 ### 7.3 v2 功能 QA（33/33）
 
-`tools/v2-qa.py`（全新浏览器上下文，`docs/v2-qa-report.json`）结果 **33/33 通过，0 错误**：
+> 历史记录：v2 的 33 项脚本与报告已由 v2.1（§8）取代；本节保留当时的验收结论。
 
 | 组 | 覆盖断言 |
 |---|---|
@@ -201,4 +201,58 @@ npm start            # 另开终端保持运行
 npm run qa           # 原版 35 项回归
 npm run qa:v2        # v2 33 项检查
 npm run build:characters   # 可选：重建 3 个配色 GLB 与头像（需 Pillow + numpy）
+```
+
+
+---
+
+## 8. v2.1 验收（2026-12-17）
+
+### 8.1 完整性
+
+`npm run verify`：
+
+```
+baseline manifest files : 59/59
+golden asset parity     : 29/29
+v2 runtime bridge       : OK (437770 bytes, sha256 16f7db3d8db8…)
+v2 modules + assets     : 29/29
+index.html local refs   : 14
+
+OK — golden replica intact, v2 bridge deterministic and extension layer complete.
+```
+
+- 原始 59 个基线文件、29 个黄金资产逐字节未变；v2 bundle 仍只比原件多 250 字节桥接。
+- 新增 6 个配色 GLB（`assets/char-{redvan,star,eggtart,dingding,tongsu,nightingale}.glb`）与 6 张头像 + `mod/online.js` 均纳入校验。
+
+### 8.2 原版回归与移动端
+
+- `npm run qa`（v2.1 开启下）：**35/35 通过，0 错误**；`docs/qa-report.json` 已更新。
+- 移动端 390×844 / DPR 2 / `has_touch`（`tools/v21-mobile.py`）：4 个悬浮按钮可见、10 张滑板卡片、角色按需加载、排行榜 onboarding 正常，0 页面错误；截图 `screenshots/v21-mobile-*.png`。
+
+### 8.3 v2.1 自动化验收（50/50）
+
+`tools/v21-qa.py` 启动独立测试服务器（端口 4188 + 临时 `MM_DATA_DIR`，不污染正式 `data/leaderboard.json`），结果 **50/50 通过，0 错误**（`docs/v21-qa-report.json`）：
+
+| 组 | 覆盖内容 |
+|---|---|
+| API 校验 | 非法 playerId 400、分数超出里程合理上限 422、昵称清洗 `<`/`>`（`<b>坏人</b>` → `b坏人/b`）、空昵称 400 |
+| 角色（10） | 启动仅 2 个核心 rig；10 张角色卡；红 Van 按需加载为第 3 个 rig；其余 8 名新角色全部加载绑定成功（共 11 个 rig：2 原版造型 + 9 新角色） |
+| 装备购买/装备 | 10 滑板 / 10 飞行器 / 12 道具；买+装紫荊流金 260（余额 5000→4740，核心 `profile.board=1`）；买+装霓虹脈衝 680（`meta.boardId=neon`，映射板模 base 0，护盾 +1/冷却 −1）；余额 0 买火箭布丁被拦截并提示“还差 520”；充值后买+装火箭布丁 520（喷气 +1.6）；买+装星月鳳凰 1314（`profile.flight=1`，`meta.flightId=phoenix`，jetBonus 2.1+3.0、skyBase 2.0、落地无敌 0.4）；道具页 12 项并显示叠加后的飞行 14.2s |
+| 角色被动 | 星仔磁铁 12→15、skyMult 1.15；红 Van 双倍 14→18；叮叮踉跄 4.7→3.055、冷却 −1 与雨夜渡輪 −2 叠加后结束冷却 5s / 破板 7s；夜莺正拍 +10、双倍擦身 +20；月白+火箭布丁+星月鳳凰飞行 16.0s；茶茶 10 币 + 紫荊 12 币在 12 枚内累计 +2；彩蛋数量 4 / 糖水 5 / 茶茶 5，倍率 1.25 / 1.5 |
+| 结算被动 | 蛋挞宝箱 +20% 且彩蛋正常；糖水彩蛋 ×1.25（20→25）；招財貓貓 8% + 招財貓飛艇 6% 结算 = 14；大王洋紫荆 +5 |
+| 局内玩法 | 午夜黑膠开局自动护盾（play 首帧 17.86s ≈ 18s）；实际 updateEggs 拾取柠檬茶 +12；合成双击触发护盾；暂停退出结算后成绩自动提交服务端且 bonus ≥12 |
+| 全服共享榜 | 玩家 A 首次打开见“先给自己起个名字” onboarding、起名“阿明”同步到榜；玩家 B 为独立 playerId/独立浏览器上下文，打开全服榜即看到“阿明”，随后起名“小美”并以 4321 分超过 600 分排第 1，A 刷新后看到“小美 #1 / 阿明 #2（自己高亮）”；本周榜显示 2 人；我的记录只显示自己的 5 局与累计统计（不含小美）；角色杯 11 个筛选芯片；A 改名“阿明哥”后 B 刷新看到新名字 |
+| 网络/错误 | 0 外联、0 控制台/页面错误 |
+
+说明：双击滑板测试使用合成 `PointerEvent` 并临时桩掉 `setPointerCapture`（合成事件无活动 pointer）；真实触摸/鼠标双击手感建议人工复测。共享榜测试覆盖的是同一服务端下的多浏览器独立玩家；跨设备/公网需要部署 `server.mjs`。
+
+### 8.4 v2.1 复跑
+
+```bash
+npm run verify
+npm start
+npm run qa          # 原版 35 项回归
+npm run qa:v21      # v2.1 50 项验收（自动启停 4188 测试服务与临时数据目录）
+python tools/v21-mobile.py   # 可选：移动端截图
 ```

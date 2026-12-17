@@ -1,8 +1,16 @@
-// Gameplay extension: character rigs, passives, double-tap board, egg pickups.
-// Everything hooks through the small window.__MM bridge; the golden bundle is
-// never edited beyond the appended bridge line.
+// Gameplay extension: lazy character rigs, character/board/aircraft passives,
+// double-tap board, collectible eggs, finish settlement + shared-board submit.
 
-import { CHARACTERS, CHARACTER_BY_ID, EGG_TYPES, hashString, seededRandom } from './content.js';
+import {
+  BOARD_BY_ID,
+  CHARACTERS,
+  CHARACTER_BY_ID,
+  EGG_ORDER,
+  EGG_TYPES,
+  FLIGHT_BY_ID,
+  hashString,
+  seededRandom,
+} from './content.js';
 
 const JET_TOTAL = 9.6;
 const CO = 1.81;
@@ -11,65 +19,84 @@ const GI = 37;
 const LANE = 3.05;
 
 export class GameplayExtension {
-  constructor(mm, store, audio, hooks = {}) {
+  constructor(mm, store, audio, online, hooks = {}) {
     this.mm = mm;
     this.store = store;
     this.audio = audio;
+    this.online = online;
     this.hooks = hooks;
     this.rigIndexById = {};
+    this._loading = {};
     this.eggs = [];
-    this.runBonus = { eggs: 0, eggBonus: 0, flowerExtra: 0, boxExtra: 0, coinExtra: 0, eggsTaken: [] };
+    this.lastCoreBoard = null;
+    this.lastCoreFlight = null;
+    this.runBonus = this.freshRunBonus();
     this.lastTap = { t: 0, x: 0, y: 0 };
     this.ready = false;
     this._raf = this.frame.bind(this);
   }
 
+  freshRunBonus() {
+    return {
+      eggs: 0,
+      eggBonus: 0,
+      coinExtra: 0,
+      coinCount: 0,
+      rates: {},
+      eggsTaken: [],
+    };
+  }
+
   async init() {
-    const { view, run } = this.mm;
+    const { view } = this.mm;
     await view.hero.ready;
-    await this.loadRigs();
+    this.lastCoreBoard = this.mm.profile.data.board;
+    this.lastCoreFlight = this.mm.profile.data.flight;
     this.installRunHooks();
     this.installFinishHook();
     this.installDoubleTap();
     this.installEnforceHook();
-    this.applyCharacter(this.store.getCharacter(), { silent: true });
+    await this.applyCharacter(this.store.getCharacter(), { silent: true });
     this.ready = true;
     requestAnimationFrame(this._raf);
   }
 
-  async loadRigs() {
+  // ── Roster rigs (loaded on demand) ────────────────────────────────────────
+  async ensureRig(id) {
+    const def = CHARACTER_BY_ID[id];
+    if (!def || !def.glb || id === 'melody') return null;
+    if (this.rigIndexById[id] != null) return this.rigIndexById[id];
+    if (this._loading[id]) return this._loading[id];
     const { GLTFLoader, Rig, HeroScale, view } = this.mm;
     const hero = view.hero;
-    const defs = CHARACTERS.filter((c) => c.glb);
-    if (!GLTFLoader || !Rig) return;
-    try {
-      const loader = new GLTFLoader();
-      const loaded = await Promise.all(defs.map((c) => loader.loadAsync(new URL(c.glb, document.baseURI).href)));
-      for (let i = 0; i < defs.length; i++) {
-        const def = defs[i];
-        const gltf = loaded[i];
-        const scene = gltf.scene;
-        let mesh = scene.getObjectByName('MelodyOriginal');
-        if (!mesh) {
-          scene.traverse((o) => {
-            if (!mesh && o.isSkinnedMesh) mesh = o;
-          });
-        }
-        if (!mesh) throw new Error(`No skinned mesh in ${def.glb}`);
-        scene.name = `MelodyOriginal-${def.id}`;
-        mesh.frustumCulled = false;
-        await hero.outfit.fit(mesh.material, def.expr);
-        scene.scale.setScalar(HeroScale);
-        scene.visible = false;
-        hero.root.add(scene);
-        const dance = new Rig(scene, hero.motion);
-        dance.pose(0);
-        hero.rigs.push({ model: scene, dance });
-        this.rigIndexById[def.id] = hero.rigs.length - 1;
+    const job = (async () => {
+      const gltf = await new GLTFLoader().loadAsync(new URL(def.glb, document.baseURI).href);
+      const scene = gltf.scene;
+      let mesh = scene.getObjectByName('MelodyOriginal');
+      if (!mesh) {
+        scene.traverse((o) => {
+          if (!mesh && o.isSkinnedMesh) mesh = o;
+        });
       }
-    } catch (err) {
-      console.warn('[mod] character rigs failed to load; keeping Melody rigs.', err);
-    }
+      if (!mesh) throw new Error(`No skinned mesh in ${def.glb}`);
+      scene.name = `MelodyOriginal-${def.id}`;
+      mesh.frustumCulled = false;
+      await hero.outfit.fit(mesh.material, def.expr);
+      scene.scale.setScalar(HeroScale);
+      scene.visible = false;
+      hero.root.add(scene);
+      const dance = new Rig(scene, hero.motion);
+      dance.pose(0);
+      hero.rigs.push({ model: scene, dance });
+      const idx = hero.rigs.length - 1;
+      this.rigIndexById[id] = idx;
+      if (this.activeId === id) this.enforceRig(true);
+      return idx;
+    })().finally(() => {
+      delete this._loading[id];
+    });
+    this._loading[id] = job;
+    return job;
   }
 
   rigIndexFor(id) {
@@ -77,7 +104,7 @@ export class GameplayExtension {
     return this.rigIndexById[id] ?? null;
   }
 
-  applyCharacter(id, { silent = false } = {}) {
+  async applyCharacter(id, { silent = false } = {}) {
     if (!CHARACTER_BY_ID[id]) id = 'melody';
     const char = CHARACTER_BY_ID[id];
     this.activeId = id;
@@ -87,7 +114,17 @@ export class GameplayExtension {
     document.documentElement.dataset.modCharacter = id;
     document.body.dataset.modCharacter = id;
     this.enforceRig(true);
+    if (char.glb) {
+      try {
+        await this.ensureRig(id);
+      } catch (err) {
+        console.warn('[mod] rig load failed', id, err);
+        this.hooks.onRigError?.(id, err);
+      }
+      this.enforceRig(true);
+    }
     if (!silent) this.hooks.onCharacterChanged?.(char);
+    return char;
   }
 
   applyThemeVars(char) {
@@ -99,7 +136,7 @@ export class GameplayExtension {
   }
 
   enforceRig(force = false) {
-    const { view, ui, profile } = this.mm;
+    const { view, ui } = this.mm;
     const hero = view.hero;
     const current = ui.current || '';
     if (!force && (hero.trial || current === 'look' || current === 'photo')) return;
@@ -118,10 +155,104 @@ export class GameplayExtension {
     return CHARACTER_BY_ID[this.activeId || this.store.getCharacter()] || CHARACTER_BY_ID.melody;
   }
 
-  // ---- Hooks -------------------------------------------------------------
+  activeBoard() {
+    return BOARD_BY_ID[this.store.getBoardId()] || BOARD_BY_ID.core0;
+  }
+
+  activeFlight() {
+    return FLIGHT_BY_ID[this.store.getFlightId()] || FLIGHT_BY_ID.core0;
+  }
+
+  combined() {
+    const c = this.activeChar().effects || {};
+    const b = this.activeBoard().attrs || {};
+    const f = this.activeFlight().attrs || {};
+    return {
+      char: c,
+      board: b,
+      flight: f,
+      shieldBonus: (c.shieldBonus || 0) + (b.shield || 0),
+      cooldownDelta: (c.cooldownDelta || 0) + (b.cooldown || 0),
+      jetBonus: (c.jetBonus || 0) + (b.jetBonus || 0) + (f.jetBonus || 0),
+      skyBase: f.skyRadius || 0,
+      skyMult: c.skyMult || 1,
+      landInvincible: f.landInvincible || 0,
+      settlePct: (b.settlePct || 0) + (f.settlePct || 0),
+      magnetBonus: c.magnetBonus || 0,
+      doubleBonus: c.doubleBonus || 0,
+      shoesBonus: c.shoesBonus || 0,
+      flowerBonus: c.flowerBonus || 0,
+      boxBoostPct: c.boxBoostPct || 0,
+      extraEgg: c.extraEgg || 0,
+      eggMult: c.eggMult || 1,
+      stumbleGuard: c.stumbleGuard || 1,
+      beatBonus: c.beatBonus || 0,
+      coinRates: [
+        ...(c.coinRate ? [{ key: 'char', n: c.coinRate }] : []),
+        ...(b.coinRate ? [{ key: 'board', n: b.coinRate }] : []),
+      ],
+    };
+  }
+
+  // ── Equipment application ─────────────────────────────────────────────────
+  applyBoard(id) {
+    const b = BOARD_BY_ID[id];
+    if (!b) return false;
+    this.store.setBoardId(id);
+    const p = this.mm.profile.data;
+    this.lastCoreBoard = b.base;
+    p.board = b.base;
+    this.mm.profile.save();
+    try {
+      this.mm.view.gear.select(b.base);
+      this.mm.ui.boardIcon?.();
+    } catch (err) {
+      console.warn('[mod] board apply failed', err);
+    }
+    return true;
+  }
+
+  applyFlight(id) {
+    const f = FLIGHT_BY_ID[id];
+    if (!f) return false;
+    this.store.setFlightId(id);
+    const p = this.mm.profile.data;
+    this.lastCoreFlight = f.base;
+    p.flight = f.base;
+    this.mm.profile.save();
+    try {
+      this.mm.view.gear.flight = f.base;
+    } catch (err) {
+      console.warn('[mod] flight apply failed', err);
+    }
+    return true;
+  }
+
+  // Keep equipment in sync when the player changes the core 滑板工房 / 飞行 page.
+  syncCoreEquipment() {
+    const p = this.mm.profile?.data;
+    if (!p) return;
+    if (p.board !== this.lastCoreBoard) {
+      this.lastCoreBoard = p.board;
+      const id = `core${p.board}`;
+      if (BOARD_BY_ID[id]) {
+        this.store.setBoardId(id);
+        this.hooks.onEquipmentChanged?.('board', id);
+      }
+    }
+    if (p.flight !== this.lastCoreFlight) {
+      this.lastCoreFlight = p.flight;
+      const id = `core${p.flight}`;
+      if (FLIGHT_BY_ID[id]) {
+        this.store.setFlightId(id);
+        this.hooks.onEquipmentChanged?.('flight', id);
+      }
+    }
+  }
+
+  // ── Hooks ─────────────────────────────────────────────────────────────────
   installEnforceHook() {
     const { ui, view, run } = this.mm;
-    // W3 doesn't touch real prototypes; instance methods can be wrapped safely.
     const origEquip = ui.equip?.bind(ui);
     if (origEquip) {
       ui.equip = () => {
@@ -134,8 +265,6 @@ export class GameplayExtension {
     if (origChange) {
       hero.change = (idx) => {
         const current = ui.current || '';
-        // Wardrobe previews switch the real model; everything else should
-        // keep the active roster character visible.
         if (this.activeId && this.activeId !== 'melody' && current !== 'look' && current !== 'photo' && !hero.trial) {
           const target = this.rigIndexFor(this.activeId);
           if (target != null && hero.rigs[target]) idx = target;
@@ -159,19 +288,28 @@ export class GameplayExtension {
     const origReset = run.reset.bind(run);
     run.reset = (mode, ...args) => {
       const result = origReset(mode, ...args);
-      if (mode === 'intro') this.planEggs();
-      else if (mode === 'menu') this.eggs = [];
+      if (mode === 'intro') {
+        this.runBonus = this.freshRunBonus();
+        this.planEggs();
+        if (this.combined().board.startBoard) {
+          try {
+            run.action('board');
+          } catch (err) {
+            console.warn('[mod] start board failed', err);
+          }
+        }
+      } else if (mode === 'menu') {
+        this.eggs = [];
+      }
       return result;
     };
 
-    // Custom fly(): identical to the original for Melody, with a smooth
-    // 1.8s stretch of both envelopes when 月白 is flying.
+    // Flight law with combined character + board + aircraft duration.
     const mm = this.mm;
     const smooth = mm.smooth;
     const lerp = mm.lerp;
     run.fly = function fly(t) {
-      const bonus = self.activeId === 'moonwing' ? 1.8 : 0;
-      const total = JET_TOTAL + bonus;
+      const total = JET_TOTAL + self.combined().jetBonus;
       const e = this.power.jet;
       const stretch = total / JET_TOTAL;
       const s = smooth(0, CO * stretch, total - e);
@@ -191,29 +329,49 @@ export class GameplayExtension {
 
   beforeCue(event, data) {
     const { run } = this.mm;
-    const char = this.activeId || 'melody';
-    if (char === 'wonton') {
-      if (event === 'board' && run.mode === 'play') {
-        run.shield = Math.max(run.shield || 0, 22);
-        this.runBonus.shieldExtended = true;
-      } else if (event === 'break') {
-        run.cooldown = Math.max(0, (run.cooldown || 0) - 2);
-        run.coolingTime = 8;
-      } else if (event === 'endBoard') {
-        run.cooldown = Math.max(0, (run.cooldown || 0) - 2);
-        run.coolingTime = 6;
-      }
+    const eff = this.combined();
+
+    if (event === 'jet' && run.power) {
+      run.power.jet = JET_TOTAL + eff.jetBonus;
+      return;
     }
-    if (char === 'moonwing' && event === 'jet' && run.power) {
-      // Core has already set power.jet = 9.6 and built the 9.6s coin chain;
-      // custom fly() stretches both envelopes over the extra 1.8 seconds.
-      run.power.jet = JET_TOTAL + 1.8;
+    if ((event === 'magnet' || event === 'double' || event === 'shoes') && run.power) {
+      const extra = event === 'magnet' ? eff.magnetBonus : event === 'double' ? eff.doubleBonus : eff.shoesBonus;
+      if (extra) run.power[event] = (run.power[event] || 0) + extra;
+      return;
     }
-    if (char === 'chacha' && event === 'coin' && data && data.kind === 'coin') {
-      this.runBonus.coinCount = (this.runBonus.coinCount || 0) + 1;
-      if (this.runBonus.coinCount % 10 === 0) {
-        run.coins += 1;
-        this.runBonus.coinExtra += 1;
+    if (event === 'board' && run.mode === 'play') {
+      run.shield = Math.max(run.shield || 0, 18 + eff.shieldBonus);
+      return;
+    }
+    if (event === 'break' || event === 'endBoard') {
+      const base = event === 'break' ? 10 : 8;
+      const cd = Math.max(0.5, base + eff.cooldownDelta);
+      run.cooldown = cd;
+      run.coolingTime = cd;
+      return;
+    }
+    if (event === 'endJet') {
+      if (eff.landInvincible > 0) run.invincible = Math.max(run.invincible || 0, 0.86 + eff.landInvincible);
+      return;
+    }
+    if (event === 'stumble') {
+      if (eff.stumbleGuard < 1 && run.stumble > 0) run.stumble *= eff.stumbleGuard;
+      return;
+    }
+    if (event === 'beat' || event === 'skim') {
+      if (eff.beatBonus > 0) run.score += eff.beatBonus * (run.multiplier || 1);
+      return;
+    }
+    if (event === 'coin' && data && data.kind === 'coin') {
+      this.runBonus.coinCount += 1;
+      for (const r of eff.coinRates) {
+        const k = `rate_${r.key}_${r.n}`;
+        this.runBonus.rates[k] = (this.runBonus.rates[k] || 0) + 1;
+        if (this.runBonus.rates[k] % r.n === 0) {
+          run.coins += 1;
+          this.runBonus.coinExtra += 1;
+        }
       }
     }
   }
@@ -231,8 +389,6 @@ export class GameplayExtension {
         const last = this.lastTap;
         if (now - last.t < 330 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 28) {
           last.t = 0;
-          // Double tap / double click = board. The game itself decides whether
-          // the shield is ready (caches pendingBoard while cooling down).
           run.action('board');
           this.audio.ui('confirm');
           this.hooks.onDoubleTapBoard?.();
@@ -251,26 +407,26 @@ export class GameplayExtension {
     profile.finish = (run) => {
       const res = origFinish(run);
       const char = this.activeChar();
-      const extra = { flower: 0, box: 0, egg: self.runBonus.eggs || 0, total: 0 };
+      const board = this.activeBoard();
+      const flight = this.activeFlight();
+      const eff = this.combined();
+      const extra = { flower: 0, box: 0, egg: 0, settle: 0, total: 0 };
+      const rawBoxes = [...(res.boxes || [])];
 
-      if (char.id === 'melody') {
-        extra.flower = Math.max(0, Math.floor(run.flowers || 0)) * 5;
-      } else if (char.id === 'chacha') {
-        // +15% on every mystery box (rounded to whole coins).
-        const boosted = (res.boxes || []).map((v) => {
-          const add = Math.round(v * 0.15);
+      if (eff.flowerBonus > 0) {
+        extra.flower = Math.max(0, Math.floor(run.flowers || 0)) * eff.flowerBonus;
+      }
+      if (eff.boxBoostPct > 0) {
+        res.boxes = rawBoxes.map((v) => {
+          const add = Math.round(v * eff.boxBoostPct);
           extra.box += add;
           return v + add;
         });
-        res.boxes = boosted;
       }
-
-      // Egg bonuses apply to every character; 茶茶 gets +50% on each cup.
-      const eggBonus = self.runBonus.eggBonus || 0;
-      let eggTotal = eggBonus;
-      if (char.id === 'chacha' && eggBonus > 0) eggTotal = Math.round(eggBonus * 1.5);
-      extra.egg = eggTotal;
-      extra.total = extra.flower + extra.box + extra.egg;
+      const eggBase = self.runBonus.eggBonus || 0;
+      extra.egg = eggBase > 0 ? Math.round(eggBase * (eff.eggMult || 1)) : 0;
+      if (eff.settlePct > 0) extra.settle = Math.round((res.coins || 0) * eff.settlePct);
+      extra.total = extra.flower + extra.box + extra.egg + extra.settle;
 
       if (extra.total > 0) {
         res.bonus = (res.bonus || 0) + extra.total;
@@ -278,15 +434,22 @@ export class GameplayExtension {
         profile.save();
       }
 
+      const runId = `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const summary = {
+        runId,
         character: char.id,
         characterName: char.name,
+        board: board.id,
+        boardName: board.name,
+        flight: flight.id,
+        flightName: flight.name,
         score: res.score,
         meters: res.meters,
         coins: res.coins,
         rawBonus: res.bonus,
         modBonus: { ...extra, coinExtra: self.runBonus.coinExtra || 0 },
         boxes: res.boxes,
+        rawBoxes,
         flowers: res.flowers,
         newBest: res.newBest,
         tickets: res.tickets,
@@ -296,78 +459,94 @@ export class GameplayExtension {
       res.mod = summary;
 
       self.store.recordMastery(char.id, res.meters);
-      const rec = self.store.recordRun({
+      const localRec = self.store.recordRunLocal({
+        runId,
         character: char.id,
-        board: profile.data.board,
-        flight: profile.data.flight,
+        board: board.id,
+        flight: flight.id,
         score: res.score,
         meters: res.meters,
         coins: res.coins,
         bonus: res.bonus,
         modBonus: extra.total,
       });
-      summary.leaderboardId = rec.id;
+      summary.leaderboardId = localRec.runId;
       self.store.setLastResult(summary);
+
+      // Shared leaderboard submit (fire & forget; queued locally on network error).
+      self.online
+        ?.submitRun({
+          runId,
+          character: char.id,
+          board: board.id,
+          flight: flight.id,
+          score: res.score,
+          meters: res.meters,
+          coins: res.coins,
+          bonus: res.bonus,
+        })
+        .then((r) => self.hooks.onScoreSubmitted?.(r, summary))
+        .catch((err) => self.hooks.onScoreFailed?.(err, summary));
+
       self.hooks.onRunFinished?.(summary, res, run);
       return res;
     };
   }
 
-  // ---- Eggs --------------------------------------------------------------
+  // ── Eggs ──────────────────────────────────────────────────────────────────
   planEggs() {
-    const { run, profile } = this.mm;
-    const char = this.activeId || 'melody';
-    const seedBase = ((profile.data.races || 0) + 1) * 131 + hashString(char) + ((Date.now() / 600000) | 0);
+    const { profile } = this.mm;
+    const char = this.activeChar();
+    const eff = this.combined();
+    const seedBase = ((profile.data.races || 0) + 1) * 131 + hashString(char.id) + ((Date.now() / 600000) | 0);
     const rng = seededRandom(seedBase);
-    this.eggs = [
-      { id: 'lemon-0', type: 'lemon', s: 132 + Math.floor(rng() * 44), lane: 0, laneLocked: false, taken: false, missed: false },
-      { id: 'latte-0', type: 'latte', s: 338 + Math.floor(rng() * 56), lane: 0, laneLocked: false, taken: false, missed: false },
-    ];
-    if (char === 'chacha') {
-      this.eggs.push({
-        id: 'bonus-0',
-        type: rng() > 0.5 ? 'latte' : 'lemon',
-        s: 572 + Math.floor(rng() * 58),
+    const eggs = [
+      { id: 'lemon-0', type: 'lemon', s: 132 + Math.floor(rng() * 44) },
+      { id: 'latte-0', type: 'latte', s: 338 + Math.floor(rng() * 56) },
+      { id: 'pineapple-0', type: 'pineapple', s: 560 + Math.floor(rng() * 66) },
+      { id: 'eggwaffle-0', type: 'eggwaffle', s: 812 + Math.floor(rng() * 80) },
+    ].map((e) => ({ ...e, lane: 0, laneLocked: false, taken: false, missed: false }));
+    const extraCount = eff.extraEgg || 0;
+    for (let i = 0; i < extraCount; i++) {
+      eggs.push({
+        id: `extra-${i}`,
+        type: EGG_ORDER[Math.floor(rng() * EGG_ORDER.length)],
+        s: 990 + i * 170 + Math.floor(rng() * 60),
         lane: 0,
         laneLocked: false,
         taken: false,
         missed: false,
       });
     }
-    this.runBonus = { eggs: 0, eggBonus: 0, flowerExtra: 0, boxExtra: 0, coinExtra: 0, coinCount: 0, eggsTaken: [], shieldExtended: false };
-    void run;
+    this.eggs = eggs;
   }
 
   chooseEggLane(egg) {
     const { run } = this.mm;
-    const near = [-1, 0, 1];
-    // Prefer a coin trail lane near this distance.
+    const lanes = [-1, 0, 1];
     const coin = run.route.items.find((it) => it.kind === 'coin' && !it.got && Math.abs(it.s - egg.s) < 12);
-    if (coin && near.includes(coin.lane)) return coin.lane;
-    // Otherwise pick a lane without an overlapping obstacle.
+    if (coin && lanes.includes(coin.lane)) return coin.lane;
     const blocked = new Set();
     for (const b of run.route.blocks) {
       if (b.broken) continue;
       const len = b.kind === 'ramp' ? 10.6 : b.kind === 'train' ? 19.2 : b.kind === 'tram' ? 10.4 : b.kind === 'bus' ? 11.3 : 5;
       if (b.s - 6 < egg.s && b.s + len + 6 > egg.s) blocked.add(b.lane);
     }
-    const free = near.filter((l) => !blocked.has(l));
+    const free = lanes.filter((l) => !blocked.has(l));
     if (free.includes(0)) return 0;
     if (free.length) return free[Math.floor(seededRandom(egg.s * 77)() * free.length)];
     return 0;
   }
 
   collectEgg(egg) {
-    const { run } = this.mm;
     const type = EGG_TYPES[egg.type];
     egg.taken = true;
-    const bonus = type.coins;
     this.runBonus.eggs += 1;
-    this.runBonus.eggBonus += bonus;
+    this.runBonus.eggBonus += type.coins;
     this.runBonus.eggsTaken.push(egg.type);
     this.store.addEgg(egg.type, 1);
     this.audio.special?.('egg', egg.type);
-    this.hooks.onEgg?.(egg, bonus, type, run);
+    this.hooks.onEgg?.(egg, type.coins, type, this.mm.run);
   }
 
   updateEggs() {
@@ -386,33 +565,36 @@ export class GameplayExtension {
         continue;
       }
       if (run.mode !== 'play' || run.paused) continue;
-      if (
-        Math.abs(rel) < 1.2 &&
-        Math.abs(egg.lane * LANE - run.x) < 1.15 &&
-        run.y - run.ground < 3.4
-      ) {
+      if (Math.abs(rel) < 1.2 && Math.abs(egg.lane * LANE - run.x) < 1.15 && run.y - run.ground < 3.4) {
         this.collectEgg(egg);
       }
     }
   }
 
-  // ---- Frame -------------------------------------------------------------
+  // ── Frame ─────────────────────────────────────────────────────────────────
   frame() {
     requestAnimationFrame(this._raf);
     if (!this.ready) return;
     const { run } = this.mm;
     this.enforceRig(false);
+    this.syncCoreEquipment();
     this.updateEggs();
 
-    // 月白: extended aerial pickup magnet on sky coins.
-    if (this.activeId === 'moonwing' && run.mode === 'play' && !run.paused && run.sky) {
-      for (const it of run.route.items) {
-        if (it.got || it.kind !== 'coin' || !it.skyCoin) continue;
-        const ds = it.s - run.distance;
-        if (ds < -0.5 || ds > 2.4) continue;
-        if (Math.abs(it.lane * LANE - run.x) > 3.3) continue;
-        if (Math.abs(it.y - run.y) > 3.2) continue;
-        run.collect(it);
+    // Aerial coin magnet from character + aircraft bonuses.
+    if (run.mode === 'play' && !run.paused && run.sky) {
+      const eff = this.combined();
+      let base = eff.skyBase;
+      if (this.activeId === 'moonwing') base = Math.max(2.4, base);
+      const reach = base * (eff.skyMult || 1);
+      if (reach > 0) {
+        for (const it of run.route.items) {
+          if (it.got || it.kind !== 'coin' || !it.skyCoin) continue;
+          const ds = it.s - run.distance;
+          if (ds < -0.5 || ds > 2.6) continue;
+          if (Math.abs(it.lane * LANE - run.x) > reach) continue;
+          if (Math.abs(it.y - run.y) > 3.2) continue;
+          run.collect(it);
+        }
       }
     }
     this.audio.frame();

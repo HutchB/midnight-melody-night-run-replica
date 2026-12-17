@@ -1,18 +1,21 @@
-// Persistent v2 meta and local leaderboard. Core save stays untouched at
-// hk.midnight-melody.save.v1; this layer owns roster/theme/leaderboard data.
+// Persistent v2.1 meta, equipment ownership and local fallback records.
+// Core save stays untouched at hk.midnight-melody.save.v1; the shared global
+// leaderboard lives on the server (see server.mjs), with local fallback here.
 
 import {
+  BOARD_BY_ID,
   BOARD_KEY,
   CHARACTERS,
   CHARACTER_BY_ID,
+  DEFAULT_BOARD,
   DEFAULT_CHARACTER,
+  DEFAULT_FLIGHT,
   DEFAULT_THEME,
+  EGG_ORDER,
+  FLIGHT_BY_ID,
   META_KEY,
-  RIVALS,
   THEME_BY_ID,
-  hashString,
   isoWeekKey,
-  seededRandom,
   todayKey,
 } from './content.js';
 
@@ -35,38 +38,50 @@ function writeJson(key, value) {
   }
 }
 
+function makePlayerId() {
+  const rand = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+  return `p-${Date.now().toString(36)}-${rand}`;
+}
+
 function defaultMeta() {
   return {
-    version: 2,
+    version: 3,
+    playerId: makePlayerId(),
+    nickname: '',
+    nicknameChosen: false,
     character: DEFAULT_CHARACTER,
     theme: DEFAULT_THEME,
-    nickname: '夜跑大王',
+    boardId: DEFAULT_BOARD,
+    flightId: DEFAULT_FLIGHT,
+    ownedBoards: [],
+    ownedFlights: [],
     mastery: Object.fromEntries(CHARACTERS.map((c) => [c.id, { runs: 0, meters: 0 }])),
-    eggStats: { lemon: 0, latte: 0 },
+    eggStats: Object.fromEntries(EGG_ORDER.map((id) => [id, 0])),
+    pendingScores: [],
     lastResult: null,
+    doubleTapHint: false,
     createdAt: Date.now(),
   };
 }
 
-function defaultBoard() {
-  return {
-    version: 2,
-    weekKey: isoWeekKey(),
-    entries: [],
-    allTimeBest: 0,
-    updatedAt: Date.now(),
-  };
+function defaultLocalBoard() {
+  return { version: 3, weekKey: isoWeekKey(), entries: [], allTimeBest: 0, updatedAt: Date.now() };
 }
 
 export class ModStore {
-  constructor() {
+  constructor(mm) {
+    this.mm = mm;
     this.meta = this.loadMeta();
-    this.board = this.loadBoard();
+    this.localBoard = this.loadLocalBoard();
     this.weekKey = isoWeekKey();
-    if (this.board.weekKey !== this.weekKey) {
-      this.board.weekKey = this.weekKey;
-      this.saveBoard();
+    if (this.localBoard.weekKey !== this.weekKey) {
+      this.localBoard.weekKey = this.weekKey;
+      this.saveLocalBoard();
     }
+  }
+
+  get profileData() {
+    return this.mm?.profile?.data || null;
   }
 
   loadMeta() {
@@ -74,24 +89,36 @@ export class ModStore {
     const saved = readJson(META_KEY, null);
     if (!saved || typeof saved !== 'object') return base;
     const merged = { ...base, ...saved };
+    if (!merged.playerId || !/^[A-Za-z0-9_-]{8,64}$/.test(String(merged.playerId))) merged.playerId = base.playerId;
     if (!CHARACTER_BY_ID[merged.character]) merged.character = DEFAULT_CHARACTER;
     if (!THEME_BY_ID[merged.theme]) merged.theme = DEFAULT_THEME;
+    if (!BOARD_BY_ID[merged.boardId]) merged.boardId = DEFAULT_BOARD;
+    if (!FLIGHT_BY_ID[merged.flightId]) merged.flightId = DEFAULT_FLIGHT;
     merged.mastery = { ...base.mastery, ...(saved.mastery || {}) };
     merged.eggStats = { ...base.eggStats, ...(saved.eggStats || {}) };
-    merged.nickname = String(merged.nickname || '夜跑大王').trim().slice(0, 12) || '夜跑大王';
+    merged.ownedBoards = Array.isArray(saved.ownedBoards) ? saved.ownedBoards.filter((id) => BOARD_BY_ID[id] && !BOARD_BY_ID[id].core) : [];
+    merged.ownedFlights = Array.isArray(saved.ownedFlights) ? saved.ownedFlights.filter((id) => FLIGHT_BY_ID[id] && !FLIGHT_BY_ID[id].core) : [];
+    merged.pendingScores = Array.isArray(saved.pendingScores) ? saved.pendingScores.slice(-20) : [];
+    // v2 used a fixed default name; treat it as "not chosen yet" so the new
+    // name-yourself flow kicks in, while preserving custom names.
+    let chosen = saved.nicknameChosen;
+    let nick = String(saved.nickname || '').trim().slice(0, 12);
+    if (chosen === undefined) {
+      chosen = !!nick && nick !== '夜跑大王';
+      if (nick === '夜跑大王') nick = '';
+    }
+    merged.nickname = nick;
+    merged.nicknameChosen = !!chosen && !!nick;
     return merged;
   }
 
-  loadBoard() {
-    const base = defaultBoard();
+  loadLocalBoard() {
+    const base = defaultLocalBoard();
     const saved = readJson(BOARD_KEY, null);
     if (!saved || typeof saved !== 'object' || !Array.isArray(saved.entries)) return base;
     return {
       ...base,
-      ...saved,
-      entries: saved.entries
-        .filter((e) => e && typeof e === 'object' && Number.isFinite(e.score))
-        .slice(0, 160),
+      entries: saved.entries.filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 120),
     };
   }
 
@@ -100,9 +127,14 @@ export class ModStore {
     writeJson(META_KEY, this.meta);
   }
 
-  saveBoard() {
-    this.board.updatedAt = Date.now();
-    writeJson(BOARD_KEY, this.board);
+  saveLocalBoard() {
+    this.localBoard.updatedAt = Date.now();
+    writeJson(BOARD_KEY, this.localBoard);
+  }
+
+  // ── Identity / naming ─────────────────────────────────────────────────────
+  getPlayerId() {
+    return this.meta.playerId;
   }
 
   getCharacter() {
@@ -128,19 +160,85 @@ export class ModStore {
   }
 
   getNickname() {
-    return this.meta.nickname || '夜跑大王';
+    return this.meta.nickname || '';
+  }
+
+  getDisplayName() {
+    return this.meta.nickname || `车手${this.getPlayerId().slice(-4).toUpperCase()}`;
   }
 
   setNickname(name) {
     const clean = String(name || '')
-      .replace(/[\u0000-\u001f<>]/g, '')
+      .normalize('NFKC')
+      .replace(/[\u0000-\u001f\u007f<>]/g, '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 12);
-    this.meta.nickname = clean || '夜跑大王';
+    if (!clean) return '';
+    this.meta.nickname = clean;
+    this.meta.nicknameChosen = true;
     this.saveMeta();
-    return this.meta.nickname;
+    return clean;
   }
 
+  // ── Equipment ─────────────────────────────────────────────────────────────
+  getBoardId() {
+    return this.meta.boardId || DEFAULT_BOARD;
+  }
+
+  setBoardId(id) {
+    if (!BOARD_BY_ID[id]) return false;
+    this.meta.boardId = id;
+    this.saveMeta();
+    return true;
+  }
+
+  getFlightId() {
+    return this.meta.flightId || DEFAULT_FLIGHT;
+  }
+
+  setFlightId(id) {
+    if (!FLIGHT_BY_ID[id]) return false;
+    this.meta.flightId = id;
+    this.saveMeta();
+    return true;
+  }
+
+  ownsBoard(id) {
+    const b = BOARD_BY_ID[id];
+    if (!b) return false;
+    if (b.core) {
+      const owned = this.profileData?.owned?.board;
+      return Array.isArray(owned) ? owned.includes(b.coreIndex) : b.coreIndex === 0;
+    }
+    return this.meta.ownedBoards.includes(id);
+  }
+
+  ownsFlight(id) {
+    const f = FLIGHT_BY_ID[id];
+    if (!f) return false;
+    if (f.core) {
+      const owned = this.profileData?.owned?.flight;
+      return Array.isArray(owned) ? owned.includes(f.coreIndex) : true;
+    }
+    return this.meta.ownedFlights.includes(id);
+  }
+
+  unlockExtraBoard(id) {
+    if (!this.meta.ownedBoards.includes(id)) {
+      this.meta.ownedBoards.push(id);
+      this.saveMeta();
+    }
+  }
+
+  unlockExtraFlight(id) {
+    if (!this.meta.ownedFlights.includes(id)) {
+      this.meta.ownedFlights.push(id);
+      this.saveMeta();
+    }
+  }
+
+  // ── Mastery / eggs ────────────────────────────────────────────────────────
   masteryOf(id) {
     return this.meta.mastery[id] || { runs: 0, meters: 0 };
   }
@@ -169,73 +267,46 @@ export class ModStore {
     this.saveMeta();
   }
 
-  // ---- Leaderboard -------------------------------------------------------
-  recordRun(entry) {
+  // ── Local fallback records ────────────────────────────────────────────────
+  recordRunLocal(entry) {
     const week = this.weekKey || isoWeekKey();
     const record = {
-      id: `you-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: this.getNickname(),
-      you: true,
+      runId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: this.getDisplayName(),
       week,
       day: todayKey(),
       ts: Date.now(),
       date: new Date().toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }),
       ...entry,
     };
-    const all = [...this.board.entries, record];
+    const all = [...this.localBoard.entries, record];
     all.sort((a, b) => b.score - a.score || b.meters - a.meters || a.ts - b.ts);
-    this.board.entries = all.slice(0, 80);
-    this.board.allTimeBest = Math.max(this.board.allTimeBest || 0, record.score || 0);
-    this.saveBoard();
+    this.localBoard.entries = all.slice(0, 120);
+    this.localBoard.allTimeBest = Math.max(this.localBoard.allTimeBest || 0, record.score || 0);
+    this.saveLocalBoard();
     return record;
   }
 
-  rivalsFor(scope = 'week') {
+  localEntries(scope = 'week', character = null) {
     const week = this.weekKey || isoWeekKey();
-    const rng = seededRandom(hashString(`${scope}:${week}:midnight-melody`));
-    const days = ['周一', '周二', '周三', '周四', '周五', '周六', '今天'];
-    const boards = ['银燕逐风', '紫荆流金', '月下游鳞', '玉露飛餃'];
-    const list = RIVALS.map((r, index) => {
-      const jitter = scope === 'all' ? 1.04 : 0.93;
-      const score = Math.round(r.score * jitter * (0.9 + rng() * 0.2));
-      const meters = Math.round(r.meters * (0.92 + rng() * 0.16));
-      return {
-        id: `rival-${index}`,
-        name: r.name,
-        character: r.character,
-        title: r.title,
-        board: boards[index % boards.length],
-        score,
-        meters,
-        bonus: Math.round(score * 0.08),
-        date: index < 3 ? '今天' : days[(index + Math.floor(rng() * 3)) % days.length],
-        rival: true,
-        ts: Date.now() - index * 3600000,
-      };
-    });
-    // Scale rivals so the local board stays reachable but aspirational.
-    list.sort((a, b) => b.score - a.score);
-    return list.map((r, i) => ({ ...r, score: Math.round(r.score * (0.74 - i * 0.025)), meters: Math.round(r.meters * (0.82 - i * 0.02)) }));
-  }
-
-  playerEntries(scope = 'week', character = null) {
-    const week = this.weekKey || isoWeekKey();
-    return this.board.entries
+    return this.localBoard.entries
       .filter((e) => (scope === 'all' ? true : e.week === week))
       .filter((e) => !character || e.character === character)
-      .map((e) => ({ ...e, you: true, rival: false }));
+      .sort((a, b) => b.score - a.score || b.meters - a.meters || a.ts - b.ts);
   }
 
-  leaderboard(scope = 'week', character = null) {
-    const rivals = character ? this.rivalsFor(scope).filter((r) => r.character === character) : this.rivalsFor(scope);
-    const mine = this.playerEntries(scope, character);
-    const rows = [...rivals, ...mine].sort((a, b) => b.score - a.score || b.meters - a.meters || a.ts - b.ts);
-    return rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  queuePendingScore(payload) {
+    const list = this.meta.pendingScores;
+    if (list.some((p) => p.runId === payload.runId)) return;
+    list.push(payload);
+    if (list.length > 20) list.splice(0, list.length - 20);
+    this.saveMeta();
   }
 
-  personalBest(scope = 'week', character = null) {
-    const mine = this.playerEntries(scope, character);
-    return mine.length ? mine[0] : null;
+  shiftPendingScore() {
+    const item = this.meta.pendingScores.shift();
+    if (item) this.saveMeta();
+    return item || null;
   }
 }
 

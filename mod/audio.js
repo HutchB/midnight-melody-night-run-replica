@@ -6,6 +6,12 @@ const SCALES = {
   moonwing: [74, 76, 79, 81, 83, 86, 88, 90], // D major pentatonic
   wonton: [62, 64, 67, 69, 71, 74, 76], // D minor / warm
   chacha: [72, 74, 76, 79, 81, 84, 86], // C major bright
+  redvan: [64, 67, 71, 74, 76, 79, 83], // E minor drive
+  star: [76, 79, 83, 86, 88, 91, 95], // starry high register
+  eggtart: [72, 74, 76, 79, 81, 84, 88], // warm mallet
+  dingding: [67, 71, 74, 76, 79, 83, 86], // tram bell
+  tongsu: [69, 72, 76, 79, 81, 84, 88], // sweet soft major
+  nightingale: [74, 76, 79, 81, 83, 86, 90], // songbird
 };
 
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
@@ -205,9 +211,9 @@ export class ModAudio {
     const pack = this.character;
     const base = this.fxGain();
     if (kind === 'egg') {
-      const latte = detail === 'latte';
-      const root = latte ? 79 : 84;
-      const arp = latte ? [0, 3, 7, 12] : [0, 4, 7, 12, 16];
+      const roots = { lemon: 84, latte: 79, pineapple: 86, eggwaffle: 88 };
+      const root = roots[detail] || 84;
+      const arp = detail === 'latte' ? [0, 3, 7, 12] : detail === 'eggwaffle' ? [0, 2, 4, 7, 12, 16] : detail === 'pineapple' ? [0, 4, 7, 11, 12] : [0, 4, 7, 12, 16];
       if (pack === 'wonton') {
         this.tone({ freq: 196, endFreq: 147, type: 'triangle', dur: 0.22, gain: 0.12 * base });
         arp.forEach((iv, i) =>
@@ -509,3 +515,115 @@ const PACKS = {
     }
   },
 };
+
+
+// ── Signature packs for the 6 additional roster members ────────────────────
+function signaturePack(cfg) {
+  return (event, a, { data, base }) => {
+    const now = a.ctx.currentTime;
+    const scale = SCALES[cfg.id] || SCALES.melody;
+    const note = (step, oct = 0) => midi(scale[((step % scale.length) + scale.length) % scale.length] + oct * 12);
+    const hit = (freq, dur, gain, type, delay = 0, pan = 0, endFreq = null) =>
+      a.tone({ freq, endFreq: endFreq || undefined, type, dur, gain: gain * base, delay, pan });
+
+    if (event === 'coin') {
+      if (now - a.lastCoinAt > 0.8) a.coinStep = 0;
+      a.lastCoinAt = now;
+      const step = a.coinStep++;
+      const f = note(step);
+      hit(f, cfg.coinDur || 0.18, cfg.coinGain || 0.11, cfg.wave, 0, 0.2);
+      if (cfg.shimmer) hit(f * 2, 0.12, 0.036, 'sine', 0.008, -0.2);
+      if (cfg.trill && step % 2 === 1) hit(note(step + 2), 0.09, 0.07, 'sine', 0.035, -0.12);
+      if (cfg.bell && step % 4 === 3) hit(f * 1.5, 0.3, 0.055, 'sine', 0.02, 0.1);
+      return;
+    }
+    if (event === 'up') {
+      hit(cfg.up[0], 0.22, 0.115, cfg.wave, 0, 0, cfg.up[1]);
+      a.noise({ dur: 0.2, gain: 0.04 * base, type: 'bandpass', freq: cfg.noise || 1500, endFreq: (cfg.noise || 1500) * 3, q: 1.2, pan: 0.2 });
+      return;
+    }
+    if (event === 'down') {
+      hit(cfg.down[0], 0.22, 0.1, cfg.wave, 0, 0, cfg.down[1]);
+      a.noise({ dur: 0.24, gain: 0.05 * base, type: 'bandpass', freq: (cfg.noise || 1500) * 1.4, endFreq: 420, q: 1.1, pan: -0.2 });
+      return;
+    }
+    if (event === 'left' || event === 'right') {
+      const pan = (data?.lane ?? 0) * 0.42;
+      a.noise({ dur: 0.16, gain: 0.045 * base, type: 'bandpass', freq: (cfg.noise || 1500) * 1.6, endFreq: 700, q: 1.2, pan });
+      hit(note(0, 1), 0.07, 0.06, cfg.wave, 0, pan);
+      return;
+    }
+    if (event === 'board') {
+      cfg.board.forEach((n, i) => hit(midi(n), cfg.boardDur || 0.42, (cfg.boardGain || 0.095) - i * 0.008, i === 0 ? cfg.wave : cfg.wave2 || cfg.wave, i * 0.045, i % 2 ? 0.3 : -0.3));
+      a.noise({ dur: 0.45, gain: 0.05 * base, type: 'bandpass', freq: (cfg.noise || 1500) * 2.2, endFreq: (cfg.noise || 1500) * 4.5, q: 1.3 });
+      if (cfg.engine) hit(92, 0.35, 0.12, 'sawtooth', 0, 0, 150);
+      return;
+    }
+    if (event === 'break') {
+      a.noise({ dur: 0.38, gain: 0.12 * base, type: 'bandpass', freq: 2400, endFreq: 700, q: 1.6 });
+      hit(midi(cfg.board[0] - 12), 0.3, 0.12, 'triangle', 0, 0, midi(cfg.board[0] - 24));
+      return;
+    }
+    if (event === 'jet' || event === 'go') {
+      hit(cfg.up[0], 0.5, 0.095, cfg.wave, 0, 0, cfg.up[1]);
+      hit(cfg.up[1] * 0.75, 0.45, 0.045, cfg.wave2 || 'sine', 0.06, -0.2);
+      a.noise({ dur: 0.55, gain: 0.05 * base, type: 'bandpass', freq: (cfg.noise || 1500) * 0.7, endFreq: (cfg.noise || 1500) * 3.2, q: 1.2 });
+      return;
+    }
+    if (event === 'endJet') {
+      hit(cfg.up[1] * 0.6, 0.3, 0.08, cfg.wave, 0, 0, cfg.up[0] * 0.5);
+      return;
+    }
+    if (event === 'stumble' || event === 'bump') {
+      hit(280, 0.3, 0.13, 'triangle', 0, 0, 110);
+      a.noise({ dur: 0.28, gain: 0.075 * base, type: 'lowpass', freq: 1100, endFreq: 220 });
+      return;
+    }
+    if (event === 'beat' || event === 'skim') {
+      hit(midi(scale[scale.length - 1], 1), 0.1, 0.07, 'sine', 0, 0.24);
+      if (cfg.trill) hit(midi(scale[scale.length - 2], 1), 0.12, 0.055, 'sine', 0.045, -0.24);
+      return;
+    }
+    if (event === 'flower' || event === 'letter' || event === 'box' || event === 'double' || event === 'magnet' || event === 'shoes') {
+      const b = cfg.collect || [0, 4, 7, 12];
+      b.forEach((iv, i) => hit(midi(cfg.collectRoot + iv), 0.34, (cfg.collectGain || 0.085) - i * 0.008, i % 2 ? cfg.wave2 || cfg.wave : cfg.wave, i * 0.055, i % 2 ? 0.26 : -0.26));
+      return;
+    }
+    if (event === 'finish') {
+      cfg.finish.forEach((n, i) => hit(midi(n), 0.65, 0.075, i % 2 ? cfg.wave2 || 'sine' : cfg.wave, i * 0.075, i % 2 ? 0.3 : -0.3));
+    }
+  };
+}
+
+Object.assign(PACKS, {
+  redvan: signaturePack({
+    id: 'redvan', wave: 'square', wave2: 'triangle', shimmer: false, coinGain: 0.075, coinDur: 0.14,
+    up: [330, 1320], down: [880, 220], noise: 1800, engine: true,
+    board: [64, 67, 71, 74, 79], finish: [64, 67, 71, 74, 79], collectRoot: 64,
+  }),
+  star: signaturePack({
+    id: 'star', wave: 'sine', wave2: 'triangle', shimmer: true, bell: true, coinGain: 0.1,
+    up: [523, 1568], down: [1175, 330], noise: 3600,
+    board: [88, 92, 95, 99, 102], boardDur: 0.5, finish: [76, 79, 83, 86, 91], collectRoot: 76,
+  }),
+  eggtart: signaturePack({
+    id: 'eggtart', wave: 'triangle', wave2: 'sine', bell: true, coinGain: 0.12, coinDur: 0.2,
+    up: [440, 880], down: [660, 247], noise: 1300,
+    board: [72, 76, 79, 84], finish: [72, 76, 79, 84, 88], collectRoot: 72,
+  }),
+  dingding: signaturePack({
+    id: 'dingding', wave: 'triangle', wave2: 'sine', bell: true, coinGain: 0.105,
+    up: [660, 1320], down: [784, 294], noise: 2200,
+    board: [67, 71, 74, 79, 83], finish: [67, 71, 74, 79, 83], collectRoot: 67,
+  }),
+  tongsu: signaturePack({
+    id: 'tongsu', wave: 'sine', wave2: 'triangle', shimmer: true, coinGain: 0.11,
+    up: [523, 1046], down: [698, 262], noise: 2600,
+    board: [69, 74, 78, 81, 86], boardDur: 0.5, finish: [69, 74, 78, 81, 86], collectRoot: 69,
+  }),
+  nightingale: signaturePack({
+    id: 'nightingale', wave: 'sine', wave2: 'triangle', trill: true, shimmer: true, coinGain: 0.1, coinDur: 0.16,
+    up: [880, 1760], down: [988, 392], noise: 4200,
+    board: [74, 78, 81, 86, 90], finish: [74, 79, 83, 86, 90], collectRoot: 74,
+  }),
+});
