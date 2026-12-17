@@ -185,6 +185,11 @@ export class SaveSync {
     try {
       const res = await this.online.pushSave({ playerId: this.store.getPlayerId(), rev: this.rev, core: snap.core, meta: snap.meta });
       this._persistRev(res.rev);
+      if (res?.nameAdjusted && res.name && this.store.meta.nickname !== res.name) {
+        this.store.meta.nickname = res.name;
+        this.store.meta.nicknameChosen = true;
+        writeJson(META_KEY, this.store.meta);
+      }
       this.lastHash = hash;
       this.lastSyncAt = Date.now();
       this.setStatus('synced');

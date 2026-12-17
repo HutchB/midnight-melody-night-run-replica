@@ -267,3 +267,26 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 - `npm run qa:v22`：56/56 回归通过（修复离开房间与进度轮询并发导致的 404 控制台错误）。
 - `npm run qa:v23`：31/31 通过（多人房间 API、观战状态同步、强化 UI/效果/云存档、移动端几何断言、0 错误）。
 - `npm run qa:prod`：53/53 通过（生产安全构建 + CSP/无调试全局/UI/语音/共享榜）。
+
+
+## 11. v2.4：昵称唯一性与命名规则（2026-12-17）
+
+### 11.1 规则
+- 长度：**1–12 个字符**（`sanitizeName` 统一 `NFKC` 归一化；合并连续空白、去首尾空白，再截取 12 个字符；过滤控制字符、零宽/格式字符与 `< >`）。
+- 唯一性：使用 `nameKey = sanitizeName(name).toLowerCase().replace(/\s+/g,'')` 比较，忽略大小写与所有空白；例如 `ABC`、`abc`、`A B`、全角 `ＡＢＣ` 视为同一个昵称。
+- 本人改名（仅大小写/空白变化）允许，因为比较时排除自己的 `playerId`；改名后旧昵称立即释放给其他玩家。
+
+### 11.2 服务端校验
+- `POST /api/profile`：重名返回 `409 {"ok":false,"error":"昵称已被占用，请换一个","code":"name_taken"}`；空名 400；成功后更新 `players.name`。
+- `POST /api/scores`：新玩家/改名的 `name` 若已被其他玩家占用，不会报错丢成绩，而是保留当前唯一昵称或分配唯一默认名 `车手XXXX`（冲突时追加 `-2` 等后缀），榜上名称来自 `players.name`，不会出现重名。
+- `POST /api/save`：`meta.nickname` 若被其他玩家占用，会自动替换为该玩家当前唯一昵称并返回 `nameAdjusted:true` + `name`；客户端 `SaveSync` 收到后更新本地 `meta.nickname`，不阻断云存档同步。空闲/自己的昵称正常保存。
+- 启动迁移 `dedupePlayerNames()`：对旧 SQLite 中已存在的重复昵称，保留最早创建者，其余改为唯一默认昵称，并同步修正其 `saves.meta_json.nickname`。
+- `ensurePlayer()` / `uniqueDefaultName()`：所有自动创建的默认昵称也做唯一性检查。
+
+### 11.3 客户端
+- `ModStore.normalizeNickname()` 与 `setNickname()` 使用同一套清洗规则。
+- `saveNickname()` 改为**先请求服务器校验，成功后才写入本地**；409 时在榜单昵称区显示 `.mod-nick-error` 内联错误并 toast，输入内容保留重试；网络错误不会误改本地昵称。
+- 榜单新手引导文案明确说明「1–12 字、全服唯一、忽略大小写与空格」。
+
+### 11.4 验收
+- `npm run qa:v24`：**28/28**（独立端口 4207），覆盖 API 重复 409、空格/大小写/全角冲突、改名释放、12 字上限、清洗、分数/云存档防重名、浏览器重名内联报错与成功保存并云同步，0 错误。

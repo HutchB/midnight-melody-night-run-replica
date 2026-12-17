@@ -1,0 +1,145 @@
+{
+  "checks": [
+    {
+      "name": "server boots for v2.4 name tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "player A claims a nickname",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小明'}"
+    },
+    {
+      "name": "duplicate nickname rejected with 409 name_taken",
+      "pass": true,
+      "detail": "{'status': 409, 'body': {'ok': False, 'error': '昵称已被占用，请换一个', 'code': 'name_taken'}}"
+    },
+    {
+      "name": "duplicate with surrounding spaces rejected",
+      "pass": true,
+      "detail": "{'status': 409, 'body': {'ok': False, 'error': '昵称已被占用，请换一个', 'code': 'name_taken'}}"
+    },
+    {
+      "name": "duplicate ignoring whitespace rejected",
+      "pass": true,
+      "detail": "409"
+    },
+    {
+      "name": "distinct nearby nickname accepted",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明2'}"
+    },
+    {
+      "name": "player C claims ABC",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'ABC'}"
+    },
+    {
+      "name": "lowercase duplicate rejected (case-insensitive)",
+      "pass": true,
+      "detail": "{'status': 409, 'body': {'ok': False, 'error': '昵称已被占用，请换一个', 'code': 'name_taken'}}"
+    },
+    {
+      "name": "full-width duplicate rejected (NFKC normalized)",
+      "pass": true,
+      "detail": "{'status': 409, 'body': {'ok': False, 'error': '昵称已被占用，请换一个', 'code': 'name_taken'}}"
+    },
+    {
+      "name": "space-separated duplicate rejected",
+      "pass": true,
+      "detail": "409"
+    },
+    {
+      "name": "owner can change own nickname casing",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'abc'}"
+    },
+    {
+      "name": "player A renames to a new free nickname",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红'}"
+    },
+    {
+      "name": "old nickname becomes available after owner renames",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明'}"
+    },
+    {
+      "name": "empty nickname rejected 400",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "nickname length capped at 12 chars",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '123456789012'}"
+    },
+    {
+      "name": "angle brackets still sanitized",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': 'b坏人/b'}"
+    },
+    {
+      "name": "zero-width characters stripped",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红'}"
+    },
+    {
+      "name": "score submission cannot steal an in-use nickname",
+      "pass": true,
+      "detail": "{'status': 200, 'names': ['车手ORE1']}"
+    },
+    {
+      "name": "cloud save accepts a free nickname",
+      "pass": true,
+      "detail": "云端独占名"
+    },
+    {
+      "name": "cloud save dedupes a taken nickname to unique fallback",
+      "pass": true,
+      "detail": "{'resp': {'ok': True, 'rev': 1, 'updatedAt': 1797499213880, 'name': '车手VE-2', 'nameAdjusted': True}, 'stored': '车手VE-2'}"
+    },
+    {
+      "name": "cloud save can rename own nickname",
+      "pass": true,
+      "detail": "云端独占名改"
+    },
+    {
+      "name": "nickname input exists with maxlength=12",
+      "pass": true,
+      "detail": "12"
+    },
+    {
+      "name": "duplicate nickname shows inline error and is not saved locally",
+      "pass": true,
+      "detail": "{'err': '该昵称已被占用，请换一个', 'state': {'chosen': False, 'nick': ''}}"
+    },
+    {
+      "name": "unique nickname accepted, local store and board header update",
+      "pass": true,
+      "detail": "{'chosen': True, 'nick': '我的唯一昵称', 'err': ''}"
+    },
+    {
+      "name": "leaderboard header reflects the new unique nickname",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "another player cannot take the browser player nickname",
+      "pass": true,
+      "detail": "{'status': 409, 'body': {'ok': False, 'error': '昵称已被占用，请换一个', 'code': 'name_taken'}}"
+    },
+    {
+      "name": "accepted nickname syncs into cloud save",
+      "pass": true,
+      "detail": "我的唯一昵称"
+    },
+    {
+      "name": "no console/page errors during v2.4 flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

@@ -445,3 +445,16 @@ npm run verify
 - 从提交树（`4e50fd8`，已修正为 3 个带表情贴图的 Blender 角色 GLB + `app.7dc13fbbb1.js`）重新打包公开面：150 文件 / 101,109,568 字节解包（包体 70,422,592 字节），部署 `deploymentId 2133490691295928320`（version 6）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - `zcode-site check .zcode-site/stage` 返回 `{"status":"live","httpStatus":200}`；线上复测：`/` 200 且引用 `assets/app.7dc13fbbb1.js`，JS/CSS 200（735,080 / 57,372 字节），`/api/health` 200（`storage:"sqlite"`），`/api/stats` 200，`POST /api/pk/room` 返回 `maxPlayers:4, status:waiting`，`char-doubao.glb`（1,569,312 字节）、`avatar-whalegirl.webp`、`voice-doubao-start.mp3`、`face-doubao-neutral.png` 均 200；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
 - 说明：部署后工作区仍有并行角色建模会话继续尝试 hybrid 角色实验（未提交）；本次提交/部署固定使用已验证的 `4e50fd8` 快照，不包含其实验中的临时文件。
+
+
+## 13. v2.4 验收：昵称唯一性（2026-12-17）
+
+### 13.1 规则
+- 昵称 1–12 字符（NFKC 归一化、去首尾/合并空白、过滤控制/零宽字符与 `< >`）；全服唯一，忽略大小写与空白；改名释放旧名；默认名自动避让；启动时自动修复历史重复昵称。
+
+### 13.2 自动化结果
+- `npm run qa:v24`：**28/28** 通过（4207 端口 + SQLite 临时目录），0 浏览器错误：
+  - API：`夜跑小明` 重复 409 `name_taken`、前后空格/中间空格/大小写 `abc`/全角 `ＡＢＣ` 均判重、本人大小写修改允许、改名后旧名可用、空名 400、超长截为 12 字、`<b>坏人</b>` 仍清洗为 `b坏人/b`、零宽字符被去除。
+  - 防绕过：`/api/scores` 使用他人昵称时榜上只出现唯一默认名 `车手XXXX`；`/api/save` 占用他人昵称返回 `nameAdjusted:true` 并存为唯一 fallback；本人改名云存档正常。
+  - 浏览器：`#mod-nickname` `maxlength=12`；输入「占用昵称」显示内联「该昵称已被占用，请换一个」，本地 `nicknameChosen=false`、`nickname=''`；改为「我的唯一昵称」后 `.mod-nick-row` / 榜单头更新并同步进云存档；另一玩家再取同名被 409 拒绝。
+- 报告：`docs/v24-qa-report.json`；截图：`screenshots/v24/01-duplicate-name-error.png`、`02-name-saved.png`。

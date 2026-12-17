@@ -235,9 +235,25 @@ function sanitizeName(raw) {
   return String(raw ?? '')
     .normalize('NFKC')
     .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 12);
+}
+
+// Case- and whitespace-insensitive comparison key for nickname uniqueness.
+function nameKey(raw) {
+  return sanitizeName(raw).toLowerCase().replace(/\s+/g, '');
+}
+
+function isNameTaken(name, excludeId = '') {
+  const key = nameKey(name);
+  if (!key) return false;
+  const rows = all('SELECT id, name FROM players');
+  for (const row of rows) {
+    if (row.id !== excludeId && nameKey(row.name) === key) return true;
+  }
+  return false;
 }
 
 function token(v, fallback = '') {
@@ -255,13 +271,68 @@ function defaultCourierName(playerId) {
   return `车手${playerId.slice(-4).toUpperCase()}`;
 }
 
+function uniqueDefaultName(playerId, excludeId = playerId) {
+  const base = sanitizeName(defaultCourierName(playerId));
+  if (base && !isNameTaken(base, excludeId)) return base;
+  for (let i = 2; i < 100; i++) {
+    const cand = sanitizeName(`${base.slice(0, 8)}-${i}`);
+    if (cand && !isNameTaken(cand, excludeId)) return cand;
+  }
+  return sanitizeName(`${base.slice(0, 7)}-${Date.now().toString(36).slice(-4)}`);
+}
+
 function ensurePlayer(playerId, name = '') {
   const now = Date.now();
   const existing = get('SELECT * FROM players WHERE id = ?', playerId);
   if (existing) return existing;
-  const clean = sanitizeName(name) || defaultCourierName(playerId);
+  let clean = sanitizeName(name);
+  if (!clean || isNameTaken(clean, playerId)) clean = uniqueDefaultName(playerId);
   run('INSERT INTO players(id, name, created_at, updated_at) VALUES(?,?,?,?)', playerId, clean, now, now);
   return get('SELECT * FROM players WHERE id = ?', playerId);
+}
+
+// One-time startup repair: legacy data may contain duplicate nicknames. Keep
+// the earliest owner of each key and give later duplicates a unique default
+// name (also reflected in their cloud save snapshot meta).
+function dedupePlayerNames() {
+  const rows = all('SELECT id, name, created_at, updated_at FROM players ORDER BY created_at ASC, rowid ASC');
+  const seen = new Set();
+  let renamed = 0;
+  for (const row of rows) {
+    const clean = sanitizeName(row.name);
+    const key = nameKey(clean);
+    if (clean && !seen.has(key)) {
+      seen.add(key);
+      if (clean !== row.name) run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', clean, Date.now(), row.id);
+      continue;
+    }
+    let fallback = '';
+    for (let i = 0; i < 100; i++) {
+      const cand = i === 0 ? uniqueDefaultName(row.id) : sanitizeName(`${defaultCourierName(row.id).slice(0, 8)}-${i + 1}`);
+      if (cand && !seen.has(nameKey(cand)) && !isNameTaken(cand, row.id)) {
+        fallback = cand;
+        break;
+      }
+    }
+    if (!fallback) fallback = sanitizeName(`${defaultCourierName(row.id).slice(0, 8)}-${renamed + 1}`);
+    seen.add(nameKey(fallback));
+    run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', fallback, Date.now(), row.id);
+    try {
+      const sv = get('SELECT meta_json FROM saves WHERE player_id = ?', row.id);
+      if (sv) {
+        const m = JSON.parse(sv.meta_json);
+        if (sanitizeName(m.nickname) === row.name || !sanitizeName(m.nickname)) {
+          m.nickname = fallback;
+          m.nicknameChosen = true;
+          run('UPDATE saves SET meta_json = ? WHERE player_id = ?', JSON.stringify(m), row.id);
+        }
+      }
+    } catch {
+      /* ignore malformed legacy save */
+    }
+    renamed += 1;
+  }
+  return renamed;
 }
 
 function touchDaily(playerId) {
@@ -839,6 +910,20 @@ async function handleApi(req, res, url) {
     const meta = sanitizeMetaSave(body.meta);
     if (!core && !meta) return json(res, 400, { ok: false, error: 'invalid save payload' });
     const snapshot = { core: core || {}, meta: meta || {} };
+    let adjustedName = '';
+    if (snapshot.meta?.nickname) {
+      const desired = sanitizeName(snapshot.meta.nickname);
+      ensurePlayer(playerId);
+      const curName = get('SELECT name FROM players WHERE id = ?', playerId)?.name || '';
+      if (desired && !isNameTaken(desired, playerId)) {
+        snapshot.meta.nickname = desired;
+      } else {
+        const fallback = curName || uniqueDefaultName(playerId);
+        snapshot.meta.nickname = fallback;
+        snapshot.meta.nicknameChosen = true;
+        if (desired && nameKey(desired) !== nameKey(fallback)) adjustedName = fallback;
+      }
+    }
     if (Buffer.byteLength(JSON.stringify(snapshot)) > 24000) return json(res, 413, { ok: false, error: 'save too large' });
     const baseRev = Number.isInteger(body.rev) ? body.rev : 0;
     const cur = get('SELECT * FROM saves WHERE player_id = ?', playerId);
@@ -868,7 +953,8 @@ async function handleApi(req, res, url) {
       JSON.stringify(snapshot.meta),
     );
     if (snapshot.meta?.nickname) run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', snapshot.meta.nickname, now, playerId);
-    json(res, 200, { ok: true, rev, updatedAt: now });
+    if (adjustedName) json(res, 200, { ok: true, rev, updatedAt: now, name: adjustedName, nameAdjusted: true });
+    else json(res, 200, { ok: true, rev, updatedAt: now });
     return;
   }
   if (path === '/api/pk/room' && req.method === 'POST') {
@@ -1108,6 +1194,9 @@ async function handleApi(req, res, url) {
     const name = sanitizeName(body.name);
     if (name.length < 1) return json(res, 400, { ok: false, error: '名字不能为空' });
     ensurePlayer(playerId);
+    if (isNameTaken(name, playerId)) {
+      return json(res, 409, { ok: false, error: '昵称已被占用，请换一个', code: 'name_taken' });
+    }
     run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', name, Date.now(), playerId);
     json(res, 200, { ok: true, playerId, name });
     return;
@@ -1146,8 +1235,10 @@ async function handleApi(req, res, url) {
     };
     tx(() => {
       ensurePlayer(playerId, rawName || '');
-      const nameToSet = rawName || existingPlayer?.name || defaultCourierName(playerId);
-      run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', nameToSet, now, playerId);
+      const currentName = get('SELECT name FROM players WHERE id = ?', playerId)?.name || '';
+      let nameToSet = currentName || uniqueDefaultName(playerId);
+      if (rawName && nameKey(rawName) !== nameKey(nameToSet) && !isNameTaken(rawName, playerId)) nameToSet = rawName;
+      if (nameToSet !== currentName) run('UPDATE players SET name = ?, updated_at = ? WHERE id = ?', nameToSet, now, playerId);
       run(
         'INSERT INTO runs(run_id, player_id, character, board, flight, score, meters, coins, bonus, week, ts, date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         runRec.runId,
@@ -1276,6 +1367,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 legacyMigrate();
+const renamedDuplicates = dedupePlayerNames();
+if (renamedDuplicates) console.log(`[db] 已为 ${renamedDuplicates} 个重名玩家分配唯一昵称`);
 
 server.listen(port, host, () => {
   console.log(`霓虹夜跑 · Midnight Melody running at http://${host}:${port}/`);

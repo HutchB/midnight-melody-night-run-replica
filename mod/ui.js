@@ -71,6 +71,9 @@ export class ModUI {
     this.presence = null;
     this.pk = null;
     this.pkMaxPlayers = 2;
+    this.nickError = '';
+    this.nickDraft = '';
+    this._nickBusy = false;
     this._stats = null;
     this.root = document.createElement('div');
     this.root.id = 'mod-root';
@@ -224,20 +227,38 @@ export class ModUI {
   }
 
   async saveNickname() {
+    if (this._nickBusy) return;
     const input = this.overlay.querySelector('#mod-nickname');
     if (!input) return;
-    const name = this.store.setNickname(input.value);
-    if (!name) {
-      this.toast('名字需要 1–12 个字', 'warn');
+    const draft = input.value;
+    const clean = this.store.normalizeNickname(draft);
+    if (!clean) {
+      this.nickError = '名字需要 1–12 个字';
+      this.toast(this.nickError, 'warn');
+      this.render();
       return;
     }
-    this.audio.ui('confirm');
-    this.toast(`已起名「${name}」`, 'gold');
+    this._nickBusy = true;
+    this.nickError = '';
     try {
-      const res = await this.online.submitProfile(name);
-      if (res?.name) this.store.setNickname(res.name);
-    } catch {
-      /* keep local name; retried on next rename/submit */
+      // Server is authoritative for uniqueness: only persist the local name
+      // after the profile endpoint accepts it.
+      const res = await this.online.submitProfile(clean);
+      const finalName = this.store.setNickname(res?.name || clean);
+      this.nickDraft = '';
+      this.audio.ui('confirm');
+      this.toast(`已起名「${finalName}」`, 'gold');
+    } catch (err) {
+      const taken = err?.status === 409 || err?.data?.code === 'name_taken';
+      if (taken) this.nickError = '该昵称已被占用，请换一个';
+      else if (err?.status === 400) this.nickError = err?.message || '名字需要 1–12 个字';
+      else if (err?.status) this.nickError = err?.message || '改名失败，请重试';
+      else this.nickError = '网络异常，无法验证昵称是否重复，请稍后重试';
+      this.nickDraft = draft;
+      this.audio.ui('locked');
+      this.toast(this.nickError, 'warn');
+    } finally {
+      this._nickBusy = false;
     }
     if (this.view === 'leaderboard') this.loadLeaderboard();
     else this.render();
@@ -931,7 +952,7 @@ export class ModUI {
           <div><small>专属提示音</small><b>${esc(active.sfxTitle)}</b><p>${esc(active.sfxText)}</p></div>
           <div><small>拖尾 / HUD / 装备</small><b>${esc(active.boardNote)}</b><p>角色被动与滑板、飞行器属性叠加生效；所有角色共享等级与熟练度成长。</p></div>
         </div>
-        ${active.custom ? `<div class="mod-model-note">${ICONS.check}全新全身 3D 建模 · 身体骨骼动画 + 眨眼 / 眼神 / 说话 / 表情可动</div>` : ''}
+        ${active.custom ? `<div class="mod-model-note">${ICONS.check}原版高精度雕刻基底 + 专属重绘与 3D 配饰 · 骨骼动画 + 眨眼 / 眼神 / 说话 / 表情可动</div>` : ''}
         <div class="mod-voice-line" style="--v-accent:${active.accent}">
           <div><small>角色语音 · ${esc(active.voice?.title || '标准普通话')} · 标准普通话</small>
             <b>起跑：「${esc(active.voice?.start?.text || '')}」</b>
@@ -949,7 +970,7 @@ export class ModUI {
       </div>`;
     return `
       <section class="mod-panel mod-panel-side mod-view-characters" role="dialog" aria-modal="true" aria-label="角色选择">
-        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', `${CHARACTERS.length} RIDERS · ${CHARACTERS.length} STYLES`, `${CHARACTERS.length} 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架换色角色（各带烘焙 3D 造型配件）+ 3 名全新全身 3D 建模角色（豆包 / 豆奶 / 鲸鱼娘，带眨眼、眼神、说话与表情动画）；每位都有不同被动、专属提示音与 5 条标准普通话角色语音、拖尾和 HUD 主题，3D 造型按需载入。`)}
+        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', `${CHARACTERS.length} RIDERS · ${CHARACTERS.length} STYLES`, `${CHARACTERS.length} 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架换色角色（各带烘焙 3D 造型配件）+ 3 名原版雕塑级角色（豆包 / 豆奶 / 鲸鱼娘，沿用原版手绘质感与表情着色器，专属重绘配色与 3D 配饰）；每位都有不同被动、专属提示音与 5 条标准普通话角色语音、拖尾和 HUD 主题，3D 造型按需载入。`)}
         <div class="mod-char-grid many">${cards}</div>
         ${detail}
         <div class="mod-foot"><span>双击屏幕也可使用滑板 · 角色熟练度随每局里程成长</span><span>${ICONS.check} 全部角色已解锁</span></div>
@@ -1121,8 +1142,9 @@ export class ModUI {
     const scope = this.scope;
     const st = this.boardState;
     const chosen = !!this.store.meta.nicknameChosen;
-    const nick = esc(this.store.getNickname());
+    const nick = esc(this.nickDraft || this.store.getNickname());
     const cand = this.store.getDisplayName();
+    const nickError = this.nickError ? `<div class="mod-nick-error" role="alert">${esc(this.nickError)}</div>` : '';
     const tabs = [
       ['all', '全服总榜'],
       ['week', '本周榜'],
@@ -1140,10 +1162,10 @@ export class ModUI {
         : '';
     const nickBlock = chosen
       ? `<div class="mod-nick-row"><span class="mod-nick-name">榜单昵称 <b>${esc(this.store.getDisplayName())}</b></span>
-           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="改个名字" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">改昵称</button></label></div>`
+           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="改个名字" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">改昵称</button></label>${nickError}</div>`
       : `<div class="mod-name-onboard">
-           <div><small>FIRST TIME ON BOARD</small><b>先给自己起个名字</b><p>取一个 1–12 字的夜跑昵称，全服玩家都会在榜上看到你；之后可随时修改。当前默认显示为「${esc(cand)}」。</p></div>
-           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="输入你的夜跑昵称" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">就叫这个</button></label>
+           <div><small>FIRST TIME ON BOARD</small><b>先给自己起个名字</b><p>取一个 1–12 字的夜跑昵称（全服唯一，不能与其他玩家重复，忽略大小写与空格）；全服玩家都会在榜上看到你，之后可随时修改。当前默认显示为「${esc(cand)}」。</p></div>
+           <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="输入你的夜跑昵称" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">就叫这个</button></label>${nickError}
          </div>`;
 
     const rankClass = (n) => (n === 1 ? 'gold' : n === 2 ? 'silver' : n === 3 ? 'bronze' : '');

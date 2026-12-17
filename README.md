@@ -50,6 +50,7 @@ npm run qa:prod            # 生产安全与功能验收 53 项（CSP/封禁路�
 npm run qa:v21             # v2.1 功能 51 项检查（MM_QA 隔离服务器 + /qa.html + 双玩家共享榜 + 3D 配件）
 npm run qa:v22             # v2.2 功能 56 项验收（SQLite 云存档/在线统计/PK 房间与快速匹配/双人 PK UI）
 npm run qa:v23             # v2.3 功能 31 项验收（2–4 人 PK/观战赛道/道具强化/移动端防遮挡几何断言）
+npm run qa:v24             # v2.4 昵称唯一性 28 项验收（API 大小写/空格/全角归一化、云存档/成绩防重名、浏览器重名提示）
 npm run qa:mobile          # 移动端 390×844 截图走查（MM_QA 隔离服务器）
 npm run build              # 仅重建开发用 assets/index-Dee0T0XJ.v2.js
 npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
@@ -82,7 +83,8 @@ npm run voices:generate    # 用 edge-tts 重新生成 65 条标准普通话角�
 ### 全服共享排行榜（真实多人，不是本地假对手）
 - `server.mjs` 提供零依赖排行榜 API，数据存服务器端 SQLite（`MM_DATA_DIR/midnight-melody.sqlite`，WAL 模式；`players` / `runs` / `saves` / `daily_stats` / `daily_counters` / `counters` 表）；所有访问同一服务器的玩家共享同一张榜。
 - 四个标签：**全服总榜 / 本周榜 / 我的记录 / 角色杯**；无 NPC 基准，全是真实玩家成绩；每人每个榜单取最佳一局，自己那行高亮。
-- **自己起名**：首次打开排行榜弹出“先给自己起个名字”（1–12 字）；改名会同步更新你在全服榜的全部历史成绩；未起名前用 `车手XXXX` 占位。
+- **自己起名**：首次打开排行榜弹出“先给自己起个名字”；改名会同步更新你在全服榜的全部历史成绩；未起名前用 `车手XXXX` 占位。
+- **昵称限制与唯一性（v2.4）**：昵称长度 **1–12 个字符**（NFKC 归一化、合并连续空白、去首尾空白，过滤控制字符 / 零宽字符 / `< >`）；**全服唯一，不能与其他玩家重复**，比较时忽略大小写与空白（`ABC` = `abc` = `A B` = 全角 `ＡＢＣ`）。重名返回 409 `name_taken`，界面在昵称输入区下方提示「该昵称已被占用，请换一个」且不落本地；改名后旧昵称立即释放；`/api/profile`、`/api/scores`、`/api/save` 云存档都做唯一性校验（成绩/云存档遇到已被占用昵称会自动保留自己的唯一名，不阻断进度同步）；服务启动时为历史重复昵称自动分配唯一昵称。
 - 每局结算自动提交；离线/弱网自动进入本地补交队列，下次打开排行榜或启动时补交。
 - 本地 `npm start` 默认只监听本机；局域网用 `HOST=0.0.0.0`。公网已部署到 ZCode Sites（见「公网部署」）。
 - API：`GET /api/health`、`GET /api/leaderboard?scope=all|week&character=&playerId=`、`GET /api/me?playerId=`、`POST /api/scores`、`POST /api/profile`；v2.2 新增 `GET /api/stats`、`POST /api/presence`、`GET/POST /api/save`、`/api/pk/room|join|quick|progress|score|rematch|leave`（详见下文与 `docs/V2_EXTENSION.md`）。
@@ -288,6 +290,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 65 条标准普通话角�
 - `npm run qa:prod`：生产 **53/53** 通过（SQLite 版最新构建）：真实 CSP 无绕过启动、内联脚本被拦截、`window.__MM/__MOD` 不存在、封禁路径/穿越 404、安全头与 SRI、限流 20→429、生产 UI/角色/装备/主题/全服榜/开跑、5 事件语音（切换/冲线/滑板/互动）与语音字幕/弹跳均通过，0 错误。
 - `npm run qa:v21`：v2.1 **51/51** 通过（`MM_QA=1` 隔离 + `/qa.html`，顺序单页双玩家避免 SwiftShader 多页崩溃）：10 角色加载绑定与 9 名角色 74 个烘焙 3D 配件检查、10 滑板/10 飞行器/12 道具、全部被动叠加、午夜黑膠护盾、彩蛋、双击滑板、双玩家全服榜/周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
 - `npm run qa:v22`：v2.2 **56/56** 通过（独立 4199 端口 + SQLite 临时目录）：在线人数/跑酷/今日统计/峰值、SQLite 云存档读写/409 冲突/版本递增/外部更新后新设备自动拉取并刷新、PK 好友房完整生命周期/满员/进度/双方分数/胜负/幂等/422/rematch/离开/重开、快速匹配、浏览器实时胶囊/排行榜统计卡、双浏览器 PK 面板/输入房间码/同种子开跑/PK HUD/进度/结算/结果弹窗/再来一局/邀请链接 `?pk=CODE`、0 错误。
+- `npm run qa:v24`：v2.4 **28/28** 通过（独立 4207 端口）：昵称重复 409 / 空格与大小写 / 全角 NFKC / 改名释放旧名 / 长度 12 上限 / 零宽与尖括号清洗 / 成绩提交与云存档不能占用他人昵称 / 浏览器重名内联报错且不改本地 / 唯一昵称保存并云同步，0 错误。
 - `npm run qa:v23`：v2.3 **31/31** 通过（独立 4203 端口）：4 人房创建/加入/满员/进度动作状态清洗/4 人结算排名/rematch 全重置/房主离开晋级、云存档 upgrades 白名单、道具强化 UI 购买/满级/余额不足/效果叠加/云同步、4 人 PK 面板与紧凑 HUD/实时赛道观战状态同步/4 人排名结果、移动端 390×844 面板适配与 HUD/toast/字幕防遮挡几何断言、0 错误。
 - `npm run qa:mobile`：5 个悬浮按钮、10 张滑板卡、按需加载、排行榜正常，0 页面错误。
 - 全部测试使用独立端口与临时 `MM_DATA_DIR`，不影响正式 `data/midnight-melody.sqlite`。
