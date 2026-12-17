@@ -233,3 +233,37 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 - 客户端 `SaveSync`：启动时 `hydrate()` 比较服务器 `rev`/快照哈希，服务器更新则写入 `localStorage` 缓存并刷新一次；本地有数据而服务器缺失（如云端重置）则补传；运行中包装 `profile.save`/监听 `store.onSave`/4 秒比对/`pagehide` keepalive；状态显示在排行榜底部与统计区。
 - 身份仍是匿名 `playerId`（localStorage 保存身份 + 离线缓存 + 待补交队列；无账号/登录，换设备恢复需保留同一 `playerId`）。
 - **建议与限制**：SQLite 适合当前单实例 Node 服务（ACID、WAL、索引、单文件备份、零原生依赖），已替代 `leaderboard.json`；但 ZCode Sites 的 `$DATA_DIR` 是临时盘，实例回收 SQLite 文件仍会丢失。永久化需要持久化卷、外部托管数据库（Turso/libSQL、Postgres 等）或定时备份到对象存储。
+
+
+## 10. v2.3：多人 PK 观战与道具强化（2026-12-17）
+
+### 10.1 2–4 人 PK 房间
+- `POST /api/pk/room` 支持 `maxPlayers: 2 | 4`（默认 2）；好友房成员槽位 `host / guest / third / fourth`，2 人即可开跑，满员后加入返回 409 `room full`。
+- `POST /api/pk/room` 的房主与 `POST /api/pk/join` / `POST /api/pk/quick` 加入的成员都会经 `resetPkSide()` 初始化 `done / score / meters / progress / scoreAt / runId`，保证 `members[]` 结构一致。
+- 4 人房房主离开时把剩余首位成员提升为 `host` 并保留房间；2 人房房主离开和随机房任一方离开仍关闭房间。
+- `POST /api/pk/score` 在**所有成员** `done` 后才 `finalizePkRoom()`，生成 `ranking`（分数 → 距离 → 提交时间）；2 人房继续输出 `winner: 'host'|'guest'|'draw'`，多人房输出首位 slot 或 `draw`。
+
+### 10.2 实时赛道 / 观战同步
+- `POST /api/pk/progress` 新增 `state`（`run/jump/roll/jet/stumble` 白名单，非法值归一为 `run`）、`lane`（-1..1）、`y`（0..60 清洗）；`GET /api/pk/room` 的 `members[].progress` 返回 `{score, meters, state, lane, y, at}`。
+- 客户端 `PkController`（`mod/pk.js`）按 `members` / `playerId` 查找自己与对手，不再依赖单一 `host/guest`；进度上报附带 `runState(run)`；自己完成但仍有对手进行中时自动打开 PK 面板的观战视图；房间结束后自动弹出结果并停止 HUD。
+- PK 面板竞速态显示 `LIVE TRACK`：每位成员一条跑道，头像按米数比例平滑移动，并通过 `data-state` 表现跳跃/翻滚/喷气/踉跄/完成；观战模式高亮 `SPECTATE · 观战画面同步` 与已完成玩家。
+- 结算面板：2 人显示 VS 对比卡；3–4 人显示完整排名行（名次徽章、头像、昵称、分数/距离、我的高亮行）。
+
+### 10.3 道具永久强化
+- `mod/content.js` 导出 `UPGRADES / UPGRADE_BY_ID / UPGRADE_MAX_LEVEL = 5`：磁铁（+0.75s/级）、喷气飞行（+0.5s/级）、超级跑鞋（+0.6s/级）、双倍积分（+0.9s/级）、滑板护盾（+1.0s/级），费用数组 `costs[4]` 依次为各等级升到下一级的价格。
+- `mod/store.js`：`getUpgradeLevel / upgradeCost / upgradeEffect / upgradeItem`；升级扣除 `profile.data.balance`、写入 `meta.upgrades`、保存本地存档并触发 `onSave` 云同步。
+- `mod/gameplay.js#combined()` 将升级加成并入 `magnetBonus / jetBonus / shoesBonus / doubleBonus / shieldBonus`，`beforeCue`（磁铁/双倍/跑鞋/喷气/护盾时长）与 `run.fly()` 总时长公式直接生效。
+- `mod/ui.js#equipmentHtml()` 道具页顶部新增 5 张 `.mod-upgrade-card`（等级点阵、当前/下一级效果、强化按钮、满级/余额不足处理）；`mod/main.css` 追加响应式升级卡片样式（桌面 5 列 / 平板 3 列 / 手机 2 列）。
+- 持久化：`meta.upgrades` 加入 `mod/sync.js#META_SYNC_KEYS`；`server.mjs#sanitizeMetaSave` 只保留 5 个合法道具 id 与 1–5 整数等级；`store.loadMeta()` 同样过滤非法值。
+
+### 10.4 局内 HUD / 提示 / 字幕防遮挡
+- `.mod-pk-hud` 改为超薄顶部条：桌面 `top: max(safe-area, 12px)`、移动端 `top: calc(safe-area + 56px)`，高度约 20–23px，仅展示 `PK 你 Xm VS 对手 Xm`；多人时桌面显示全部对手，移动端隐藏 `.extra` 与状态说明。
+- 局内（`intro/play/pause`）`#mod-toasts` 固定在左下技能键上方（桌面 bottom 210px / 移动端 158px），`.mod-voice-caption` 位于其下（桌面 150px / 移动端 86px），均 `left: 10–12px`、最大宽度 52–62vw，不再覆盖道路中心、地平线与角色；暂停页隐藏 PK HUD。
+- 观战/排名/玩家卡片的“自己”类名从 `me` 改为 `is-me`，避免命中黄金原版通用 `.me` 样式（该样式带玻璃背景、flex、min-height 等）。
+- `tools/v23-qa.py` 对 390×844 视口做真实 bounding box 断言：HUD 高度 ≤34px 且位于屏幕上 25% 内、toast/字幕位于左下 72% 宽度内且互不重叠。
+
+### 10.5 验收
+- `npm run verify`：通过（黄金资产 29/29、bridge 哈希不变、资源 128/128、安全构建 SRI/新鲜度 OK）。
+- `npm run qa:v22`：56/56 回归通过（修复离开房间与进度轮询并发导致的 404 控制台错误）。
+- `npm run qa:v23`：31/31 通过（多人房间 API、观战状态同步、强化 UI/效果/云存档、移动端几何断言、0 错误）。
+- `npm run qa:prod`：53/53 通过（生产安全构建 + CSP/无调试全局/UI/语音/共享榜）。

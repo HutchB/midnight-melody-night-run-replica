@@ -1,5 +1,6 @@
-// PK mode controller: friend rooms + quick matchmaking, same-seed races,
-// live progress polling, score submission and rematch.
+// PK mode controller: 2–4 player friend rooms + quick matchmaking, same-seed
+// races, live progress polling (with run state for the spectator view), score
+// submission, rematch and post-finish spectating.
 
 const POLL_MS = 1800;
 const PROGRESS_MS = 2400;
@@ -7,8 +8,21 @@ const HUD_MS = 220;
 
 function pkSignature(room) {
   if (!room) return '';
-  const s = (x) => (x ? `${x.playerId}:${x.done ? `${x.score}:${x.meters}` : '0'}` : '-');
-  return [room.code, room.status, room.seed, room.winner || '', s(room.host), s(room.guest), room.you || ''].join('|');
+  const members = (room.members || []).map((m) => `${m.slot}:${m.playerId}:${m.done ? `${m.score}:${m.meters}` : '0'}`).join(',');
+  return [room.code, room.status, room.seed, room.winner || '', room.maxPlayers || 2, members].join('|');
+}
+
+function runState(run) {
+  if (!run) return 'idle';
+  try {
+    if (run.sky || (run.power && run.power.jet > 0)) return 'jet';
+    if (run.rolling > 0.12) return 'roll';
+    if (run.stumble > 0.2) return 'stumble';
+    if (run.y > (run.ground || 0) + 0.25) return 'jump';
+  } catch {
+    /* ignore */
+  }
+  return 'run';
 }
 
 export class PkController {
@@ -26,6 +40,7 @@ export class PkController {
     this.polling = false;
     this.pollTimer = 0;
     this.resultShown = false;
+    this.spectateOpened = false;
     this.lastProgressAt = 0;
     this.lastHudAt = 0;
     this.pendingInviteCode = '';
@@ -50,13 +65,22 @@ export class PkController {
   }
 
   mySide() {
-    if (!this.room?.you) return null;
-    return this.room[this.room.you] || null;
+    if (!this.room) return null;
+    const pid = this.store.getPlayerId();
+    return (this.room.members || []).find((m) => m.playerId === pid) || (this.room.you ? this.room[this.room.you] : null) || null;
+  }
+
+  rivals() {
+    if (!this.room) return [];
+    const me = this.mySide();
+    return (this.room.members || []).filter((m) => m.playerId !== me?.playerId);
   }
 
   opponent() {
-    if (!this.room?.you) return null;
-    return this.room[this.room.you === 'host' ? 'guest' : 'host'] || null;
+    const list = this.rivals();
+    if (!list.length) return null;
+    const scoreOf = (m) => (m.done ? 1e9 + (m.score || 0) : m.progress?.meters || 0);
+    return [...list].sort((a, b) => scoreOf(b) - scoreOf(a))[0];
   }
 
   captureInvite() {
@@ -79,6 +103,7 @@ export class PkController {
       this.stopPolling();
       this.activeRun = null;
       this.resultShown = false;
+      this.spectateOpened = false;
       this.ui?.hidePkHud();
       if (this.ui?.view === 'pk') this.ui.render();
       return;
@@ -86,36 +111,59 @@ export class PkController {
     const sig = pkSignature(this.room);
     this._lastSig = sig;
     const finished = this.room.status === 'finished';
-    const previousFinished = prev?.status === 'finished';
-    if (finished && this.activeRun && !this.resultShown) {
+    const me = this.mySide();
+    const rivals = this.rivals();
+    const othersAllDone = rivals.length > 0 && rivals.every((r) => r.done);
+
+    if (finished && !this.resultShown && (this.activeRun || this.spectateOpened)) {
       this.resultShown = true;
+      this.spectateOpened = false;
       this.activeRun = null;
       this.gameplay.clearPkSeed();
       this.ui?.hidePkHud();
-      const mine = this.room.you === 'host' ? this.room.winner === 'host' : this.room.winner === 'guest';
-      const draw = this.room.winner === 'draw';
-      const title = draw ? '平分秋色！' : mine ? 'PK 胜利！' : '惜败，再来一局！';
-      this.ui?.toast(title, draw ? '' : mine ? 'gold' : 'warn');
-      this.ui?.open?.('pk');
+      const winner = this.room.winner;
+      const draw = winner === 'draw';
+      const ranking = this.room.ranking || [];
+      const myRank = ranking.find((r) => r.playerId === this.store.getPlayerId())?.rank || null;
+      const count = this.room.members?.length || 2;
+      let title;
+      if (count > 2) title = myRank === 1 && !draw ? '多人 PK 冠军！' : draw ? '多人 PK 平局！' : `多人 PK 第 ${myRank || '—'} 名`;
+      else title = draw ? '平分秋色！' : winner === this.room.you ? 'PK 胜利！' : '惜败，再来一局！';
+      this.ui?.toast(title, draw ? '' : myRank === 1 || winner === this.room.you ? 'gold' : 'warn');
+      if (this.ui?.view !== 'pk') this.ui?.open?.('pk');
+      else this.ui?.render();
       return;
     }
-    if (finished && previousFinished === false && this.ui?.view === 'pk') {
+    if (finished && this.ui?.view === 'pk' && sig !== prevSig) {
       this.ui.render();
       return;
     }
-    if (!quiet && sig !== prevSig) {
-      if (this.ui?.view === 'pk') this.ui.render();
+
+    // After my own run ends but others are still racing, open the live
+    // spectator view automatically (the player can close it; the final
+    // result will re-open the panel when everyone is done).
+    if (
+      !finished &&
+      !this.resultShown &&
+      this.activeRun?.finishedRun &&
+      !this.spectateOpened &&
+      rivals.length > 0 &&
+      !othersAllDone &&
+      me?.done
+    ) {
+      this.spectateOpened = true;
+      if (this.ui?.view !== 'pk') this.ui?.open?.('pk');
     }
-    if (this.ui?.view === 'pk') {
-      this.ui.updatePkProgress?.(this.room);
-      if (!quiet && prev && prev.status === 'waiting' && this.room.status === 'ready') {
-        this.ui.toast?.(`对手已就位：${this.opponent()?.name || ''} · 点击开始 PK`, 'gold');
+
+    if (sig !== prevSig && this.ui?.view === 'pk') {
+      this.ui.render();
+      if (!quiet && prev && (prev.members?.length || 0) < 2 && (this.room.members?.length || 0) >= 2) {
+        const names = this.rivals().map((r) => r.name).join('、');
+        this.ui.toast?.(`${this.rivals().length === 1 ? '对手' : '玩家'}已就位：${names} · 点击开始 PK`, 'gold');
       }
     }
+    if (this.ui?.view === 'pk') this.ui.updatePkProgress?.(this.room);
     if (this.activeRun && !this.activeRun.finishedRun && !finished) this.ui?.updatePkHud?.(this.room, null);
-    if (!this.resultShown && finished && this.ui?.view !== 'pk' && !this.activeRun) {
-      // Opening the panel later shows the final result card directly.
-    }
   }
 
   ensurePolling() {
@@ -141,6 +189,7 @@ export class PkController {
       if (err?.status === 404) {
         this.room = null;
         this.activeRun = null;
+        this.spectateOpened = false;
         this.gameplay.clearPkSeed();
         this.stopPolling();
         this.ui?.hidePkHud();
@@ -153,12 +202,13 @@ export class PkController {
   }
 
   // ── Lobby actions ─────────────────────────────────────────────────────────
-  async createRoom() {
+  async createRoom(maxPlayers) {
     if (this.busy) return;
     this.busy = true;
     this.error = '';
     try {
-      const res = await this.online.pkCreate(this.profile());
+      const size = Number(maxPlayers || this.ui?.getPkMaxPlayers?.() || 2) === 4 ? 4 : 2;
+      const res = await this.online.pkCreate({ ...this.profile(), maxPlayers: size });
       this._applyRoom(res.room);
       this.ensurePolling();
       this.audio?.ui('confirm');
@@ -188,7 +238,14 @@ export class PkController {
       this.audio?.ui('confirm');
       this.ui?.toast('已加入 PK 房间', 'gold');
     } catch (err) {
-      this.error = err?.message === 'room not found' ? '房间不存在或已过期' : err?.message === 'room full' ? '房间已满' : err?.message || '加入房间失败';
+      this.error =
+        err?.message === 'room not found'
+          ? '房间不存在或已过期'
+          : err?.message === 'room full'
+            ? '房间已满'
+            : err?.message === 'race started'
+              ? '该房间已开跑'
+              : err?.message || '加入房间失败';
       this.ui?.toast(this.error, 'warn');
     } finally {
       this.busy = false;
@@ -216,8 +273,13 @@ export class PkController {
   }
 
   async leave() {
+    this.stopPolling();
     const code = this.room?.code;
     if (code) {
+      // Let any in-flight room poll finish before deleting the room, so the
+      // poll never receives a 404 after leaving.
+      let guard = 0;
+      while (this.polling && guard++ < 100) await new Promise((r) => setTimeout(r, 25));
       try {
         await this.online.pkLeave({ code, playerId: this.store.getPlayerId() });
       } catch {
@@ -227,6 +289,7 @@ export class PkController {
     this.room = null;
     this.activeRun = null;
     this.resultShown = false;
+    this.spectateOpened = false;
     this.pendingInviteCode = '';
     this._lastSig = '';
     this.gameplay.clearPkSeed();
@@ -242,6 +305,7 @@ export class PkController {
     try {
       const res = await this.online.pkRematch({ code: this.room.code, playerId: this.store.getPlayerId() });
       this.resultShown = false;
+      this.spectateOpened = false;
       this.activeRun = null;
       this.gameplay.clearPkSeed();
       this.ui?.hidePkHud();
@@ -270,20 +334,27 @@ export class PkController {
 
   // ── Race lifecycle ────────────────────────────────────────────────────────
   startMatch() {
-    if (!this.room || !this.room.guest) return false;
+    if (!this.room || (this.room.members?.length || 0) < 2) return false;
     if (this.activeRun) return false;
     if (this.room.status === 'finished') return false;
     const side = this.mySide();
     if (side?.done) return false;
     this.activeRun = { code: this.room.code, seed: this.room.seed, submitted: false, finishedRun: false };
     this.resultShown = false;
+    this.spectateOpened = false;
     this.lastProgressAt = 0;
     this.lastHudAt = 0;
     this.gameplay.setPkSeed(this.room.seed, this.room.code);
     this.ui?.close?.();
     const startBtn = this.mm.ui.root.querySelector('[data-do=start]');
     if (startBtn) setTimeout(() => startBtn.click(), 40);
-    this.ui?.toast?.(`PK 开始 · 同一张地图 · 对手 ${this.opponent()?.name || ''}`, 'gold');
+    const rivals = this.rivals();
+    this.ui?.toast?.(
+      rivals.length > 1
+        ? `多人 PK 开始 · ${this.room.members.length} 人同图竞速 · 种子 ${String(this.room.seed).slice(-4)}`
+        : `PK 开始 · 同一张地图 · 对手 ${rivals[0]?.name || ''}`,
+      'gold',
+    );
     return true;
   }
 
@@ -295,14 +366,24 @@ export class PkController {
     const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
     if (now - this.lastHudAt > HUD_MS) {
       this.lastHudAt = now;
+      const side = this.mySide();
+      if (side && !side.done) {
+        side.progress = { ...(side.progress || {}), score: own.score, meters: own.meters, state: runState(run), lane: Number.isFinite(run.lane) ? run.lane : 0, y: Number.isFinite(run.y) ? run.y : 0, at: Date.now() };
+      }
       this.ui?.updatePkHud?.(this.room, own);
     }
     if (now - this.lastProgressAt > PROGRESS_MS) {
       this.lastProgressAt = now;
-      const side = this.mySide();
-      if (side && !side.done) side.progress = { ...own, at: Date.now() };
       this.online
-        .pkProgress({ code: this.activeRun.code, playerId: this.store.getPlayerId(), score: own.score, meters: own.meters })
+        .pkProgress({
+          code: this.activeRun.code,
+          playerId: this.store.getPlayerId(),
+          score: own.score,
+          meters: own.meters,
+          state: runState(run),
+          lane: Number.isFinite(run.lane) ? run.lane : 0,
+          y: Number.isFinite(run.y) ? run.y : 0,
+        })
         .then((res) => {
           if (res?.room && this.room && res.room.code === this.room.code) this._applyRoom(res.room, { quiet: true });
         })

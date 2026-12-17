@@ -33,7 +33,7 @@ function stableStringify(value) {
 
 const META_SYNC_KEYS = [
   'version', 'playerId', 'nickname', 'nicknameChosen', 'character', 'theme', 'boardId', 'flightId',
-  'ownedBoards', 'ownedFlights', 'mastery', 'eggStats', 'lastResult', 'doubleTapHint', 'createdAt',
+  'ownedBoards', 'ownedFlights', 'mastery', 'eggStats', 'upgrades', 'lastResult', 'doubleTapHint', 'createdAt',
 ];
 
 function cleanLocalMeta(meta) {

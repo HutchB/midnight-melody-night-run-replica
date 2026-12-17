@@ -11,6 +11,7 @@ import {
   hashString,
   seededRandom,
 } from './content.js';
+import { FaceAnimator } from './facefx.js';
 
 const JET_TOTAL = 9.6;
 const CO = 1.81;
@@ -27,6 +28,8 @@ export class GameplayExtension {
     this.hooks = hooks;
     this.rigIndexById = {};
     this._loading = {};
+    this.rigFaceFx = {};
+    this.activeFaceFx = null;
     this.eggs = [];
     this.lastCoreBoard = null;
     this.lastCoreFlight = null;
@@ -86,16 +89,37 @@ export class GameplayExtension {
       const gltf = await new GLTFLoader().loadAsync(new URL(def.glb, document.baseURI).href);
       const scene = gltf.scene;
       let mesh = scene.getObjectByName('MelodyOriginal');
-      if (def.custom) {
-        // Newly modeled Blender character: multi-material glTF → a group of
-        // SkinnedMesh primitives with standard PBR materials and no Melody
-        // face-shader pass. The engine's contact probe expects an object named
-        // 'MelodyOriginal' with geometry + skinIndex, so promote the primitive
-        // containing the lowest vertices (shoe soles) to that name.
-        const skinned = [];
-        scene.traverse((o) => {
-          if (o.isSkinnedMesh) skinned.push(o);
-        });
+      let faceMat = null;
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m && !faceMat && /^face[_-]/i.test(String(m.name || ''))) faceMat = m;
+        }
+      });
+      const skinned = [];
+      scene.traverse((o) => {
+        if (o.isSkinnedMesh) skinned.push(o);
+      });
+      const fabricMesh = skinned.find((o) => {
+        const at = o.geometry && o.geometry.attributes;
+        return !!(at && (at._fabric || at._FABRIC));
+      }) || null;
+      if (def.custom && fabricMesh && skinned.length === 1) {
+        // Hybrid character built directly on the original hand-sculpted
+        // Melody/BlueRose rig: keeps _FABRIC + the original face shader
+        // pipeline (portrait expression map, blink, glance, reactions).
+        mesh = fabricMesh;
+        mesh.frustumCulled = false;
+        await hero.outfit.fit(mesh.material, def.expr ?? 0);
+        if (def.expression) await this.applyExpressionOverride(mesh.material, def.expression);
+      } else if (def.custom) {
+        // Newly modeled Blender character (or a custom body with an original
+        // sculpted head merged in): multi-material glTF → a group of
+        // SkinnedMesh primitives with standard PBR materials. The engine's
+        // contact probe expects an object named 'MelodyOriginal' with
+        // geometry + skinIndex, so promote the primitive containing the
+        // lowest vertices (shoe soles) to that name.
         if (!skinned.length) throw new Error(`No skinned mesh in ${def.glb}`);
         for (const sm of skinned) {
           if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
@@ -112,6 +136,10 @@ export class GameplayExtension {
         }
         pick.name = 'MelodyOriginal';
         mesh = pick;
+        if (fabricMesh) {
+          await hero.outfit.fit(fabricMesh.material, def.expr ?? 0);
+          if (def.expression) await this.applyExpressionOverride(fabricMesh.material, def.expression);
+        }
       } else {
         if (!mesh) {
           scene.traverse((o) => {
@@ -128,16 +156,59 @@ export class GameplayExtension {
       hero.root.add(scene);
       const dance = new Rig(scene, hero.motion);
       dance.pose(0);
-      hero.rigs.push({ model: scene, dance });
+      const entry = { model: scene, dance, faceFx: null };
+      if (def.custom && !fabricMesh && faceMat) {
+        try {
+          const fx = await FaceAnimator.create(id, faceMat);
+          entry.faceFx = fx;
+          this.rigFaceFx[id] = fx;
+        } catch (err) {
+          console.warn('[mod] face animation load failed', id, err);
+        }
+      }
+      hero.rigs.push(entry);
       const idx = hero.rigs.length - 1;
       this.rigIndexById[id] = idx;
-      if (this.activeId === id) this.enforceRig(true);
+      if (this.activeId === id) {
+        this.activeFaceFx = entry.faceFx || null;
+        this.enforceRig(true);
+      }
       return idx;
     })().finally(() => {
       delete this._loading[id];
     });
     this._loading[id] = job;
     return job;
+  }
+
+  async applyExpressionOverride(material, url) {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error(`expression map failed: ${url}`));
+      im.src = new URL(url, document.baseURI).href;
+    });
+    const prev = material.onBeforeCompile;
+    let tex = null;
+    material.onBeforeCompile = function (shader, renderer) {
+      if (typeof prev === 'function') prev.call(this, shader, renderer);
+      const slot = shader.uniforms && shader.uniforms.expressionMap;
+      const orig = slot && slot.value;
+      if (!orig) return;
+      if (!tex) {
+        tex = new orig.constructor(img);
+        tex.flipY = orig.flipY;
+        tex.colorSpace = orig.colorSpace;
+        tex.wrapS = orig.wrapS;
+        tex.wrapT = orig.wrapT;
+        tex.minFilter = orig.minFilter;
+        tex.magFilter = orig.magFilter;
+        tex.anisotropy = orig.anisotropy || 4;
+        tex.needsUpdate = true;
+      }
+      slot.value = tex;
+    };
+    material.needsUpdate = true;
   }
 
   rigIndexFor(id) {
@@ -155,6 +226,7 @@ export class GameplayExtension {
     document.documentElement.dataset.modCharacter = id;
     document.body.dataset.modCharacter = id;
     this.enforceRig(true);
+    const hero = this.mm.view.hero;
     if (char.glb) {
       try {
         await this.ensureRig(id);
@@ -164,6 +236,9 @@ export class GameplayExtension {
       }
       this.enforceRig(true);
     }
+    const activeIdx = this.rigIndexFor(id);
+    const activeEntry = activeIdx != null ? hero?.rigs?.[activeIdx] : null;
+    this.activeFaceFx = activeEntry?.faceFx || (id !== 'melody' ? this.rigFaceFx[id] || null : null);
     if (!silent) this.hooks.onCharacterChanged?.(char);
     return char;
   }
@@ -196,6 +271,15 @@ export class GameplayExtension {
     return CHARACTER_BY_ID[this.activeId || this.store.getCharacter()] || CHARACTER_BY_ID.melody;
   }
 
+  // React the active rider's painted face to a voice line / interaction event.
+  faceEvent(event, ms = 2600) {
+    this.activeFaceFx?.onEvent(event, ms);
+  }
+
+  faceState() {
+    return this.activeFaceFx ? this.activeFaceFx.state : null;
+  }
+
   activeBoard() {
     return BOARD_BY_ID[this.store.getBoardId()] || BOARD_BY_ID.core0;
   }
@@ -208,20 +292,21 @@ export class GameplayExtension {
     const c = this.activeChar().effects || {};
     const b = this.activeBoard().attrs || {};
     const f = this.activeFlight().attrs || {};
+    const up = (id) => this.store.upgradeEffect?.(id) || 0;
     return {
       char: c,
       board: b,
       flight: f,
-      shieldBonus: (c.shieldBonus || 0) + (b.shield || 0),
+      shieldBonus: (c.shieldBonus || 0) + (b.shield || 0) + up('shield'),
       cooldownDelta: (c.cooldownDelta || 0) + (b.cooldown || 0),
-      jetBonus: (c.jetBonus || 0) + (b.jetBonus || 0) + (f.jetBonus || 0),
+      jetBonus: (c.jetBonus || 0) + (b.jetBonus || 0) + (f.jetBonus || 0) + up('jet'),
       skyBase: f.skyRadius || 0,
       skyMult: c.skyMult || 1,
       landInvincible: f.landInvincible || 0,
       settlePct: (b.settlePct || 0) + (f.settlePct || 0),
-      magnetBonus: c.magnetBonus || 0,
-      doubleBonus: c.doubleBonus || 0,
-      shoesBonus: c.shoesBonus || 0,
+      magnetBonus: (c.magnetBonus || 0) + up('magnet'),
+      doubleBonus: (c.doubleBonus || 0) + up('double'),
+      shoesBonus: (c.shoesBonus || 0) + up('shoes'),
       flowerBonus: c.flowerBonus || 0,
       boxBoostPct: c.boxBoostPct || 0,
       extraEgg: c.extraEgg || 0,
@@ -648,6 +733,7 @@ export class GameplayExtension {
       }
     }
     this.audio.frame();
+    if (this.activeFaceFx) this.activeFaceFx.update(performance.now());
     this.hooks.onRunFrame?.(run);
   }
 }

@@ -15,6 +15,8 @@ import {
   FLIGHT_BY_ID,
   META_KEY,
   THEME_BY_ID,
+  UPGRADE_BY_ID,
+  UPGRADE_MAX_LEVEL,
   isoWeekKey,
   todayKey,
 } from './content.js';
@@ -57,6 +59,7 @@ function defaultMeta() {
     ownedFlights: [],
     mastery: Object.fromEntries(CHARACTERS.map((c) => [c.id, { runs: 0, meters: 0 }])),
     eggStats: Object.fromEntries(EGG_ORDER.map((id) => [id, 0])),
+    upgrades: {},
     pendingScores: [],
     lastResult: null,
     doubleTapHint: false,
@@ -97,6 +100,12 @@ export class ModStore {
     if (!FLIGHT_BY_ID[merged.flightId]) merged.flightId = DEFAULT_FLIGHT;
     merged.mastery = { ...base.mastery, ...(saved.mastery || {}) };
     merged.eggStats = { ...base.eggStats, ...(saved.eggStats || {}) };
+    merged.upgrades = {};
+    if (saved.upgrades && typeof saved.upgrades === 'object') {
+      for (const [id, lv] of Object.entries(saved.upgrades)) {
+        if (UPGRADE_BY_ID[id] && Number.isInteger(lv) && lv >= 1 && lv <= UPGRADE_MAX_LEVEL) merged.upgrades[id] = lv;
+      }
+    }
     merged.ownedBoards = Array.isArray(saved.ownedBoards) ? saved.ownedBoards.filter((id) => BOARD_BY_ID[id] && !BOARD_BY_ID[id].core) : [];
     merged.ownedFlights = Array.isArray(saved.ownedFlights) ? saved.ownedFlights.filter((id) => FLIGHT_BY_ID[id] && !FLIGHT_BY_ID[id].core) : [];
     merged.pendingScores = Array.isArray(saved.pendingScores) ? saved.pendingScores.slice(-20) : [];
@@ -238,6 +247,44 @@ export class ModStore {
       this.meta.ownedFlights.push(id);
       this.saveMeta();
     }
+  }
+
+  // ── Item upgrades (magnet / jet / shoes / double / shield) ────────────────
+  getUpgradeLevel(id) {
+    const lv = Number(this.meta.upgrades?.[id]);
+    return Number.isInteger(lv) && lv >= 1 && lv <= UPGRADE_MAX_LEVEL ? lv : 1;
+  }
+
+  upgradeCost(id) {
+    const def = UPGRADE_BY_ID[id];
+    if (!def) return null;
+    const lv = this.getUpgradeLevel(id);
+    return lv >= UPGRADE_MAX_LEVEL ? null : def.costs[lv - 1];
+  }
+
+  upgradeEffect(id) {
+    const def = UPGRADE_BY_ID[id];
+    if (!def) return 0;
+    return (this.getUpgradeLevel(id) - 1) * def.step;
+  }
+
+  upgradeItem(id) {
+    const def = UPGRADE_BY_ID[id];
+    if (!def) return { ok: false, reason: 'unknown' };
+    const cost = this.upgradeCost(id);
+    if (cost == null) return { ok: false, reason: 'max' };
+    const data = this.profileData;
+    const balance = Math.floor(data?.balance || 0);
+    if (balance < cost) return { ok: false, reason: 'funds', short: cost - balance };
+    if (data) {
+      data.balance = balance - cost;
+      this.mm.profile?.save?.();
+    }
+    const level = this.getUpgradeLevel(id) + 1;
+    if (!this.meta.upgrades) this.meta.upgrades = {};
+    this.meta.upgrades[id] = level;
+    this.saveMeta();
+    return { ok: true, level, cost };
   }
 
   // ── Mastery / eggs ────────────────────────────────────────────────────────

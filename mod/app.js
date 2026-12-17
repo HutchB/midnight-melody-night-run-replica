@@ -41,6 +41,7 @@ export async function bootMod(mm, { debug = false } = {}) {
       audio.cue(event, data, run);
       if (event === 'go') ui?.speak('start');
       else if (event === 'finish') ui?.speak('finish');
+      else if (event === 'board') ui?.speak('board', { priority: 'low' });
     },
     onEgg(egg, bonus, type, run) {
       const char = gameplay.activeChar();
@@ -49,6 +50,7 @@ export async function bootMod(mm, { debug = false } = {}) {
       const extra = char.id === 'chacha' ? '（茶茶 ×1.5）' : char.id === 'tongsu' ? '（糖水 ×1.25）' : '';
       ui.toast(`拾到「${type.name}」 · 彩蛋 +${total} 星币${extra}`, 'gold');
       fx.burst(egg.type, type.name);
+      ui?.speak('egg', { priority: 'low' });
       void run;
     },
     onDoubleTapBoard() {

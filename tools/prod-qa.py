@@ -128,7 +128,7 @@ async def main():
             # Character roster + lazy load via UI
             await page.click('[data-mod-open=characters]')
             await page.wait_for_selector('.mod-char-card')
-            ok('production roster shows 10 characters', await page.locator('.mod-char-card').count() == 10)
+            ok('production roster shows 13 characters', await page.locator('.mod-char-card').count() == 13)
             await page.click('.mod-char-card[data-id=redvan]')
             await page.wait_for_function("()=>[...document.querySelectorAll('.mod-toast')].some(e=>e.textContent.includes('红Van'))", timeout=60000)
             await page.wait_for_timeout(400)
@@ -137,19 +137,36 @@ async def main():
                 await page.wait_for_selector('.mod-voice-caption.show', timeout=8000)
                 cap = await page.locator('#mod-voice-caption').inner_text()
                 vreq = [u for u in reqs if u.endswith('/assets/voice-redvan-start.mp3')]
-                ok('character voice plays on switch (Kitta MP3 + caption)', '红Van埋站' in cap and len(vreq) >= 1, {'caption': cap[:100], 'requests': len(vreq)})
+                ok('character voice plays on switch (MP3 + caption)', '红Van到站' in cap and len(vreq) >= 1, {'caption': cap[:100], 'requests': len(vreq)})
             except Exception as e:
-                ok('character voice plays on switch (Kitta MP3 + caption)', False, str(e)[:160])
+                ok('character voice plays on switch (MP3 + caption)', False, str(e)[:160])
             await page.wait_for_timeout(300)
             await page.click('[data-mod-action=voice-preview][data-event=finish]')
             try:
-                await page.wait_for_function("()=>document.querySelector('#mod-voice-caption')?.innerText.includes('冻柠茶')", timeout=8000)
+                await page.wait_for_function("()=>document.querySelector('#mod-voice-caption')?.innerText.includes('冰柠檬茶')", timeout=8000)
                 await page.wait_for_timeout(1200)
                 vreq2 = [u for u in reqs if '/assets/voice-' in u]
                 ok('character voice preview button plays finish line', any(u.endswith('/assets/voice-redvan-finish.mp3') for u in vreq2), {'voiceRequests': [u.split('/')[-1] for u in vreq2]})
             except Exception as e:
                 ok('character voice preview button plays finish line', False, str(e)[:160])
-            ok('character detail exposes voice line & preview controls', await page.locator('.mod-voice-line').count() == 1 and await page.locator('[data-mod-action=voice-preview]').count() == 2)
+            ok('character detail exposes voice line & preview controls', await page.locator('.mod-voice-line').count() == 1 and await page.locator('[data-mod-action=voice-preview]').count() == 5)
+            await page.click('[data-mod-action=voice-preview][data-event=board]')
+            try:
+                await page.wait_for_function("()=>document.querySelector('#mod-voice-caption')?.innerText.includes('老司机开护盾')", timeout=8000)
+                await page.wait_for_timeout(900)
+                vreq3 = [u for u in reqs if '/assets/voice-' in u]
+                ok('character board voice interaction plays', any(u.endswith('/assets/voice-redvan-board.mp3') for u in vreq3), {'voiceRequests': [u.split('/')[-1] for u in vreq3][-3:]})
+            except Exception as e:
+                ok('character board voice interaction plays', False, str(e)[:160])
+            await page.click('[data-mod-action=voice-preview][data-event=poke]')
+            try:
+                await page.wait_for_function("()=>document.querySelector('#mod-voice-caption')?.innerText.includes('安全带')", timeout=8000)
+                await page.wait_for_timeout(900)
+                vreq4 = [u for u in reqs if '/assets/voice-' in u]
+                poked = await page.locator('.mod-char-detail-like.poked').count()
+                ok('character poke voice + portrait bounce interaction works', any(u.endswith('/assets/voice-redvan-poke.mp3') for u in vreq4) and poked >= 1, {'voiceRequests': [u.split('/')[-1] for u in vreq4][-3:], 'poked': poked})
+            except Exception as e:
+                ok('character poke voice + portrait bounce interaction works', False, str(e)[:160])
             await page.click('[data-mod-close]')
             await page.wait_for_timeout(250)
 
@@ -179,7 +196,7 @@ async def main():
 
             # Shared leaderboard + naming in production
             time.sleep(10.2)  # let API write bucket reset
-            await page.click('[data-mod-open=leaderboard]')
+            await page.click('.mod-fab-btn[data-mod-open=leaderboard]')
             await page.wait_for_selector('.mod-name-onboard', timeout=15000)
             await page.wait_for_selector('.mod-rank-list', timeout=15000)  # wait for initial load re-render to settle
             await page.fill('#mod-nickname', '生产测试员')

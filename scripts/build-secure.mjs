@@ -18,7 +18,7 @@ const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const sha384b64 = (buf) => createHash('sha384').update(buf).digest('base64');
 
 async function listInputs() {
-  const files = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/sync.js', 'mod/pk.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
+  const files = ['mod/app.js', 'mod/content.js', 'mod/store.js', 'mod/audio.js', 'mod/themes.js', 'mod/online.js', 'mod/sync.js', 'mod/pk.js', 'mod/facefx.js', 'mod/gameplay.js', 'mod/fx.js', 'mod/ui.js', 'mod/main.css'];
   const out = {};
   for (const rel of files) out[rel] = sha256(await readFile(join(ROOT, rel)));
   return out;

@@ -419,3 +419,27 @@ npm run verify
 - 将最新公开面包（`index.html` + 公开 assets + SQLite 版 `server.mjs` + `start.sh`）重新打包为 148 文件 / 100,986,981 字节（约 97 MB 包体），部署 `deploymentId 2133464761777250304`（version 5）成功；URL <https://midnight-melody-run-2sj6.zai.site>。
 - 云平台验证：`GET /api/health` 返回 `{"ok":true,"service":"midnight-melody-leaderboard","storage":"sqlite","players":0,...}`，说明 ZCode 云端 Node 24 正常运行内置 `node:sqlite`；`GET /api/stats` 200；`POST /api/presence` 返回 `online:1, playing:1`；`POST /api/pk/room` 成功创建 5 位房间码；`/`、安全 JS 200；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。云实例上的 SQLite 文件位于 `$DATA_DIR/midnight-melody.sqlite`，同样受 `$DATA_DIR` 临时存储限制。
 - 说明：工作区同时存在并行的角色/语音扩展任务（新增豆包/豆奶龙/鲸鱼娘等候选、50 条标准普通话语音与 9 角色 74 配件），本验收聚焦 SQLite 存储/在线统计/PK/云存档与公网部署；相关最新角色模型以并行任务文档 `docs/AI_CANDIDATES_AND_VOICES.md` 为准。
+
+
+## 12. v2.3 验收：多人 PK / 观战 / 道具强化 / 移动端防遮挡（2026-12-17）
+
+### 12.1 新增内容
+- 2–4 人好友房 PK（`maxPlayers: 2|4`、成员 `members[]`、4 人结算排名与 rematch、4 人房房主离开晋级）。
+- 实时赛道 / 观战：进度附带动作状态 `state/lane/y`，PK 面板显示 LIVE TRACK 头像跑道，自己完成后自动进入 `SPECTATE · 观战画面同步`，结束后自动展示 4 人排名。
+- 道具永久强化：磁铁 / 喷气 / 跑鞋 / 双倍 / 护盾 Lv.1–5，星币购买，效果并入 `combined()` 与局内时长公式，本地与云存档（`meta.upgrades` 白名单）同步。
+- 移动端防遮挡：超薄顶部 PK HUD（桌面 22.5px 高、移动 20.5px 高），局内 toast 与语音字幕移到左下角技能键上方且不重叠；修复 `.me` 与黄金 CSS 类名冲突。
+
+### 12.2 自动化结果
+| 脚本 | 结果 | 覆盖 |
+| --- | --- | --- |
+| `npm run verify` | **OK** | 基线 59/59、黄金资产 29/29、bridge 437,770 bytes/sha256 `16f7db3d8db8…`、v2 模块+资源 128/128、3D 配件 9/9(74) + 3 个 Blender 模型、安全构建哈希/SRI/新鲜度 |
+| `npm run qa:v22` | **56/56** | SQLite/在线统计/云存档/2 人 PK 回归，0 错误 |
+| `npm run qa:v23` | **31/31** | 4 人房 API、排名/rematch/离开、进度状态清洗、云存档升级白名单、强化 UI/效果/云同步、4 人 UI/紧凑 HUD/观战赛道/排名、移动端 390×844 几何断言、0 错误 |
+| `npm run qa:prod` | **53/53** | 生产 CSP/封禁路径/限流/无调试全局/13 角色/装备/主题/共享榜/语音 0 错误 |
+
+- v23 移动端实测几何（390×844）：PK HUD `y=56, h=20.5, w=149.8`；toast `x=13.9, y=669.1, h=24.1`；语音字幕 `x=10, y=701.5, h=56.5`；toast 底部 693.2 < 字幕顶部 701.5（不重叠）。
+- 截图归档：`screenshots/v23/00-pk-lobby-4p.png`、`01-upgrades.png`、`02-pk-4p-ready.png`、`03-pk-4p-hud.png`、`04-pk-spectate.png`、`05-pk-4p-result.png`、`06-mobile-pk-ready.png`、`07-mobile-pk-hud.png`。
+- 报告：`docs/v23-qa-report.json`（31 项全部 pass）。
+
+### 12.3 公网部署
+- 见 `.zcode-site.json` 与 `docs/ZCODE_DEPLOY.md`；重新打包并部署后需复测线上 `/api/health`（`storage:"sqlite"`）、`/api/stats`、`/api/pk/room`、`meta.upgrades` 云存档与安全路径 404。

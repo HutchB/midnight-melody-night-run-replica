@@ -15,7 +15,13 @@ def ok(name, cond, detail=''):
 
 
 async def shot(page, name):
-    await page.screenshot(path=f'{OUT}/{name}.png')
+    for _ in range(3):
+        try:
+            await page.screenshot(path=f'{OUT}/{name}.png', timeout=15000)
+            return
+        except Exception:
+            await page.wait_for_timeout(600)
+    print(f'WARN screenshot skipped: {name}', flush=True)
 
 
 async def wait_ready(page, timeout=90000):
@@ -63,11 +69,13 @@ async def main():
         ok('API rejects empty nickname', st == 400, st)
 
         async with async_playwright() as p:
-            browser = await p.chromium.launch(
-                executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe',
-                headless=True,
-                args=['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
-            )
+            async def launch():
+                return await p.chromium.launch(
+                    executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+                    headless=True,
+                    args=['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+                )
+            browser = await launch()
 
             # ── Player A ─────────────────────────────────────────────────────
             ctxA = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True)
@@ -75,7 +83,7 @@ async def main():
             pageA.on('console', lambda m: report['errors'].append('[A] ' + m.text) if m.type == 'error' else None)
             pageA.on('pageerror', lambda e: report['errors'].append('[A] PAGEERR ' + str(e)))
             await wait_ready(pageA)
-            ok('roster has 10 characters in UI', await pageA.evaluate("window.__MOD && document.querySelectorAll('.mod-char-card').length") in (0, 10))
+            ok('roster has 13 characters in UI', await pageA.evaluate("window.__MOD && document.querySelectorAll('.mod-char-card').length") in (0, 13))
             ok('five launcher buttons (角色/装备/主题/PK/排行)', await pageA.locator('.mod-fab-btn').count() == 5)
             ok('lazy rigs: only 2 core rigs at boot', (await pageA.evaluate("window.__MM.view.hero.rigs.length")) == 2)
             await shot(pageA, '01-menu')
@@ -83,7 +91,7 @@ async def main():
             # Characters: 10 + lazy loading new palettes
             await pageA.click('[data-mod-open=characters]')
             await pageA.wait_for_selector('.mod-char-card')
-            ok('10 character cards rendered', await pageA.locator('.mod-char-card').count() == 10)
+            ok('13 character cards rendered', await pageA.locator('.mod-char-card').count() == 13)
             await pageA.click('.mod-char-card[data-id=redvan]')
             await pageA.wait_for_function("window.__MOD.gameplay.rigIndexFor('redvan') !== null", timeout=60000)
             await pageA.wait_for_timeout(500)
@@ -93,21 +101,15 @@ async def main():
 
             # Load all remaining new character rigs to prove every GLB is valid
             loadres = await pageA.evaluate("""async () => {
-              const g=window.__MOD.gameplay; const ids=['redvan','moonwing','wonton','chacha','star','eggtart','dingding','tongsu','nightingale'];
-              const out={}; const acc={}; const prims={}; let wontonSkin=false; const t0=performance.now();
-              for(const id of ids){ try {
-                await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id);
-                const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0, sp=0;
-                rig.model.traverse(o=>{ if(o.isSkinnedMesh){ sp++; if(String(o.name).startsWith('acc-')) n++; } else if(o.isMesh && String(o.name).startsWith('acc-')) n++; });
-                acc[id]=n; prims[id]=sp;
-                if(id==='wonton'){ const m=rig.model.getObjectByName('MelodyOriginal'); wontonSkin=!!(m&&m.isSkinnedMesh); }
-              } catch(e){ out[id]='ERR:'+String(e); } }
+              const g=window.__MOD.gameplay; const ids=['redvan','moonwing','wonton','chacha','star','eggtart','dingding','tongsu','nightingale','doubao','dounailong','whalegirl'];
+              const out={}; const acc={}; const faces={}; const t0=performance.now();
+              for(const id of ids){ try { await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id); const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0; rig.model.traverse(o=>{if(o.isMesh && String(o.name).startsWith('acc-')) n++;}); if(n>0) acc[id]=n; const fx=g.activeFaceFx; faces[id]=fx?Object.keys(fx.textures).length:0; } catch(e){ out[id]='ERR:'+String(e); } }
               await g.applyCharacter('melody',{silent:true});
-              return {out, acc, prims, wontonSkin, rigs:window.__MM.view.hero.rigs.length, ms:Math.round(performance.now()-t0), sel:window.__MM.view.hero.selection};
+              return {out, acc, faces, rigs:window.__MM.view.hero.rigs.length, ms:Math.round(performance.now()-t0), sel:window.__MM.view.hero.selection};
             }""")
-            ok('all 10 roster characters (11 rigs incl. 2 looks) load & bind', loadres['rigs'] == 11 and all(isinstance(v, int) for v in loadres['out'].values()) and loadres['sel'] in (0, 1), loadres)
-            ok('8 recolor characters carry baked 3D accessories (hats/wings/backpacks)', len(loadres['acc']) == 9 and all(isinstance(loadres['acc'].get(k), int) and loadres['acc'][k] >= 6 for k in loadres['acc'] if k != 'wonton') and loadres['acc'].get('wonton') == 0, loadres['acc'])
-            ok('wonton is a from-scratch Blender 3D model (30 skinned primitives, rig intact)', loadres['prims'].get('wonton', 0) >= 24 and loadres.get('wontonSkin') is True, {'prims': loadres['prims'].get('wonton'), 'master': loadres.get('wontonSkin'), 'skinned': loadres.get('prims')})
+            ok('all 13 roster characters (14 rigs incl. 2 looks) load & bind', loadres['rigs'] == 14 and len(loadres['out']) == 12 and all(isinstance(v, int) for v in loadres['out'].values()), loadres)
+            ok('9 roster characters carry baked 3D accessories (hats/wings/backpacks)', len(loadres['acc']) == 9 and all(isinstance(v, int) and v >= 6 for v in loadres['acc'].values()), loadres['acc'])
+            ok('3 custom characters load 8-state face animation textures', all(loadres['faces'].get(k) == 8 for k in ('doubao','dounailong','whalegirl')), loadres['faces'])
             await pageA.click('.mod-char-card[data-id=melody]')
             await pageA.wait_for_timeout(350)
             await pageA.click('[data-mod-close]')
@@ -282,6 +284,10 @@ async def main():
             await pageA.wait_for_function("()=>document.querySelector('.mod-rank-row.you')?.innerText.includes('阿明')", timeout=15000)
             ok('naming works and updates shared board', '阿明' in await pageA.locator('.mod-rank-row.you').first.inner_text())
             await shot(pageA, '08-leaderboard-playerA')
+            # Fresh browser process for the second player keeps SwiftShader stable.
+            stateA = await ctxA.storage_state()
+            await browser.close()
+            browser = await launch()
 
             # ── Player B (separate browser context = separate person) ────────
             ctxB = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True)
@@ -305,9 +311,18 @@ async def main():
             rows = await pageB.locator('.mod-rank-row').all_inner_texts()
             ok('Player B ranks #1 with higher score, 阿明 #2', '小美' in rows[0] and '阿明' in rows[1], [r.replace('\n', ' ') for r in rows[:3]])
             await shot(pageB, '09-leaderboard-two-players')
-            # Player A refresh sees 小美 #1 and self 阿明 #2
+            stateB = await ctxB.storage_state()
+            await browser.close()
+            browser = await launch()
+            # Player A fresh browser with saved localStorage/identity sees 小美 #1 / 阿明 #2
+            ctxA2 = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True, storage_state=stateA)
+            pageA = await ctxA2.new_page()
+            pageA.on('console', lambda m: report['errors'].append('[A2] ' + m.text) if m.type == 'error' else None)
+            pageA.on('pageerror', lambda e: report['errors'].append('[A2] PAGEERR ' + str(e)))
             await pageA.bring_to_front()
-            await pageA.wait_for_timeout(300)
+            await wait_ready(pageA, timeout=120000)
+            await pageA.click('.mod-fab-btn[data-mod-open=leaderboard]')
+            await pageA.wait_for_function("()=>document.querySelectorAll('.mod-rank-row').length>=2", timeout=20000)
             await pageA.click('[data-mod-action=refresh-board]')
             await pageA.wait_for_function("()=>document.querySelectorAll('.mod-rank-row').length>=2", timeout=15000)
             rowsA = await pageA.locator('.mod-rank-row').all_inner_texts()
@@ -325,14 +340,22 @@ async def main():
             # character cup
             await pageA.click('.mod-tabs button[data-scope=character]')
             await pageA.wait_for_selector('.mod-char-filters')
-            ok('角色杯 has 11 character filter chips', await pageA.locator('.mod-char-filters button').count() == 11)
+            ok('角色杯 has 14 character filter chips', await pageA.locator('.mod-char-filters button').count() == 14)
             await pageA.wait_for_timeout(400)
             # rename A -> 阿明哥, B refresh sees new name
             await pageA.fill('#mod-nickname', '阿明哥')
             await pageA.click('[data-mod-action=save-nick]')
             await pageA.wait_for_timeout(600)
+            await browser.close()
+            browser = await launch()
+            ctxB2 = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True, storage_state=stateB)
+            pageB = await ctxB2.new_page()
+            pageB.on('console', lambda m: report['errors'].append('[B2] ' + m.text) if m.type == 'error' else None)
+            pageB.on('pageerror', lambda e: report['errors'].append('[B2] PAGEERR ' + str(e)))
             await pageB.bring_to_front()
-            await pageB.wait_for_timeout(300)
+            await wait_ready(pageB, timeout=120000)
+            await pageB.click('.mod-fab-btn[data-mod-open=leaderboard]')
+            await pageB.wait_for_selector('.mod-rank-row', timeout=20000)
             await pageB.click('[data-mod-action=refresh-board]')
             await pageB.wait_for_timeout(700)
             btxt2 = await pageB.locator('.mod-rank-list').inner_text()

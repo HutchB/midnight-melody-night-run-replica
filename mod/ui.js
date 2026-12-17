@@ -11,6 +11,9 @@ import {
   FLIGHTS,
   FLIGHT_BY_ID,
   ITEM_GUIDE,
+  UPGRADES,
+  UPGRADE_BY_ID,
+  UPGRADE_MAX_LEVEL,
   THEMES,
   THEME_BY_ID,
   boardAttrChips,
@@ -67,6 +70,7 @@ export class ModUI {
     this.sync = null;
     this.presence = null;
     this.pk = null;
+    this.pkMaxPlayers = 2;
     this._stats = null;
     this.root = document.createElement('div');
     this.root.id = 'mod-root';
@@ -92,6 +96,10 @@ export class ModUI {
     this.toasts = this.root.querySelector('#mod-toasts');
     this.voiceEl = this.root.querySelector('#mod-voice-caption');
     this._voiceTimer = 0;
+    this._pokeTimer = 0;
+    this._voiceQuietUntil = 0;
+    this._voicePlayingUntil = 0;
+    this._voiceNextAt = {};
     this.livePill = this.root.querySelector('#mod-live-pill');
     this.pkWrap = this.root.querySelector('#mod-pk-hud');
     this.bind();
@@ -155,9 +163,15 @@ export class ModUI {
       } else if (action === 'refresh-board') {
         this.loadLeaderboard();
       } else if (action === 'voice-preview') {
-        this.speak(actionEl.dataset.event || 'start', { force: true, characterId: this.gameplay.activeId });
+        const ev = actionEl.dataset.event || 'start';
+        if (ev === 'poke') this.pokeActive();
+        else this.speak(ev, { force: true, characterId: this.gameplay.activeId });
+      } else if (action === 'pk-size') {
+        this.pkMaxPlayers = actionEl.dataset.size === '4' ? 4 : 2;
+        this.render();
+        this.audio.ui('confirm');
       } else if (action === 'pk-create') {
-        this.pk?.createRoom();
+        this.pk?.createRoom(this.getPkMaxPlayers());
       } else if (action === 'pk-join') {
         this.pk?.joinRoom();
       } else if (action === 'pk-quick') {
@@ -170,6 +184,8 @@ export class ModUI {
         this.pk?.rematch();
       } else if (action === 'pk-copy') {
         this.pk?.copyInvite();
+      } else if (action === 'upgrade-item') {
+        this.upgradeItem(actionEl.dataset.id);
       }
     });
     this.overlay.addEventListener('keydown', (e) => {
@@ -266,13 +282,30 @@ export class ModUI {
     }, 2300);
   }
 
-  // Play a character voice clip and show a short subtitle at the bottom.
+  // Play a character voice clip and show a short animated subtitle at the bottom.
   speak(event, opts = {}) {
-    const info = this.audio.voice(event, opts);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const low = opts.priority === 'low';
+    if (!opts.force && low) {
+      if (now < this._voiceQuietUntil || now < this._voicePlayingUntil) return null;
+      if (now < (this._voiceNextAt[event] || 0)) return null;
+    }
+    const info = this.audio.voice(event, { force: opts.force, characterId: opts.characterId });
     if (!info || !this.voiceEl) return info;
     const { char, line } = info;
-    this.voiceEl.innerHTML = `<span class="mod-voice-who" style="--v-accent:${char.accent}">${esc(char.name)}</span><span class="mod-voice-text">「${esc(line.text)}」</span><small>${esc(char.voice?.title || '角色语音')}</small>`;
+    const label = { start: '起跑', finish: '冲线', board: '滑板', egg: '彩蛋', poke: '互动' }[event] || '语音';
+    const ms = Math.max(2600, Math.min(6200, 1400 + line.text.length * 150));
+    this.gameplay.faceEvent?.(event, ms);
+    if (low) {
+      this._voiceNextAt[event] = now + (event === 'board' ? 11000 : 16000);
+      this._voiceQuietUntil = now + 1400;
+    }
+    this._voicePlayingUntil = now + ms;
+    this.voiceEl.style.setProperty('--v-accent', char.accent);
+    this.voiceEl.innerHTML = `<span class="mod-voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mod-voice-who" style="--v-accent:${char.accent}">${esc(char.name)}</span><span class="mod-voice-text">「${esc(line.text)}」</span><small>${esc(label)} · ${esc(char.voice?.title || '角色语音')}</small>`;
     this.voiceEl.hidden = false;
+    this.voiceEl.classList.remove('show');
+    void this.voiceEl.offsetWidth;
     this.voiceEl.classList.add('show');
     clearTimeout(this._voiceTimer);
     this._voiceTimer = setTimeout(() => {
@@ -280,7 +313,22 @@ export class ModUI {
       this._voiceTimer = setTimeout(() => {
         if (this.voiceEl) this.voiceEl.hidden = true;
       }, 260);
-    }, 3800);
+    }, ms);
+    return info;
+  }
+
+  // Interactive poke: voice line + bounce/glow on the active rider portrait.
+  pokeActive() {
+    const info = this.speak('poke', { force: true, characterId: this.gameplay.activeId });
+    const card = this.overlay?.querySelector('.mod-char-detail-like');
+    if (card) {
+      card.classList.remove('poked');
+      void card.offsetWidth;
+      card.classList.add('poked');
+      clearTimeout(this._pokeTimer);
+      this._pokeTimer = setTimeout(() => card.classList.remove('poked'), 950);
+    }
+    this.audio.ui?.('confirm');
     return info;
   }
 
@@ -350,24 +398,128 @@ export class ModUI {
     return this.overlay?.querySelector('#mod-pk-code')?.value || '';
   }
 
+  getPkMaxPlayers() {
+    return this.pkMaxPlayers === 4 ? 4 : 2;
+  }
+
+  pkMembers(room) {
+    if (Array.isArray(room?.members) && room.members.length) return room.members;
+    const out = [];
+    if (room?.host) out.push({ ...room.host, slot: room.host.slot || 'host' });
+    if (room?.guest) out.push({ ...room.guest, slot: room.guest.slot || 'guest' });
+    return out;
+  }
+
+  pkMe(room) {
+    const pid = this.store.getPlayerId?.();
+    const list = this.pkMembers(room);
+    return list.find((m) => m.playerId === pid) || (room?.you ? room[room.you] : null) || null;
+  }
+
+  pkSlotLabel(slot) {
+    return { host: '房主', guest: '对手', third: '玩家 3', fourth: '玩家 4' }[slot] || '玩家';
+  }
+
+  pkStateLabel(state) {
+    return { run: '跑酷中', jump: '跳跃', roll: '翻滚', jet: '喷气飞行', board: '滑板', stumble: '踉跄', crash: '摔倒', done: '已完成', idle: '待命' }[state] || '跑酷中';
+  }
+
   pkPlayerCard(side, label, isMe, room) {
     if (!side) {
-      return `<div class="mod-pk-player waiting"><span class="mod-pk-avatar placeholder">?</span><div class="mod-pk-player-main"><small>${label}</small><b>等待对手加入…</b><span>把房间码或邀请链接发给好友</span></div></div>`;
+      return `<div class="mod-pk-player waiting"><span class="mod-pk-avatar placeholder">?</span><div class="mod-pk-player-main"><small>${esc(label)}</small><b>等待玩家加入…</b><span>把房间码或邀请链接发给好友</span></div></div>`;
     }
     const char = CHARACTER_BY_ID[side.character] || CHARACTER_BY_ID.melody;
+    const all = this.pkMembers(room);
+    const maxMeters = Math.max(100, ...all.map((m) => (m.done ? m.meters : m.progress?.meters) || 0));
     const progress = side.progress || { score: 0, meters: 0 };
-    const opp = room[room.you === 'host' ? 'guest' : 'host'];
-    const maxMeters = Math.max(100, progress.meters || 0, opp?.progress?.meters || 0);
-    const pct = Math.max(0, Math.min(100, Math.round(((progress.meters || 0) / maxMeters) * 100)));
-    const who = isMe ? 'self' : 'opp';
-    const status = side.done ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || 0)} m` : progress.meters > 0 ? `进行中 · ${formatNumber(progress.meters)} m · ${formatNumber(progress.score || 0)} 分` : '尚未出发';
-    return `<div class="mod-pk-player ${isMe ? 'me' : ''} ${side.done ? 'done' : ''}" style="--pk-accent:${char.accent}">
+    const meters = side.done ? side.meters || 0 : progress.meters || 0;
+    const pct = Math.max(0, Math.min(100, Math.round((meters / maxMeters) * 100)));
+    const key = side.slot || (isMe ? 'host' : 'guest');
+    const state = side.done ? 'done' : progress.state || 'idle';
+    const status = side.done
+      ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || 0)} m`
+      : meters > 0
+        ? `${this.pkStateLabel(state)} · ${formatNumber(meters)} m · ${formatNumber(progress.score || 0)} 分`
+        : '尚未出发';
+    return `<div class="mod-pk-player ${isMe ? 'is-me' : ''} ${side.done ? 'done' : ''}" data-pk-card="${esc(key)}" data-state="${esc(state)}" style="--pk-accent:${char.accent}">
       <img class="mod-pk-avatar" src="${char.avatar}" alt="">
       <div class="mod-pk-player-main">
-        <small>${label}${isMe ? ' · 你' : ''}</small>
+        <small>${esc(label)}${isMe && label !== '你' ? ' · 你' : ''}</small>
         <b>${esc(side.name)} <em>${esc(char.name)}</em></b>
-        <div class="mod-pk-bar"><i data-pk-bar="${who}" style="width:${pct}%"></i></div>
-        <span class="mod-pk-player-status" data-pk-info="${who}">${esc(status)}</span>
+        <div class="mod-pk-bar"><i data-pk-bar="${esc(key)}" style="width:${pct}%"></i></div>
+        <span class="mod-pk-player-status" data-pk-info="${esc(key)}">${esc(status)}</span>
+      </div>
+    </div>`;
+  }
+
+  pkLiveTrack(room) {
+    const members = this.pkMembers(room);
+    const me = this.pkMe(room);
+    const maxMeters = Math.max(200, ...members.map((m) => (m.done ? m.meters : m.progress?.meters) || 0));
+    const watching = !!me?.done && members.some((m) => m.playerId !== me.playerId && !m.done);
+    const lanes = members
+      .map((m) => {
+        const char = CHARACTER_BY_ID[m.character] || CHARACTER_BY_ID.melody;
+        const isMe = m.playerId === me?.playerId;
+        const meters = m.done ? m.meters || 0 : m.progress?.meters || 0;
+        const pct = m.done ? 100 : Math.max(0, Math.min(100, (meters / maxMeters) * 100));
+        const state = m.done ? 'done' : m.progress?.state || 'idle';
+        const stateText = m.done ? '已完成' : meters > 0 || m.progress?.state ? this.pkStateLabel(state) : '待命';
+        return `<div class="mod-pk-lane ${isMe ? 'is-me' : ''}" data-pk-lane="${esc(m.slot)}" data-state="${esc(state)}" style="--pk-accent:${char.accent}">
+          <span class="mod-pk-lane-who"><img src="${char.avatar}" alt=""><b>${esc(m.name)}</b>${isMe ? '<em>你</em>' : ''}<small>${esc(stateText)}</small></span>
+          <div class="mod-pk-lane-road"><span class="mod-pk-lane-finish"></span><i class="mod-pk-runner" data-pk-runner="${esc(m.slot)}" style="left:${pct.toFixed(1)}%"><img src="${char.avatar}" alt=""></i></div>
+          <span class="mod-pk-lane-stat"><b data-pk-lane-m="${esc(m.slot)}">${formatNumber(meters)}</b><small>m</small></span>
+        </div>`;
+      })
+      .join('');
+    return `<div class="mod-pk-track ${watching ? 'watching' : ''}" aria-label="实时赛道">
+      <div class="mod-pk-track-head"><small>${watching ? 'SPECTATE · 观战画面同步' : 'LIVE TRACK · 实时赛道'}</small><span>${watching ? '你已完成 · 正在同步其他玩家的跑酷进度' : '每 1.8 秒同步走位 / 动作 / 进度'}</span></div>
+      <div class="mod-pk-lanes">${lanes}</div>
+    </div>`;
+  }
+
+  pkResultHtml(room, me) {
+    const members = this.pkMembers(room);
+    const multi = members.length > 2 || (room.maxPlayers || 2) > 2;
+    const ranking = (Array.isArray(room.ranking) && room.ranking.length
+      ? room.ranking.map((r) => ({ ...r }))
+      : members.map((m, i) => ({ ...m, rank: i + 1 }))
+    ).sort((a, b) => a.rank - b.rank);
+    const winner = room.winner;
+    const draw = winner === 'draw';
+    const myRank = ranking.find((r) => r.playerId === me?.playerId)?.rank || (winner && winner === room.you ? 1 : ranking.length || 2);
+    const iWon = multi ? myRank === 1 && !draw : !!winner && winner === room.you;
+    const reason = room.reason === 'timeout' ? '超时判定：未完成玩家按当前进度排名' : '按终点分数判定（同分看距离）';
+    if (multi) {
+      const title = draw ? '平局！' : iWon ? '冠军！胜利！' : `第 ${myRank} 名`;
+      const rows = ranking
+        .map((r) => {
+          const char = CHARACTER_BY_ID[r.character] || CHARACTER_BY_ID.melody;
+          const isMe = r.playerId === me?.playerId;
+          const medal = r.rank === 1 ? '1' : r.rank === 2 ? '2' : r.rank === 3 ? '3' : String(r.rank);
+          return `<div class="mod-pk-rank ${isMe ? 'is-me' : ''}" style="--pk-accent:${char.accent}">
+            <span class="mod-pk-rank-medal r${r.rank}">${medal}</span>
+            <img src="${char.avatar}" alt="">
+            <b>${esc(r.name)}${isMe ? ' <em>你</em>' : ''}</b>
+            <span><strong>${formatNumber(r.score || 0)}</strong> 分 · ${formatNumber(r.meters || 0)} m</span>
+          </div>`;
+        })
+        .join('');
+      return `<div class="mod-pk-result ${iWon ? 'win' : draw ? 'draw' : 'lose'}">
+        <small>MULTI PK RESULT · ${esc(reason)}</small>
+        <b>${esc(title)}</b>
+        <div class="mod-pk-ranking">${rows}</div>
+      </div>`;
+    }
+    const opp = members.find((m) => m.playerId !== me?.playerId) || null;
+    const title = draw ? '平局！' : iWon ? '胜利！' : '惜败';
+    return `<div class="mod-pk-result ${iWon ? 'win' : draw ? 'draw' : 'lose'}">
+      <small>PK RESULT · ${esc(reason)}</small>
+      <b>${title}</b>
+      <div class="mod-pk-result-scores">
+        <span><em>${esc(me?.name || '你')}</em><strong>${formatNumber(me?.score ?? 0)}</strong><small>${formatNumber(me?.meters ?? 0)} m</small></span>
+        <i>VS</i>
+        <span><em>${esc(opp?.name || '对手')}</em><strong>${formatNumber(opp?.score ?? 0)}</strong><small>${formatNumber(opp?.meters ?? 0)} m</small></span>
       </div>
     </div>`;
   }
@@ -379,77 +531,102 @@ export class ModUI {
     const err = pk?.error ? `<div class="mod-pk-error">${esc(pk.error)}</div>` : '';
     if (!room) {
       const prefill = pk?.pendingInviteCode || '';
+      const size = this.getPkMaxPlayers();
       return `<section class="mod-panel mod-panel-pk" role="dialog" aria-modal="true" aria-label="PK 对战">
-        ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', 'RACE THE SAME CITY', '和好友或在线玩家跑同一张随机地图：实时看到对手进度，终点分数高者获胜。')}
+        ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', 'RACE THE SAME CITY', '和好友或在线玩家跑同一张随机地图：2–4 人好友房同屏赛道，实时同步每位玩家的进度与动作；结束后可继续观战，终点分数高者获胜。')}
         ${err}
         <div class="mod-pk-lobby">
           <div class="mod-pk-card">
-            <small>FRIEND DUEL</small>
+            <small>FRIEND ROOM · 2–4 PLAYERS</small>
             <h3>好友 PK</h3>
-            <p>创建 5 位房间码房间，把邀请链接或房间码发给好友；对方加入后双方点击「开始 PK」，在同一路线种子上竞速一局。</p>
-            <div class="mod-pk-actions"><button type="button" class="mod-pk-primary" data-mod-action="pk-create">创建房间</button></div>
+            <p>创建 5 位房间码房间，可选 2 人经典对决或 4 人多人竞速；把邀请链接或房间码发给好友。2 人即可开跑，最多 4 人同图竞速，所有玩家使用同一路线种子。</p>
+            <div class="mod-pk-size" role="group" aria-label="房间人数">
+              <button type="button" class="${size === 2 ? 'active' : ''}" data-mod-action="pk-size" data-size="2" aria-pressed="${size === 2}"><b>2 人房</b><small>经典 1v1</small></button>
+              <button type="button" class="${size === 4 ? 'active' : ''}" data-mod-action="pk-size" data-size="4" aria-pressed="${size === 4}"><b>4 人房</b><small>多人同屏赛道</small></button>
+            </div>
+            <div class="mod-pk-actions"><button type="button" class="mod-pk-primary" data-mod-action="pk-create">${size === 4 ? '创建 4 人房' : '创建房间'}</button></div>
             <div class="mod-pk-join"><input id="mod-pk-code" maxlength="6" value="${esc(prefill)}" placeholder="输入房间码" autocomplete="off" spellcheck="false" aria-label="房间码" /><button type="button" class="mod-pk-ghost" data-mod-action="pk-join">加入房间</button></div>
           </div>
           <div class="mod-pk-card">
-            <small>QUICK MATCH</small>
+            <small>QUICK MATCH · 1V1</small>
             <h3>随机匹配</h3>
-            <p>和其他在线玩家自动配对，无需房间码；匹配成功后由任意一方点击开始，开局即进入同一张地图。</p>
+            <p>和其他在线玩家自动配成 1v1，无需房间码；匹配成功后由任意一方点击开始，开局即进入同一张地图。想 3–4 人同跑请创建 4 人好友房。</p>
             <div class="mod-pk-actions"><button type="button" class="mod-pk-primary" data-mod-action="pk-quick">开始随机匹配</button></div>
             <div class="mod-pk-tip"><i class="mod-live-dot"></i>当前在线 <b>${Number.isFinite(online) ? online : '—'}</b> 人 · 已有 ${Number.isFinite(this._stats?.pk?.waiting) ? this._stats.pk.waiting : '—'} 个房间等待</div>
           </div>
         </div>
-        <div class="mod-pk-notes"><span>同一路线种子</span><span>实时进度条</span><span>支持角色 / 装备被动</span><span>赛后自动上传全服榜</span></div>
+        <div class="mod-pk-notes"><span>2–4 人好友房</span><span>同一路线种子</span><span>实时走位 / 动作同步</span><span>赛后观战与实时排名</span><span>支持角色 / 装备被动</span><span>赛后自动上传全服榜</span></div>
       </section>`;
     }
-    const me = room.you ? room[room.you] : null;
-    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
+    const members = this.pkMembers(room);
+    const me = this.pkMe(room);
+    const maxPlayers = room.maxPlayers || 2;
+    const multi = maxPlayers > 2 || members.length > 2;
+    const rivals = members.filter((m) => m.playerId !== me?.playerId);
+    const doneRivals = rivals.filter((m) => m.done);
+    const racingRivals = rivals.filter((m) => !m.done);
     const status = room.status;
     const finished = status === 'finished';
-    const winner = room.winner;
-    const draw = winner === 'draw';
-    const iWon = !!winner && winner === room.you;
     let banner = '';
     if (finished) {
-      const reason = room.reason === 'timeout' ? '对手超时未完成' : '按终点分数判定';
-      banner = `<div class="mod-pk-result ${iWon ? 'win' : draw ? 'draw' : 'lose'}">
-        <small>PK RESULT · ${esc(reason)}</small>
-        <b>${draw ? '平局！' : iWon ? '胜利！' : '惜败'}</b>
-        <div class="mod-pk-result-scores">
-          <span><em>${esc(me?.name || '你')}</em><strong>${formatNumber(me?.score ?? 0)}</strong><small>${formatNumber(me?.meters ?? 0)} m</small></span>
-          <i>VS</i>
-          <span><em>${esc(opp?.name || '对手')}</em><strong>${formatNumber(opp?.score ?? 0)}</strong><small>${formatNumber(opp?.meters ?? 0)} m</small></span>
-        </div>
-      </div>`;
+      banner = this.pkResultHtml(room, me);
     } else if (status === 'waiting') {
-      banner = `<div class="mod-pk-status"><i class="mod-spinner"></i><b>${room.mode === 'quick' ? '正在为你匹配在线对手…' : '等待好友加入房间…'}</b><span>${room.mode === 'quick' ? '匹配到玩家后会自动就绪' : '复制邀请链接发给好友，或把房间码告诉对方'}</span></div>`;
+      banner = `<div class="mod-pk-status"><i class="mod-spinner"></i><b>${room.mode === 'quick' ? '正在为你匹配在线对手…' : `等待玩家加入房间…（${members.length}/${maxPlayers}）`}</b><span>${room.mode === 'quick' ? '匹配到玩家后会自动就绪' : multi ? `复制邀请链接发给好友，2 人即可开跑，最多 ${maxPlayers} 人同图竞速` : '复制邀请链接发给好友，或把房间码告诉对方'}</span></div>`;
     } else if (status === 'ready') {
-      banner = `<div class="mod-pk-status ready"><b>双方已就位 · 同一张地图</b><span>路线种子 <code>${(room.seed >>> 0).toString(36).toUpperCase()}</code> · 点击开始 PK 后进入同一路线，终点分数高者胜</span></div>`;
+      const full = members.length >= maxPlayers;
+      const readyTitle = multi ? (full ? `${members.length} 人已就位 · 同一张地图` : `已就位 ${members.length}/${maxPlayers} 人 · 可开跑或继续等人`) : '双方已就位 · 同一张地图';
+      banner = `<div class="mod-pk-status ready"><b>${readyTitle}</b><span>路线种子 <code>${(room.seed >>> 0).toString(36).toUpperCase()}</code> · ${multi ? '2 人即可开跑，所有玩家同图竞速，终点分数高者胜' : '点击开始 PK 后进入同一路线，终点分数高者胜'}</span></div>`;
     } else if (status === 'racing') {
-      const text = me?.done ? '你已完成，等待对手跑完…' : opp?.done ? '对手已完成，轮到你冲刺！' : 'PK 竞速中…';
-      banner = `<div class="mod-pk-status racing"><b>${text}</b><span>对手进度每 1.8 秒刷新 · 你的进度每 2.4 秒上报</span></div>`;
+      const names = racingRivals.map((m) => m.name).join('、');
+      const text = me?.done
+        ? racingRivals.length
+          ? `你已完成，正在观战 ${names}…`
+          : '你已完成，等待其他玩家跑完…'
+        : doneRivals.length
+          ? `有 ${doneRivals.length} 名玩家已完成，全力冲刺！`
+          : 'PK 竞速中…';
+      banner = `<div class="mod-pk-status racing"><b>${esc(text)}</b><span>实时赛道每 1.8 秒同步走位与动作 · 你的进度每 2.4 秒上报</span></div>`;
     }
-    const canStart = !finished && !!room.guest && !!me && !me.done && !pk?.activeRun;
-    const startLabel = pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待对手完成…' : opp?.done ? '开始 PK（对手已完成）' : '开始 PK';
+    const canStart = !finished && members.length >= 2 && !!me && !me.done && !pk?.activeRun;
+    const startLabel = pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待其他玩家…' : status === 'racing' ? '加入竞速（同图）' : '开始 PK';
     const actions = [];
-    if (finished) actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-rematch">再来一局</button>`);
-    else if (canStart) actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-start">${startLabel}</button>`);
-    else if (room.guest) actions.push(`<button type="button" class="mod-pk-primary" disabled>${esc(startLabel)}</button>`);
+    if (finished) {
+      actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-rematch">再来一局</button>`);
+    } else if (canStart) {
+      actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-start">${startLabel}</button>`);
+    } else if (members.length >= 2 && me && !me.done) {
+      actions.push(`<button type="button" class="mod-pk-primary" disabled>${esc(startLabel)}</button>`);
+    }
     actions.push(`<button type="button" class="mod-pk-ghost" data-mod-action="pk-leave">${status === 'waiting' ? '取消房间' : '离开房间'}</button>`);
     if (!finished) actions.push(`<button type="button" class="mod-pk-ghost" data-mod-action="pk-copy">${ICONS.copy}复制邀请链接</button>`);
     const statusLabel = { waiting: '等待中', ready: '已就绪', racing: '竞速中', finished: '已结束' }[status] || status;
+    const slots = ['host', 'guest', 'third', 'fourth'].slice(0, maxPlayers);
+    let arena;
+    if (multi) {
+      arena = slots
+        .map((slot) => {
+          const side = members.find((m) => m.slot === slot) || null;
+          if (!side) return this.pkPlayerCard(null, this.pkSlotLabel(slot), false, room);
+          const isMe = side.playerId === me?.playerId;
+          return this.pkPlayerCard(side, isMe ? '你' : this.pkSlotLabel(slot), isMe, room);
+        })
+        .join('');
+    } else {
+      const opp = members.find((m) => m.playerId !== me?.playerId) || null;
+      arena = `${this.pkPlayerCard(me, '你', true, room)}<span class="mod-pk-vs">VS</span>${this.pkPlayerCard(opp, '对手', false, room)}`;
+    }
+    const track = status === 'racing' ? this.pkLiveTrack(room) : '';
+    const watchNote = me?.done && !finished ? '<span class="mod-pk-watch-badge">观战中</span>' : '';
     return `<section class="mod-panel mod-panel-pk" role="dialog" aria-modal="true" aria-label="PK 对战">
-      ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', `ROOM ${esc(room.code)}`, '同一路线种子、实时进度 PK；结束后自动记录胜负并可立刻再来一局。')}
+      ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', `ROOM ${esc(room.code)}`, '同一路线种子、实时走位与动作同步；结束后自动排名并可直接观战其他玩家冲线。')}
       <div class="mod-pk-roomtop">
-        <div><small>房间码</small><b class="mod-pk-code">${esc(room.code)}</b></div>
-        <span>模式：${room.mode === 'quick' ? '随机匹配' : '好友 PK'} · 状态：${esc(statusLabel)}</span>
+        <div><small>房间码</small><b class="mod-pk-code">${esc(room.code)}</b>${watchNote}</div>
+        <span>模式：${room.mode === 'quick' ? '随机匹配 1v1' : `好友 PK ${maxPlayers} 人房`} · 状态：${esc(statusLabel)} · ${members.length}/${maxPlayers} 人</span>
       </div>
       ${err}
       ${banner}
-      <div class="mod-pk-arena">
-        ${this.pkPlayerCard(me, '你', true, room)}
-        <span class="mod-pk-vs">VS</span>
-        ${this.pkPlayerCard(opp, '对手', false, room)}
-      </div>
+      ${track}
+      <div class="mod-pk-arena ${multi ? 'multi' : ''}" data-count="${members.length}" style="--pk-cols:${Math.min(4, maxPlayers)}">${arena}</div>
       <div class="mod-pk-actions">${actions.join('')}</div>
       <div class="mod-pk-notes"><span>房间 30 分钟有效</span><span>中途退出按弃权处理</span><span>PK 成绩仍会上全服排行榜</span></div>
     </section>`;
@@ -457,34 +634,55 @@ export class ModUI {
 
   updatePkProgress(room) {
     if (!room || this.view !== 'pk') return;
-    const me = room.you ? room[room.you] : null;
-    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
-    const maxMeters = Math.max(100, me?.progress?.meters || 0, opp?.progress?.meters || 0);
-    for (const [who, side] of [['self', me], ['opp', opp]]) {
-      if (!side) continue;
-      const bar = this.overlay.querySelector(`[data-pk-bar="${who}"]`);
-      const info = this.overlay.querySelector(`[data-pk-info="${who}"]`);
-      const m = side.progress?.meters || 0;
-      if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round((m / maxMeters) * 100)))}%`;
-      if (info) info.textContent = side.done ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `进行中 · ${formatNumber(m)} m · ${formatNumber(side.progress?.score || 0)} 分` : '尚未出发';
+    const members = this.pkMembers(room);
+    const maxMeters = Math.max(100, ...members.map((m) => (m.done ? m.meters : m.progress?.meters) || 0));
+    for (const side of members) {
+      const key = side.slot || 'host';
+      const m = side.done ? side.meters || 0 : side.progress?.meters || 0;
+      const s = side.done ? side.score || 0 : side.progress?.score || 0;
+      const pct = side.done ? 100 : Math.max(0, Math.min(100, Math.round((m / maxMeters) * 100)));
+      const state = side.done ? 'done' : side.progress?.state || 'idle';
+      const bar = this.overlay.querySelector(`[data-pk-bar="${key}"]`);
+      const info = this.overlay.querySelector(`[data-pk-info="${key}"]`);
+      const runner = this.overlay.querySelector(`[data-pk-runner="${key}"]`);
+      const laneM = this.overlay.querySelector(`[data-pk-lane-m="${key}"]`);
+      const card = this.overlay.querySelector(`[data-pk-card="${key}"]`);
+      if (bar) bar.style.width = `${pct}%`;
+      if (runner) {
+        runner.style.left = `${pct.toFixed(1)}%`;
+        const lane = runner.closest('.mod-pk-lane');
+        if (lane) lane.dataset.state = state;
+      }
+      if (laneM) laneM.textContent = formatNumber(m);
+      if (card) card.dataset.state = state;
+      if (info) info.textContent = side.done ? `已完成 · ${formatNumber(side.score || 0)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `${this.pkStateLabel(state)} · ${formatNumber(m)} m · ${formatNumber(s)} 分` : '尚未出发';
+      const laneWho = this.overlay.querySelector(`[data-pk-lane="${key}"] .mod-pk-lane-who small`);
+      if (laneWho) laneWho.textContent = side.done ? '已完成' : m > 0 || side.progress?.state ? this.pkStateLabel(state) : '待命';
     }
   }
 
   updatePkHud(room, own) {
     if (!this.pkWrap || !room) return;
-    const me = room.you ? room[room.you] : null;
-    const opp = room.you ? room[room.you === 'host' ? 'guest' : 'host'] : null;
-    if (!me || !opp) return;
+    const members = this.pkMembers(room);
+    const me = this.pkMe(room);
+    const rivals = members.filter((m) => m.playerId !== me?.playerId);
+    if (!me || !rivals.length) return;
     const myM = own?.meters ?? me.progress?.meters ?? 0;
-    const myS = own?.score ?? me.progress?.score ?? 0;
-    const oppM = opp.progress?.meters ?? 0;
-    const oppS = opp.progress?.score ?? 0;
+    const order = (m) => (m.done ? 1e9 + (m.score || 0) : m.progress?.meters || 0);
+    const sorted = [...rivals].sort((a, b) => order(b) - order(a));
+    const hudRivals = sorted
+      .map((r, i) => {
+        const m = r.done ? r.meters || 0 : r.progress?.meters || 0;
+        const s = r.done ? r.score || 0 : r.progress?.score || 0;
+        const st = r.done ? 'done' : r.progress?.state || 'idle';
+        return `<span class="mod-pk-hud-rival ${i > 0 ? 'extra' : ''}" data-state="${esc(st)}"><i class="mod-pk-hud-dot"></i><small>${esc(r.name)}</small><b>${r.done ? `✓${formatNumber(s)}分` : `${formatNumber(m)}m`}</b></span>`;
+      })
+      .join('');
+    const leader = sorted[0];
+    const note = leader?.done && !me.done ? '<span class="mod-pk-hud-note">有人完成</span>' : '';
     this.pkWrap.hidden = false;
-    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span>
-      <span class="mod-pk-hud-side me"><small>你</small><b>${formatNumber(myM)} m</b><em>${formatNumber(myS)} 分</em></span>
-      <span class="mod-pk-hud-vs">VS</span>
-      <span class="mod-pk-hud-side opp"><small>${esc(opp.name)}</small><b>${opp.done ? `${formatNumber(opp.score)} 分` : `${formatNumber(oppM)} m`}</b><em>${opp.done ? `${formatNumber(opp.meters)} m` : `${formatNumber(oppS)} 分`}</em></span>
-      ${opp.done && !me.done ? '<span class="mod-pk-hud-note">对手已完成</span>' : me.done && !opp.done ? '<span class="mod-pk-hud-note">等待对手…</span>' : ''}`;
+    this.pkWrap.dataset.count = String(members.length);
+    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span><span class="mod-pk-hud-me">你 <b>${formatNumber(myM)}m</b></span><span class="mod-pk-hud-vs">VS</span>${hudRivals}${note}`;
   }
 
   hidePkHud() {
@@ -733,20 +931,25 @@ export class ModUI {
           <div><small>专属提示音</small><b>${esc(active.sfxTitle)}</b><p>${esc(active.sfxText)}</p></div>
           <div><small>拖尾 / HUD / 装备</small><b>${esc(active.boardNote)}</b><p>角色被动与滑板、飞行器属性叠加生效；所有角色共享等级与熟练度成长。</p></div>
         </div>
-        ${active.modelNote ? `<div class="mod-model-note">${ICONS.check}${esc(active.modelNote)} · 独立全身网格与 30 组 PBR 材质</div>` : ''}
+        ${active.custom ? `<div class="mod-model-note">${ICONS.check}全新全身 3D 建模 · 身体骨骼动画 + 眨眼 / 眼神 / 说话 / 表情可动</div>` : ''}
         <div class="mod-voice-line" style="--v-accent:${active.accent}">
-          <div><small>角色语音 · ${esc(active.voice?.title || 'Kitta Audio')}</small>
+          <div><small>角色语音 · ${esc(active.voice?.title || '标准普通话')} · 标准普通话</small>
             <b>起跑：「${esc(active.voice?.start?.text || '')}」</b>
-            <span>终点：「${esc(active.voice?.finish?.text || '')}」</span></div>
+            <span>冲线：「${esc(active.voice?.finish?.text || '')}」</span>
+            <span class="mod-voice-sub">滑板：「${esc(active.voice?.board?.text || '')}」 · 彩蛋：「${esc(active.voice?.egg?.text || '')}」</span>
+            <span class="mod-voice-sub">互动：「${esc(active.voice?.poke?.text || '')}」</span></div>
           <span class="mod-voice-actions">
-            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="start">试听起跑语音</button>
-            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="finish">试听终点语音</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="start">起跑</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="finish">冲线</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="board">滑板</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="egg">彩蛋</button>
+            <button type="button" class="mod-ghost-btn mod-poke-btn" data-mod-action="voice-preview" data-event="poke">互动一下</button>
           </span>
         </div>
       </div>`;
     return `
       <section class="mod-panel mod-panel-side mod-view-characters" role="dialog" aria-modal="true" aria-label="角色选择">
-        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', '10 RIDERS · 10 STYLES', '10 名角色：大王 Melody（2 套衣橱造型）+ 8 名同骨架换色角色（各带烘焙 3D 造型配件）+ 全新 Blender 从零建模的丸仔；每位都有不同被动、专属提示音与 Kitta 角色语音、拖尾和 HUD 主题，3D 造型按需载入。')}
+        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', `${CHARACTERS.length} RIDERS · ${CHARACTERS.length} STYLES`, `${CHARACTERS.length} 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架换色角色（各带烘焙 3D 造型配件）+ 3 名全新全身 3D 建模角色（豆包 / 豆奶 / 鲸鱼娘，带眨眼、眼神、说话与表情动画）；每位都有不同被动、专属提示音与 5 条标准普通话角色语音、拖尾和 HUD 主题，3D 造型按需载入。`)}
         <div class="mod-char-grid many">${cards}</div>
         ${detail}
         <div class="mod-foot"><span>双击屏幕也可使用滑板 · 角色熟练度随每局里程成长</span><span>${ICONS.check} 全部角色已解锁</span></div>
@@ -775,6 +978,23 @@ export class ModUI {
         <div class="mod-theme-grid">${cards}</div>
         <div class="mod-foot"><span>主题会同步作用于主界面、跑酷与结算；经典霓虹为主题默认原版夜景。</span><span>${ICONS.check} 即时生效</span></div>
       </section>`;
+  }
+
+  upgradeItem(id) {
+    const def = UPGRADE_BY_ID[id];
+    if (!def) return;
+    const res = this.store.upgradeItem(id);
+    if (res.ok) {
+      this.audio.ui('pay');
+      this.refreshCoreMoney();
+      this.toast(`已强化「${def.name}」至 Lv.${res.level}`, 'gold');
+      this.render();
+    } else if (res.reason === 'funds') {
+      this.audio.ui('locked');
+      this.toast(`还差 ${formatNumber(res.short)} 枚星币`, 'warn');
+    } else if (res.reason === 'max') {
+      this.toast('该道具已经满级', 'warn');
+    }
   }
 
   equipmentHtml() {
@@ -834,11 +1054,12 @@ export class ModUI {
       const char = this.gameplay.activeChar();
       const board = this.gameplay.activeBoard();
       const flight = this.gameplay.activeFlight();
+      const fmtSec = (v) => `${(+v.toFixed(2)).toFixed(2).replace(/\.?0+$/, '')} 秒`;
       const powerVal = (id) => {
-        if (id === 'magnet') return `12 + ${eff.magnetBonus} 秒`;
-        if (id === 'shoes') return `10 + ${eff.shoesBonus} 秒`;
-        if (id === 'double') return `14 + ${eff.doubleBonus} 秒`;
-        if (id === 'jet') return `9.6 + ${eff.jetBonus.toFixed(1)} 秒`;
+        if (id === 'magnet') return fmtSec(12 + eff.magnetBonus);
+        if (id === 'shoes') return fmtSec(10 + eff.shoesBonus);
+        if (id === 'double') return fmtSec(14 + eff.doubleBonus);
+        if (id === 'jet') return fmtSec(9.6 + eff.jetBonus);
         if (id === 'board') return `${(18 + eff.shieldBonus).toFixed(0)} 秒护盾 · 冷却 ${(8 + eff.cooldownDelta).toFixed(0)} 秒`;
         return null;
       };
@@ -851,6 +1072,25 @@ export class ModUI {
             <span>冷却 <b>${(8 + eff.cooldownDelta).toFixed(0)}s</b></span>
             <span>空中吸附 <b>${eff.skyBase > 0 ? Math.max(eff.skyBase, char.id === 'moonwing' ? 2.4 : eff.skyBase) * eff.skyMult : 0}m</b></span>
           </div>
+        </div>
+        <div class="mod-upgrade-head"><small>道具强化 · ITEM UPGRADES</small><span>用星币永久升级 5 种局内道具（Lv.1–${UPGRADE_MAX_LEVEL}），效果与角色 / 滑板 / 飞行器加成叠加</span></div>
+        <div class="mod-upgrade-grid">
+          ${UPGRADES.map((u) => {
+            const lv = this.store.getUpgradeLevel(u.id);
+            const cost = this.store.upgradeCost(u.id);
+            const cur = +(u.base + (lv - 1) * u.step).toFixed(2);
+            const next = +(u.base + lv * u.step).toFixed(2);
+            const pips = Array.from({ length: UPGRADE_MAX_LEVEL }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+            return `
+              <div class="mod-upgrade-card ${cost == null ? 'maxed' : ''}" style="--up:${u.color}">
+                <div class="mod-upgrade-top"><small>${esc(u.en)}</small><b>Lv.${lv} / ${UPGRADE_MAX_LEVEL}</b></div>
+                <strong>${esc(u.name)}</strong>
+                <div class="mod-upgrade-pips">${pips}</div>
+                <p>当前 <b>${cur}${u.unit}</b>${cost != null ? ` · 下一级 <b>${next}${u.unit}</b>` : ' · 已满级'}</p>
+                <span class="mod-upgrade-desc">${esc(u.desc)}</span>
+                <button type="button" class="mod-upgrade-btn" data-mod-action="upgrade-item" data-id="${u.id}" ${cost == null ? 'disabled' : ''}>${cost == null ? '已满级' : `强化 · ${formatNumber(cost)} 星币`}</button>
+              </div>`;
+          }).join('')}
         </div>
         <div class="mod-item-grid">
           ${ITEM_GUIDE.map((it) => {

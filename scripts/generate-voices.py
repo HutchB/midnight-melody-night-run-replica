@@ -1,101 +1,229 @@
 #!/usr/bin/env python3
-"""Generate character voice lines with the Kitta Audio (Fish Audio) Open API.
+"""Generate character voice lines with standard Mandarin neural voices.
 
-The API key is read ONLY from the server-side environment variable
-FISHAUDIO_API_KEY and is never written into the repository or shipped to the
-browser. Generated MP3 clips are committed as static game assets.
+Uses Microsoft Edge's online neural TTS through the `edge-tts` package
+(free, no API key, nothing secret stored in the repo). Every line is standard
+Mandarin — no dialect voices or dialect wording — and every character has her
+or his own voice persona (base voice + rate/pitch tuning).
+
+5 events per character x 10 characters = 50 MP3 clips:
+    start  — 起跑
+    finish — 冲线
+    board  — 开启悬浮滑板 / 护盾
+    egg    — 拾到彩蛋
+    poke   — 角色互动
 
 Usage:
-    export FISHAUDIO_API_KEY="..."
+    python -m pip install -U edge-tts
     python scripts/generate-voices.py [--force] [--only <character>]
 """
 import argparse
-import json
-import os
+import asyncio
 import sys
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
+
+import edge_tts
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
-ENDPOINT = "https://fishaudio.org/api/open/v1/speech/tts"
+EVENTS = ("start", "finish", "board", "egg", "poke")
 
-# Voice IDs are from the account's Kitta Audio voice library; every voice was
-# verified via GET /api/open/v1/voices/{id} before being locked in here.
+# Voice persona per character. Base voices are all standard zh-CN neural
+# voices; rate/pitch make each rider recognisable without regional accents.
 VOICE_CAST = {
     "melody": {
-        "voiceId": "1c903023-b2aa-49a6-a508-f7274e41b0db",
-        "title": "粤语-主持人",
-        "lang": "yue",
-        "start": "我係大王 Melody，今晚同你一齊夜跑！",
-        "finish": "今晚跑得够痛快，听日再嚟过！",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "+2%",
+        "pitch": "+3Hz",
+        "title": "温暖主持女声",
+        "start": "我是今晚的领跑，大王 Melody，跟我一起出发吧！",
+        "finish": "今晚跑得真痛快，下一场，我们继续发光！",
+        "board": "滑板护盾开启，放心往前冲！",
+        "egg": "哇，彩蛋被你发现了，运气真好！",
+        "poke": "别眨眼，今晚的星光都为你亮着。",
     },
     "moonwing": {
-        "voiceId": "ac59f737-f667-4135-8047-a572e93e7f32",
-        "title": "温柔",
-        "lang": "zh",
+        "voice": "zh-CN-XiaoyiNeural",
+        "rate": "-12%",
+        "pitch": "-2Hz",
+        "title": "清柔月光女声",
         "start": "月白，出发。今晚的风，刚刚好。",
         "finish": "今晚就到这里，月光会记得你。",
+        "board": "月光护盾，为你挡下所有风雨。",
+        "egg": "小彩蛋，是月亮送给你的礼物。",
+        "poke": "抬头看看，今晚的月色真美。",
     },
     "wonton": {
-        "voiceId": "109831df-6eea-4d73-9f67-96658acc85bf",
-        "title": "百里胖胖（粤语）",
-        "lang": "yue",
-        "start": "丸仔出動！今晚食飽，跑得更快！",
-        "finish": "跑完啦，是时候去食碗鱼蛋粉！",
+        "voice": "zh-CN-YunxiaNeural",
+        "rate": "+2%",
+        "pitch": "+2Hz",
+        "title": "元气少年音",
+        "start": "丸仔出发！吃饱喝足，今晚跑得更快！",
+        "finish": "跑完啦，走，请你吃一碗鱼蛋粉！",
+        "board": "铁壁护盾上线，稳稳冲过去！",
+        "egg": "哈哈，加餐彩蛋到手！",
+        "poke": "要不要来一碗热腾腾的鱼蛋粉？",
     },
     "chacha": {
-        "voiceId": "f9a342e5-3418-4e88-9603-e86a8ef13f91",
-        "title": "甜妹子-夹子",
-        "lang": "zh",
+        "voice": "zh-CN-XiaoyiNeural",
+        "rate": "+7%",
+        "pitch": "+9Hz",
+        "title": "元气少女音",
         "start": "茶茶报到！一杯奶茶，冲线不累！",
         "finish": "收工啦，这杯奶茶算我的！",
+        "board": "护盾加满，就像奶茶加满料！",
+        "egg": "彩蛋到手，今天甜度超标啦！",
+        "poke": "三分糖还是全糖？我请客！",
     },
     "redvan": {
-        "voiceId": "66e948cf-74f0-4a61-a94e-c4f8d71e9e32",
-        "title": "沉稳粤语男声",
-        "lang": "yue",
-        "start": "红Van埋站，坐稳，今晚飙到尽！",
-        "finish": "到站啦，落车记得饮冻柠茶。",
+        "voice": "zh-CN-YunjianNeural",
+        "rate": "-2%",
+        "pitch": "-8Hz",
+        "title": "沉稳活力男声",
+        "start": "红Van到站，坐稳扶好，今晚一路狂飙！",
+        "finish": "到站啦，下车记得来杯冰柠檬茶。",
+        "board": "老司机开护盾，稳稳带你飞！",
+        "egg": "哟，路上还捡到宝了！",
+        "poke": "上车吧，系好安全带，我带你飞！",
     },
     "star": {
-        "voiceId": "75580460-d8a3-4725-a74d-ee7637064fae",
-        "title": "四点男粤语版本",
-        "lang": "yue",
-        "start": "星仔上線！今晚同你追住啲星跑！",
-        "finish": "今晚啲星，全部為你閃！",
+        "voice": "zh-CN-YunxiNeural",
+        "rate": "+5%",
+        "pitch": "+4Hz",
+        "title": "清爽少年音",
+        "start": "星仔上线！今晚和我一起追着星星跑！",
+        "finish": "今晚的星星，全都为你闪烁！",
+        "board": "星环护盾启动，冲进星河！",
+        "egg": "发现一颗隐藏彩蛋，收进我的星图！",
+        "poke": "透过我的眼镜，能看到你身上的星光哦。",
     },
     "eggtart": {
-        "voiceId": "b329fb9a-e566-579a-ac67-d79c774a8b30",
-        "title": "咏琳·可爱女声",
-        "lang": "yue",
-        "start": "蛋挞出炉，热辣辣，今晚跑第一！",
-        "finish": "跑完啦，奖励自己一件热蛋挞！",
+        "voice": "zh-CN-XiaoyiNeural",
+        "rate": "+10%",
+        "pitch": "+14Hz",
+        "title": "甜脆可爱女声",
+        "start": "蛋挞出炉啦，热乎乎的，今晚我要跑第一！",
+        "finish": "跑完啦，奖励自己一个香喷喷的蛋挞！",
+        "board": "护盾像蛋挞皮一样酥脆又可靠！",
+        "egg": "甜甜的彩蛋，和蛋挞最配啦！",
+        "poke": "刚出炉的蛋挞，要不要来一个？",
     },
     "dingding": {
-        "voiceId": "c58e6298-bf7a-58b9-913f-5c705c3e8353",
-        "title": "咏琳·温柔女士",
-        "lang": "yue",
-        "start": "叮叮，下一站，旺角。坐稳，出发。",
-        "finish": "叮叮，终点站到啦，请落车。",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "-1%",
+        "pitch": "-4Hz",
+        "title": "温柔电铃女声",
+        "start": "叮叮，下一站，旺角。请坐稳，出发。",
+        "finish": "叮叮，终点站到了，请慢走。",
+        "board": "叮叮护盾已挂挡，一路平安。",
+        "egg": "叮咚，彩蛋到站，请查收。",
+        "poke": "欢迎乘坐今晚的叮叮夜班车。",
     },
     "tongsu": {
-        "voiceId": "3d0705d0-e8cb-44c7-a240-2c5b6d8dee0a",
-        "title": "甜美女声",
-        "lang": "zh",
-        "start": "糖水煮好啦，慢慢跑，甜甜过今晚。",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "-6%",
+        "pitch": "+6Hz",
+        "title": "清甜糖水女声",
+        "start": "糖水煮好啦，慢慢地跑，甜甜蜜蜜过今晚。",
         "finish": "跑完啦，来一碗糖水润润喉。",
+        "board": "甜甜的护盾，帮你挡住疲惫。",
+        "egg": "哎呀，捡到一颗甜滋滋的彩蛋。",
+        "poke": "今天的糖水是芒果西米露，要尝尝吗？",
     },
     "nightingale": {
-        "voiceId": "67744ee9-c026-41c1-9b1d-f0a823b5bb70",
-        "title": "御姐",
-        "lang": "zh",
-        "start": "夜莺开口，整条街都得安静听我唱歌。",
-        "finish": "曲终，但今晚的夜还很长。",
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "-8%",
+        "pitch": "-12Hz",
+        "title": "优雅御姐女声",
+        "start": "夜莺开嗓，整条街都安静下来听我唱歌。",
+        "finish": "曲终，但今晚的夜色还很长。",
+        "board": "华彩护盾，为我的舞台亮灯。",
+        "egg": "这颗彩蛋，是今晚最特别的掌声。",
+        "poke": "想听我为你唱一首只属于夜晚的歌吗？",
+    },
+    "doubao": {
+        "voice": "zh-CN-XiaoxiaoNeural",
+        "rate": "+1%",
+        "pitch": "+2Hz",
+        "title": "温柔知性女声",
+        "start": "豆包来啦，今晚让我陪你一起出发吧！",
+        "finish": "今晚辛苦啦，回家记得好好休息。",
+        "board": "小助手护盾已就位，放心往前冲！",
+        "egg": "发现惊喜彩蛋，今天的运气真不错！",
+        "poke": "有什么想对我说的吗？我一直在听哦。",
+    },
+    "dounailong": {
+        "voice": "zh-CN-YunxiaNeural",
+        "rate": "+5%",
+        "pitch": "+4Hz",
+        "title": "元气吃货少年音",
+        "start": "豆奶出动！吃饱白饭，跑得飞快！",
+        "finish": "跑完啦，再来一碗大米饭！",
+        "board": "圆滚滚护盾，弹走所有障碍！",
+        "egg": "嘿嘿，彩蛋加餐，太香啦！",
+        "poke": "白饭管够吗？我还能再吃三碗！",
+    },
+    "whalegirl": {
+        "voice": "zh-CN-XiaoyiNeural",
+        "rate": "+2%",
+        "pitch": "+9Hz",
+        "title": "元气鲸鱼少女",
+        "start": "鲸鱼娘登场，今晚一起游向终点吧！",
+        "finish": "到终点啦，奖励自己一碗白米饭！",
+        "board": "鲸尾护盾展开，水花四溅！",
+        "egg": "咕噜咕噜，捡到一颗小彩蛋！",
+        "poke": "主人，今天的白饭准备好了吗？",
     },
 }
+
+
+async def synth(cid, event, cfg, sem, force, stats):
+    out = OUT / f"voice-{cid}-{event}.mp3"
+    if out.exists() and out.stat().st_size > 2000 and not force:
+        stats["skipped"] += 1
+        return
+    text = cfg[event]
+    async with sem:
+        for attempt in range(1, 5):
+            try:
+                comm = edge_tts.Communicate(
+                    text,
+                    cfg["voice"],
+                    rate=cfg["rate"],
+                    pitch=cfg["pitch"],
+                )
+                tmp = out.with_suffix(".mp3.part")
+                await comm.save(str(tmp))
+                if tmp.stat().st_size < 1500:
+                    raise RuntimeError(f"clip too small ({tmp.stat().st_size} bytes)")
+                tmp.replace(out)
+                stats["made"] += 1
+                print(f"  ok  {out.name:34s} {out.stat().st_size:6d} B  {text}", flush=True)
+                return
+            except Exception as err:  # noqa: BLE001 - retry network/tts hiccups
+                if attempt == 4:
+                    stats["failed"].append(f"{cid}:{event}: {err}")
+                    print(f"  FAIL {cid}:{event}: {err}", file=sys.stderr, flush=True)
+                else:
+                    await asyncio.sleep(1.5 * attempt)
+
+
+async def main_async(args):
+    stats = {"made": 0, "skipped": 0, "failed": []}
+    sem = asyncio.Semaphore(4)
+    jobs = []
+    for cid, cfg in VOICE_CAST.items():
+        if args.only and cid != args.only:
+            continue
+        for event in EVENTS:
+            jobs.append(synth(cid, event, cfg, sem, args.force, stats))
+    await asyncio.gather(*jobs)
+    print(f"voices: {stats['made']} generated, {stats['skipped']} skipped, {len(stats['failed'])} failed")
+    if stats["failed"]:
+        for item in stats["failed"]:
+            print(" -", item, file=sys.stderr)
+        return 1
+    return 0
 
 
 def main():
@@ -103,59 +231,8 @@ def main():
     ap.add_argument("--force", action="store_true", help="regenerate existing clips")
     ap.add_argument("--only", default="", help="only one character id")
     args = ap.parse_args()
-
-    key = os.environ.get("FISHAUDIO_API_KEY", "").strip()
-    if not key:
-        print("FISHAUDIO_API_KEY is not set; refusing to generate.", file=sys.stderr)
-        return 2
-
-    made = 0
-    skipped = 0
-    for cid, cfg in VOICE_CAST.items():
-        if args.only and cid != args.only:
-            continue
-        for event in ("start", "finish"):
-            out = OUT / f"voice-{cid}-{event}.mp3"
-            if out.exists() and not args.force:
-                skipped += 1
-                continue
-            body = json.dumps({"text": cfg[event], "voiceId": cfg["voiceId"]}).encode("utf-8")
-            req = urllib.request.Request(
-                ENDPOINT,
-                data=body,
-                method="POST",
-                headers={
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": f"mm-voice-{cid}-{event}",
-                },
-            )
-            remaining = None
-            try:
-                with urllib.request.urlopen(req, timeout=90) as resp:
-                    ctype = resp.headers.get("Content-Type", "")
-                    remaining = resp.headers.get("X-Openapi-Quota-Remaining")
-                    audio = resp.read()
-                    if resp.status != 200 or not ctype.startswith("audio/") or len(audio) < 1000:
-                        raise RuntimeError(f"unexpected response {resp.status} {ctype} {len(audio)}B")
-                    out.write_bytes(audio)
-                    made += 1
-                    print(f"OK  {out.name:28s} {len(audio):7d}B  quota-left={remaining}")
-            except urllib.error.HTTPError as e:
-                detail = e.read().decode("utf-8", "replace")[:300]
-                print(f"ERR {cid}/{event}: HTTP {e.code} {detail}", file=sys.stderr)
-                if e.code == 402:
-                    print("Quota exhausted; stopping.", file=sys.stderr)
-                    return 3
-                return 1
-            except Exception as e:
-                print(f"ERR {cid}/{event}: {e}", file=sys.stderr)
-                return 1
-            # Be gentle with the API; short clips synthesize fast.
-            time.sleep(0.4)
-    print(f"done: generated {made}, skipped {skipped}")
-    return 0
+    raise SystemExit(asyncio.run(main_async(args)))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

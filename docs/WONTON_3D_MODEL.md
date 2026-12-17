@@ -1,4 +1,6 @@
-# 丸仔（Wonton）全新 3D 角色建模记录
+# 丸仔（Wonton）全新 3D 角色建模记录（已归档）
+
+> **2026-12-17 状态更新：已应用户要求恢复丸仔原来的角色模型。** 游戏运行时 `assets/char-wonton.glb` 已还原为「原骨架换色 + 8 个烘焙 3D 碗帽配件」（59 骨骼、`mmAccBase`、由 `scripts/add-accessories.py` 生成）的版本；`mod/content.js` 移除了 `custom/modelNote`，`mod/gameplay.js` 恢复 `hero.outfit.fit` 原版脸部/材质流程。本文、`scripts/build-new-character-blender.py` 与 `scripts/build-wonton-3d.mjs` 仅作为 Blender 全新建模实验归档保留，不再参与游戏运行（脚本输出已改到忽略目录，避免覆盖原版模型）。
 
 > 目标：验证“设计、建模、绑定、接入、测试全部交给 agent 完成”的可行性。
 > 结果：丸仔已从「原骨架换色 + 烘焙配件」升级为**从零建模的全新全身 3D 角色**：`assets/char-wonton.glb`

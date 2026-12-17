@@ -3,7 +3,7 @@
     {
       "name": "isolated shared-board server boots",
       "pass": true,
-      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'players': 0, 'weekKey': '2026-W51'}"
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
     },
     {
       "name": "API rejects invalid playerId",
@@ -31,7 +31,7 @@
       "detail": ""
     },
     {
-      "name": "four launcher buttons (角色/装备/主题/排行)",
+      "name": "five launcher buttons (角色/装备/主题/PK/排行)",
       "pass": true,
       "detail": ""
     },
@@ -53,12 +53,17 @@
     {
       "name": "all 10 roster characters (11 rigs incl. 2 looks) load & bind",
       "pass": true,
-      "detail": "{'out': {'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'acc': {'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}, 'rigs': 11, 'ms': 3726, 'sel': 1}"
+      "detail": "{'out': {'redvan': 2, 'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'acc': {'redvan': 11, 'moonwing': 8, 'wonton': 0, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}, 'prims': {'redvan': 1, 'moonwing': 1, 'wonton': 30, 'chacha': 1, 'star': 1, 'eggtart': 1, 'dingding': 1, 'tongsu': 1, 'nightinga"
     },
     {
-      "name": "9 roster characters carry baked 3D accessories (hats/wings/backpacks)",
+      "name": "8 recolor characters carry baked 3D accessories (hats/wings/backpacks)",
       "pass": true,
-      "detail": "{'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}"
+      "detail": "{'redvan': 11, 'moonwing': 8, 'wonton': 0, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}"
+    },
+    {
+      "name": "wonton is a from-scratch Blender 3D model (30 skinned primitives, rig intact)",
+      "pass": true,
+      "detail": "{'prims': 30, 'master': True, 'skinned': {'redvan': 1, 'moonwing': 1, 'wonton': 30, 'chacha': 1, 'star': 1, 'eggtart': 1, 'dingding': 1, 'tongsu': 1, 'nightingale': 1}}"
     },
     {
       "name": "equipment boards tab lists 10",
@@ -163,7 +168,7 @@
     {
       "name": "午夜黑膠 startBoard grants opening shield",
       "pass": true,
-      "detail": "{'shield': 17.85833333333334, 'eggs': 4, 'mode': 'play'}"
+      "detail": "{'shield': 17.808333333333344, 'eggs': 4, 'mode': 'play'}"
     },
     {
       "name": "egg pickup works in live run",
@@ -173,12 +178,12 @@
     {
       "name": "double-tap triggers vinyl shield",
       "pass": true,
-      "detail": "{'shield': 18, 'ready': False}"
+      "detail": "{'shield': 17.900000000000006, 'ready': False}"
     },
     {
       "name": "settled run submitted to shared server",
       "pass": true,
-      "detail": "{'runs': 5, 'name': '车手CXPZ'}"
+      "detail": "{'runs': 5, 'name': '车手0ZSB'}"
     },
     {
       "name": "egg bonus counted in submitted bonus",
@@ -208,12 +213,12 @@
     {
       "name": "Player B has a distinct identity",
       "pass": true,
-      "detail": "('p-mxr2luml-diu3cxpz', 'p-mxr2o43v-hln15frm')"
+      "detail": "('p-mxr5pr8x-svxb0zsb', 'p-mxr5ru3w-opbtgmtd')"
     },
     {
       "name": "Player B sees Player A on the shared board",
       "pass": true,
-      "detail": "1 | 车手5FRM | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+      "detail": "1 | 车手GMTD | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
     },
     {
       "name": "Player B ranks #1 with higher score, 阿明 #2",
@@ -233,7 +238,7 @@
     {
       "name": "我的记录 shows personal archive only (no 小美)",
       "pass": true,
-      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 全服总榜 | 本周榜 | 我的记"
+      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 当前在线 | 1 | 过去 75"
     },
     {
       "name": "角色杯 has 11 character filter chips",

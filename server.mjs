@@ -461,6 +461,13 @@ function sanitizeMetaSave(raw) {
       }
     }
   }
+  if (isPlainObject(src.upgrades)) {
+    out.upgrades = {};
+    for (const id of ['magnet', 'jet', 'shoes', 'double', 'shield']) {
+      const lv = src.upgrades[id];
+      if (Number.isInteger(lv) && lv >= 1 && lv <= 5) out.upgrades[id] = lv;
+    }
+  }
   if (src.lastResult === null || isPlainObject(src.lastResult)) out.lastResult = src.lastResult;
   if (typeof src.doubleTapHint === 'boolean') out.doubleTapHint = src.doubleTapHint;
   if (typeof src.createdAt === 'number' && Number.isFinite(src.createdAt)) out.createdAt = src.createdAt;
@@ -510,7 +517,7 @@ function computeStats() {
   };
 }
 
-// ── PK rooms (in memory; expiry + quick queue) ──────────────────────────────
+// ── PK rooms (in memory; 2–4 player friend rooms + 2-player quick match) ────
 const rooms = new Map();
 let pkQuickQueue = [];
 const PK_CODE_RE = /^[A-Z2-9]{4,6}$/;
@@ -518,6 +525,8 @@ const PK_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PK_ROOM_TTL = 30 * 60 * 1000;
 const PK_FINISHED_TTL = 15 * 60 * 1000;
 const PK_SIDE_TIMEOUT = 120000;
+const PK_SLOTS = ['host', 'guest', 'third', 'fourth'];
+const PK_STATES = new Set(['idle', 'run', 'jump', 'roll', 'board', 'jet', 'stumble', 'crash']);
 
 function newPkCode() {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -535,16 +544,17 @@ function cleanRooms() {
   }
   pkQuickQueue = pkQuickQueue.filter((code) => rooms.has(code));
 }
-function pkSide(body) {
+function pkSide(body, slot = 'host') {
   const playerId = String(body?.playerId || '');
   if (!PLAYER_RE.test(playerId)) return null;
   return {
+    slot,
     playerId,
     name: sanitizeName(body.name) || defaultCourierName(playerId),
     character: token(body.character, 'melody') || 'melody',
     board: token(body.board, 'core0') || 'core0',
     flight: token(body.flight, 'core0') || 'core0',
-    progress: { score: 0, meters: 0, at: 0 },
+    progress: { score: 0, meters: 0, state: 'idle', lane: 0, y: 0, at: 0 },
     score: null,
     meters: null,
     done: false,
@@ -554,7 +564,7 @@ function pkSide(body) {
 }
 function resetPkSide(side) {
   if (!side) return;
-  side.progress = { score: 0, meters: 0, at: 0 };
+  side.progress = { score: 0, meters: 0, state: 'idle', lane: 0, y: 0, at: 0 };
   side.score = null;
   side.meters = null;
   side.done = false;
@@ -564,6 +574,7 @@ function resetPkSide(side) {
 function pkSideView(side) {
   if (!side) return null;
   return {
+    slot: side.slot,
     playerId: side.playerId,
     name: side.name,
     character: side.character,
@@ -577,9 +588,7 @@ function pkSideView(side) {
 }
 function pkMember(room, playerId) {
   if (!room || !playerId) return null;
-  if (room.host?.playerId === playerId) return 'host';
-  if (room.guest?.playerId === playerId) return 'guest';
-  return null;
+  return room.members.find((m) => m.playerId === playerId) || null;
 }
 function pkRoomByPlayer(playerId) {
   cleanRooms();
@@ -589,48 +598,85 @@ function pkRoomByPlayer(playerId) {
   }
   return null;
 }
-function applyPkTimeout(room) {
-  if (!room || room.status !== 'racing' || !room.guest) return;
-  const hostDone = room.host.done;
-  const guestDone = room.guest.done;
-  if (hostDone === guestDone) return;
-  const doneSide = hostDone ? 'host' : 'guest';
-  const done = room[doneSide];
-  if (done.scoreAt && Date.now() - done.scoreAt > PK_SIDE_TIMEOUT) {
-    room.status = 'finished';
-    room.winner = doneSide;
-    room.reason = 'timeout';
-    room.finishedAt = Date.now();
-    room.updatedAt = Date.now();
+function nextPkSlot(room) {
+  const allowed = PK_SLOTS.slice(0, room.maxPlayers);
+  const used = new Set(room.members.map((m) => m.slot));
+  return allowed.find((slot) => !used.has(slot)) || null;
+}
+function finalizePkRoom(room, reason) {
+  room.status = 'finished';
+  room.finishedAt = Date.now();
+  room.reason = reason;
+  room.updatedAt = Date.now();
+  const done = room.members.filter((m) => m.done).sort((a, b) => b.score - a.score || b.meters - a.meters || a.scoreAt - b.scoreAt);
+  const undone = room.members.filter((m) => !m.done).sort((a, b) => (b.progress?.meters || 0) - (a.progress?.meters || 0));
+  const ordered = [...done, ...undone];
+  room.ranking = ordered.map((m, i) => ({
+    slot: m.slot, playerId: m.playerId, name: m.name, character: m.character,
+    score: m.score, meters: m.meters, done: m.done, rank: i + 1,
+  }));
+  if (room.members.length === 2) {
+    const a = room.members[0];
+    const b = room.members[1];
+    if (a.done && b.done) {
+      const diff = a.score - b.score;
+      const mdiff = a.meters - b.meters;
+      room.winner = diff > 0 ? a.slot : diff < 0 ? b.slot : mdiff > 0 ? a.slot : mdiff < 0 ? b.slot : 'draw';
+    } else {
+      room.winner = a.done ? a.slot : b.done ? b.slot : 'draw';
+    }
+  } else {
+    const top = room.ranking[0];
+    const second = room.ranking[1];
+    if (top && second && top.done && second.done && top.score === second.score && top.meters === second.meters) room.winner = 'draw';
+    else room.winner = top?.slot || 'draw';
   }
+}
+function applyPkTimeout(room) {
+  if (!room || room.status !== 'racing' || room.members.length < 2) return;
+  const done = room.members.filter((m) => m.done);
+  if (!done.length || done.length === room.members.length) return;
+  const latestDone = Math.max(...done.map((m) => m.scoreAt || 0));
+  if (latestDone && Date.now() - latestDone > PK_SIDE_TIMEOUT) finalizePkRoom(room, 'timeout');
 }
 function pkView(room, playerId) {
   applyPkTimeout(room);
+  const views = room.members.map(pkSideView);
+  const host = views.find((v) => v.slot === 'host') || null;
+  const guest = views.find((v) => v.slot === 'guest') || null;
+  const me = pkMember(room, playerId);
   return {
     code: room.code,
     mode: room.mode,
+    maxPlayers: room.maxPlayers,
+    minPlayers: 2,
     status: room.status,
     seed: room.seed,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
-    host: pkSideView(room.host),
-    guest: pkSideView(room.guest),
+    members: views,
+    host,
+    guest,
     winner: room.winner || null,
     reason: room.reason || null,
-    you: pkMember(room, playerId),
+    ranking: room.ranking || null,
+    you: me?.slot || null,
   };
 }
-function createPkRoom(mode, side) {
+function createPkRoom(mode, side, maxPlayers = 2) {
   const code = newPkCode();
+  const hostSide = { ...side, slot: 'host' };
+  resetPkSide(hostSide);
   const room = {
     code,
     mode,
+    maxPlayers: mode === 'quick' ? 2 : maxPlayers === 4 ? 4 : 2,
     seed: Math.floor(Math.random() * 0xffffffff) >>> 0,
     status: 'waiting',
-    host: side,
-    guest: null,
+    members: [hostSide],
     winner: null,
     reason: null,
+    ranking: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: 0,
@@ -833,7 +879,7 @@ async function handleApi(req, res, url) {
     const existing = pkRoomByPlayer(side.playerId);
     if (existing) {
       const r = existing.room;
-      const reusableWait = r.status === 'waiting' && !r.guest && r.host.playerId === side.playerId && (r.mode === 'friend' || r.mode === 'quick');
+      const reusableWait = r.status === 'waiting' && r.members.length === 1 && r.members[0].playerId === side.playerId && (r.mode === 'friend' || r.mode === 'quick');
       if (reusableWait) {
         rooms.delete(r.code);
         pkQuickQueue = pkQuickQueue.filter((c) => c !== r.code);
@@ -841,7 +887,7 @@ async function handleApi(req, res, url) {
         return json(res, 409, { ok: false, error: 'already in a pk room' });
       }
     }
-    const room = createPkRoom('friend', side);
+    const room = createPkRoom('friend', side, Number(body.maxPlayers) === 4 ? 4 : 2);
     touchDaily(side.playerId);
     json(res, 200, { ok: true, room: pkView(room, side.playerId) });
     return;
@@ -856,14 +902,19 @@ async function handleApi(req, res, url) {
     const room = rooms.get(code);
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
     if (pkMember(room, side.playerId)) return json(res, 200, { ok: true, room: pkView(room, side.playerId) });
-    if (room.guest) return json(res, 409, { ok: false, error: 'room full' });
+    if (room.members.length >= room.maxPlayers) return json(res, 409, { ok: false, error: 'room full' });
     if (room.status === 'finished') return json(res, 409, { ok: false, error: 'room closed' });
-    room.guest = side;
-    room.status = 'ready';
+    if (room.status === 'racing') return json(res, 409, { ok: false, error: 'race started' });
+    const slot = nextPkSlot(room);
+    if (!slot) return json(res, 409, { ok: false, error: 'room full' });
+    const joined = { ...side, slot };
+    resetPkSide(joined);
+    room.members.push(joined);
+    room.status = room.members.length >= 2 ? 'ready' : 'waiting';
     room.updatedAt = Date.now();
     pkQuickQueue = pkQuickQueue.filter((c) => c !== code);
     touchDaily(side.playerId);
-    touchDaily(room.host.playerId);
+    touchDaily(room.members[0].playerId);
     json(res, 200, { ok: true, room: pkView(room, side.playerId) });
     return;
   }
@@ -887,8 +938,8 @@ async function handleApi(req, res, url) {
     const existing = pkRoomByPlayer(side.playerId);
     if (existing) {
       const room = existing.room;
-      if (room.mode === 'quick') return json(res, 200, { ok: true, matched: !!room.guest, room: pkView(room, side.playerId) });
-      if (room.host.playerId === side.playerId && room.status === 'waiting' && !room.guest) {
+      if (room.mode === 'quick') return json(res, 200, { ok: true, matched: room.members.length >= 2, room: pkView(room, side.playerId) });
+      if (room.members.length === 1 && room.members[0].playerId === side.playerId && room.status === 'waiting') {
         rooms.delete(room.code);
       } else {
         return json(res, 409, { ok: false, error: 'already in a pk room' });
@@ -897,22 +948,24 @@ async function handleApi(req, res, url) {
     let partnerCode = null;
     for (const code of pkQuickQueue) {
       const r = rooms.get(code);
-      if (r && r.mode === 'quick' && r.status === 'waiting' && !r.guest && r.host.playerId !== side.playerId) {
+      if (r && r.mode === 'quick' && r.status === 'waiting' && r.members.length === 1 && r.members[0].playerId !== side.playerId) {
         partnerCode = code;
         break;
       }
     }
     if (partnerCode) {
       const room = rooms.get(partnerCode);
-      room.guest = side;
+      const partner = { ...side, slot: 'guest' };
+      resetPkSide(partner);
+      room.members.push(partner);
       room.status = 'ready';
       room.updatedAt = Date.now();
       pkQuickQueue = pkQuickQueue.filter((c) => c !== partnerCode);
       touchDaily(side.playerId);
-      touchDaily(room.host.playerId);
+      touchDaily(room.members[0].playerId);
       return json(res, 200, { ok: true, matched: true, room: pkView(room, side.playerId) });
     }
-    const room = createPkRoom('quick', side);
+    const room = createPkRoom('quick', side, 2);
     pkQuickQueue.push(room.code);
     touchDaily(side.playerId);
     json(res, 200, { ok: true, matched: false, room: pkView(room, side.playerId) });
@@ -926,15 +979,18 @@ async function handleApi(req, res, url) {
     if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
     const room = rooms.get(code);
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
-    const member = pkMember(room, playerId);
-    if (!member) return json(res, 403, { ok: false, error: 'not a member' });
-    if (!room.guest) return json(res, 409, { ok: false, error: 'waiting for opponent' });
+    const side = pkMember(room, playerId);
+    if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    if (room.members.length < 2) return json(res, 409, { ok: false, error: 'waiting for opponent' });
     const score = intIn(body.score, 0, 500000);
     const meters = intIn(body.meters, 0, 100000);
     if (score == null || meters == null) return json(res, 400, { ok: false, error: 'invalid progress payload' });
-    const side = room[member];
     if (!side.done) {
-      side.progress = { score, meters, at: Date.now() };
+      const state = PK_STATES.has(String(body.state)) ? String(body.state) : 'run';
+      const lane = intIn(body.lane ?? 0, -1, 1) ?? 0;
+      const yRaw = Number(body.y);
+      const y = Number.isFinite(yRaw) ? Math.max(0, Math.min(60, Math.round(yRaw * 100) / 100)) : 0;
+      side.progress = { score, meters, state, lane, y, at: Date.now() };
       if (room.status === 'ready') room.status = 'racing';
       room.updatedAt = Date.now();
     }
@@ -949,16 +1005,15 @@ async function handleApi(req, res, url) {
     if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
     const room = rooms.get(code);
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
-    const member = pkMember(room, playerId);
-    if (!member) return json(res, 403, { ok: false, error: 'not a member' });
-    if (!room.guest) return json(res, 409, { ok: false, error: 'waiting for opponent' });
+    const side = pkMember(room, playerId);
+    if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    if (room.members.length < 2) return json(res, 409, { ok: false, error: 'waiting for opponent' });
     const score = intIn(body.score, 0, 500000);
     const meters = intIn(body.meters, 0, 100000);
     const coins = intIn(body.coins ?? 0, 0, 50000);
     const bonus = intIn(body.bonus ?? 0, 0, 200000);
     if (score == null || meters == null || coins == null || bonus == null) return json(res, 400, { ok: false, error: 'invalid score payload' });
     if (score > 140 * meters + 5000) return json(res, 422, { ok: false, error: 'score exceeds plausible limit for distance' });
-    const side = room[member];
     if (side.done) return json(res, 200, { ok: true, duplicate: true, room: pkView(room, playerId) });
     side.score = score;
     side.meters = meters;
@@ -968,16 +1023,11 @@ async function handleApi(req, res, url) {
     if (body.character) side.character = token(body.character, side.character) || side.character;
     if (body.board) side.board = token(body.board, side.board) || side.board;
     if (body.flight) side.flight = token(body.flight, side.flight) || side.flight;
-    side.progress = { score, meters, at: side.scoreAt };
+    side.progress = { score, meters, state: 'run', lane: 0, y: 0, at: side.scoreAt };
     if (room.status === 'ready') room.status = 'racing';
     room.updatedAt = Date.now();
-    if (room.host.done && room.guest.done) {
-      room.status = 'finished';
-      room.finishedAt = Date.now();
-      room.reason = 'score';
-      const sdiff = room.host.score - room.guest.score;
-      const mdiff = room.host.meters - room.guest.meters;
-      room.winner = sdiff > 0 ? 'host' : sdiff < 0 ? 'guest' : mdiff > 0 ? 'host' : mdiff < 0 ? 'guest' : 'draw';
+    if (room.members.every((m) => m.done)) {
+      finalizePkRoom(room, 'score');
       bumpCounter('pk_matches');
       touchDailyPk();
     }
@@ -993,13 +1043,13 @@ async function handleApi(req, res, url) {
     const room = rooms.get(code);
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
     if (!pkMember(room, playerId)) return json(res, 403, { ok: false, error: 'not a member' });
-    if (!room.guest) return json(res, 409, { ok: false, error: 'waiting for opponent' });
-    resetPkSide(room.host);
-    resetPkSide(room.guest);
+    if (room.members.length < 2) return json(res, 409, { ok: false, error: 'waiting for opponent' });
+    for (const m of room.members) resetPkSide(m);
     room.seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     room.status = 'ready';
     room.winner = null;
     room.reason = null;
+    room.ranking = null;
     room.finishedAt = 0;
     room.updatedAt = Date.now();
     json(res, 200, { ok: true, room: pkView(room, playerId) });
@@ -1013,21 +1063,27 @@ async function handleApi(req, res, url) {
     if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
     const room = rooms.get(code);
     if (!room) return json(res, 200, { ok: true, closed: true });
-    const member = pkMember(room, playerId);
-    if (!member) return json(res, 403, { ok: false, error: 'not a member' });
-    if (room.mode === 'quick' || member === 'host') {
+    const side = pkMember(room, playerId);
+    if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    const wasHost = side.slot === 'host';
+    const closeRoom = room.mode === 'quick' || room.members.length <= 1 || (wasHost && room.maxPlayers <= 2);
+    if (closeRoom) {
       rooms.delete(code);
       pkQuickQueue = pkQuickQueue.filter((c) => c !== code);
       return json(res, 200, { ok: true, closed: true });
     }
-    room.guest = null;
-    room.status = 'waiting';
-    resetPkSide(room.host);
-    room.winner = null;
-    room.reason = null;
-    room.finishedAt = 0;
+    room.members = room.members.filter((m) => m.playerId !== playerId);
+    if (wasHost && room.members.length) room.members[0].slot = 'host';
+    if (room.members.length < 2) {
+      room.status = 'waiting';
+      room.winner = null;
+      room.reason = null;
+      room.ranking = null;
+      room.finishedAt = 0;
+      for (const m of room.members) resetPkSide(m);
+    }
     room.updatedAt = Date.now();
-    json(res, 200, { ok: true, closed: false, room: pkView(room, playerId) });
+    json(res, 200, { ok: true, closed: false, room: pkView(room, room.members[0]?.playerId) });
     return;
   }
   if (path === '/api/leaderboard' && req.method === 'GET') {

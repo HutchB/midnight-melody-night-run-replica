@@ -1,0 +1,160 @@
+{
+  "checks": [
+    {
+      "name": "SQLite server boots for v2.3",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "4-player room created with maxPlayers=4",
+      "pass": true,
+      "detail": "{'code': 'U3DMP', 'max': 4}"
+    },
+    {
+      "name": "2nd player joins 4p room -> ready (2 min)",
+      "pass": true,
+      "detail": "ready"
+    },
+    {
+      "name": "4 players can share one 4p room",
+      "pass": true,
+      "detail": "['host', 'guest', 'third', 'fourth']"
+    },
+    {
+      "name": "5th player rejected (room full)",
+      "pass": true,
+      "detail": "{'status': 409, 'error': 'room full'}"
+    },
+    {
+      "name": "progress stores run state / lane / y for spectator sync",
+      "pass": true,
+      "detail": "{'guest': {'score': 120, 'meters': 130, 'state': 'roll', 'lane': 1, 'y': 0.2, 'at': 1797497752042}, 'third': {'score': 260, 'meters': 220, 'state': 'jet', 'lane': -1, 'y': 3.4, 'at': 1797497752044}}"
+    },
+    {
+      "name": "invalid state/lane/y sanitized on progress",
+      "pass": true,
+      "detail": "{'score': 1, 'meters': 1, 'state': 'run', 'lane': 0, 'y': 60, 'at': 1797497752046}"
+    },
+    {
+      "name": "multi PK waits until every member finishes",
+      "pass": true,
+      "detail": "{'status': 'racing', 'done': [True, True, True, False]}"
+    },
+    {
+      "name": "4-player finalize ranking + winner",
+      "pass": true,
+      "detail": "[(1, '小美', 1600), (2, '阿强', 1200), (3, '房主甲', 1000), (4, '夜莺', 900)]"
+    },
+    {
+      "name": "4-player rematch resets all members + new seed",
+      "pass": true,
+      "detail": "{'status': 'ready', 'seedChanged': True}"
+    },
+    {
+      "name": "host leaving 4p room promotes next player (room kept)",
+      "pass": true,
+      "detail": "{'closed': False, 'host': 'p-v23-guest-1'}"
+    },
+    {
+      "name": "4p room keeps others after more leaves",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "server save sanitizes upgrade levels (1..5 whitelist)",
+      "pass": true,
+      "detail": "{'magnet': 3, 'jet': 5, 'shoes': 1}"
+    },
+    {
+      "name": "equipment items tab shows 5 upgrade cards",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "buying magnet upgrade raises level, deducts coins and boosts magnet effect",
+      "pass": true,
+      "detail": "{'delta': 0.75, 'balance': 4880, 'card': 'MAGNET Lv.2 / 5 磁铁  当前 12.75s · 下一级 13.5s  每级 +0.75 秒吸附时长 强化 · 240 星币'}"
+    },
+    {
+      "name": "max level upgrade (Lv.5) disables button and stacks +2.4s shoes effect",
+      "pass": true,
+      "detail": "{'delta': 2.4, 'btn': '已满级'}"
+    },
+    {
+      "name": "insufficient funds keeps level and shows shortfall toast",
+      "pass": true,
+      "detail": "还差 140 枚星币"
+    },
+    {
+      "name": "upgrades persist locally and sync to cloud save",
+      "pass": true,
+      "detail": "{'cloud': {'magnet': 2, 'shoes': 5}, 'local': {'magnet': 2, 'shoes': 5}}"
+    },
+    {
+      "name": "PK lobby offers 2/4 player room selector",
+      "pass": true,
+      "detail": "创建 4 人房"
+    },
+    {
+      "name": "UI shows 3/4 players joined with placeholders + 4p ready status",
+      "pass": true,
+      "detail": "已就位 3/4 人 · 可开跑或继续等人 路线种子 1MK1JC5 · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+    },
+    {
+      "name": "UI ready shows 4 players + same seed",
+      "pass": true,
+      "detail": "4 人已就位 · 同一张地图 路线种子 1MK1JC5 · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+    },
+    {
+      "name": "4p HUD lists rivals, stays slim at top",
+      "pass": true,
+      "detail": "{'box': {'x': 647.5, 'y': 12, 'width': 144.9, 'height': 22.5}, 'text': 'PK 你 0m VS 小美 0m 阿强 0m 夜莺 0m'}"
+    },
+    {
+      "name": "after finishing early, spectator view auto-opens and syncs rivals run states",
+      "pass": true,
+      "detail": "{'lanes': 4, 'states': ['roll', 'jet', 'jump']}"
+    },
+    {
+      "name": "4-player result shows full ranking, my row and placement",
+      "pass": true,
+      "detail": "MULTI PK RESULT · 按终点分数判定（同分看距离） 第 4 名 1 小美 900 分 · 300 m 2 阿强 800 分 · 280 m 3 夜莺 700 分 · 260 m 4 车手BXA2 你 11 分 · 16 m"
+    },
+    {
+      "name": "in-run HUD hidden during spectator/result",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile ready panel fits viewport",
+      "pass": true,
+      "detail": "367"
+    },
+    {
+      "name": "mobile PK HUD is compact sky strip, not covering horizon/road",
+      "pass": true,
+      "detail": "{'x': 120.1, 'y': 56, 'width': 149.8, 'height': 20.5}"
+    },
+    {
+      "name": "mobile toasts moved to bottom-left above ability button",
+      "pass": true,
+      "detail": "{'x': 13.9, 'y': 669.1, 'width': 123.1, 'height': 24.1}"
+    },
+    {
+      "name": "mobile voice caption moved off center road",
+      "pass": true,
+      "detail": "{'x': 10, 'y': 701.5, 'width': 241.8, 'height': 56.5}"
+    },
+    {
+      "name": "mobile toast and voice caption do not overlap",
+      "pass": true,
+      "detail": "{'toastBottom': 693.2, 'voiceTop': 701.5}"
+    },
+    {
+      "name": "no console/page errors during v2.3 flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

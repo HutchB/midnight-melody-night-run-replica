@@ -1,10 +1,10 @@
-# 霓虹夜跑 · Midnight Melody（复刻 + v2.1 夜跑俱乐部 + v2.2 在线/PK/云存档）
+# 霓虹夜跑 · Midnight Melody（复刻 + v2.1 夜跑俱乐部 + v2.2 在线/PK/云存档 + v2.3 多人 PK/道具强化）
 
-对公开站点 <https://midnight-melody-night-run.jaoz9657.chatgpt.site/> 的取证式本地复刻，并在其上完成 **v2.1 夜跑俱乐部扩展**（10 名角色、10 块属性滑板、10 台属性飞行器、12 项道具/彩蛋图鉴、全服共享排行榜、4 套场景主题、滑板双击与 4 种港式彩蛋）与 **v2.2 在线扩展**（实时在线人数/统计、好友/随机匹配 PK 对战、SQLite 服务器存档同步）。
+对公开站点 <https://midnight-melody-night-run.jaoz9657.chatgpt.site/> 的取证式本地复刻，并在其上完成 **v2.1 夜跑俱乐部扩展**（10 名角色、10 块属性滑板、10 台属性飞行器、12 项道具/彩蛋图鉴、全服共享排行榜、4 套场景主题、滑板双击与 4 种港式彩蛋）、**v2.2 在线扩展**（实时在线人数/统计、好友/随机匹配 PK 对战、SQLite 服务器存档同步）与 **v2.3 玩法升级**（2–4 人好友房多人 PK、实时赛道观战、道具永久强化 Lv.1–5、移动端局内 HUD/字幕/提示防遮挡优化）。
 
 原版 29 个资源与 `mirror/` 证据树保持逐字节不变；扩展通过确定性桥接 + 独立 `mod/` 模块 + `server.mjs` 排行榜 API 实现，随时可回到纯原版。
 
-**当前角色与语音状态**：9 名新角色均为「同骨架换色 + 烘焙 3D 配件」（共 74 个配件，含丸仔鱼蛋碗帽）；Blender 从零建模实验（丸仔与 4 个新候选）已归档在 `build/candidates/`、`screenshots/candidates/`，当前运行时仍用配件版角色以保证原版表情/动画兼容。语音为 10 角色 × 5 事件共 50 条标准普通话神经语音（Edge TTS，无需 API Key），详见 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md) 与 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
+**当前角色与语音状态**：共 **13 名可玩角色** —— 原版 Melody + 9 名「同骨架换色 + 烘焙 3D 配件」角色（共 74 个配件，丸仔为配件版），以及 3 名已接入的 Blender 从零建模角色（豆包 / 豆奶 / 鲸鱼娘，`custom: true`，各自 151 骨骼 + 内嵌 2D 表情贴图）；第 4 个候选「鲸鱼娘·大肥鱼摸鱼版」仍归档在 `build/candidates/` 与 `screenshots/candidates/` 供挑选。语音为 **13 角色 × 5 事件共 65 条**标准普通话神经语音（Edge TTS，无需 API Key），详见 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md) 与 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
 
 **公网地址（ZCode Sites 托管）**：<https://midnight-melody-run-2sj6.zai.site>。页面仍带 `noindex,nofollow`；排行榜、在线统计与云端存档保存在云端实例的 SQLite 文件（位于临时 `$DATA_DIR`），实例重启/回收后会清零（见「公网部署」与「SQLite 存储建议」）。
 
@@ -12,7 +12,7 @@
 
 ## 界面预览
 
-| 主菜单（角色 / 装备 / 主题 / 排行） | 10 名夜跑角色（按需载入 3D 造型） |
+| 主菜单（角色 / 装备 / 主题 / 排行） | 13 名夜跑角色（按需载入 3D 造型） |
 | --- | --- |
 | ![v2.1 主菜单](screenshots/v21/01-menu.png) | ![角色](screenshots/v21/02-characters.png) |
 | **装备库 · 10 滑板 / 10 飞行器 / 道具** | **全服共享排行榜（真实双玩家）** |
@@ -20,7 +20,13 @@
 | **道具 / 彩蛋图鉴（12 项）** | **跑酷 · 午夜黑膠开局护盾 + 角色拖尾** |
 | ![道具](screenshots/v21/05-equipment-items.png) | ![跑酷](screenshots/v21/06-play-vinyl-shield.png) |
 
-更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（换色角色烘焙 3D 配件实拍）、`screenshots/v22/`（实时统计、PK 大厅/就绪/局内 HUD/结果）、`screenshots/candidates/`（Blender 候选模型实验渲染）与 `screenshots/v21-mobile-*.png`（移动端）。
+更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（换色角色烘焙 3D 配件实拍）、`screenshots/v22/`（实时统计、PK 大厅/就绪/局内 HUD/结果）、`screenshots/v23/`（4 人 PK 大厅/局内紧凑 HUD/实时赛道观战/排名/道具强化/移动端防遮挡）、`screenshots/candidates/`（Blender 候选模型实验渲染）与 `screenshots/v21-mobile-*.png`（移动端）。
+
+| **4 人 PK 实时赛道观战** | **多人 PK 结算排名** | **道具永久强化 Lv.1–5** |
+| --- | --- | --- |
+| ![观战](screenshots/v23/04-pk-spectate.png) | ![多人结算](screenshots/v23/05-pk-4p-result.png) | ![强化](screenshots/v23/01-upgrades.png) |
+| **移动端局内 PK 紧凑 HUD + 提示/字幕移出道路** | **移动端 4 人 PK 面板** | **道具强化与云雾/角色同屏** |
+| ![移动端 HUD](screenshots/v23/07-mobile-pk-hud.png) | ![移动端面板](screenshots/v23/06-mobile-pk-ready.png) | ![四人大厅](screenshots/v23/02-pk-4p-ready.png) |
 
 ## 快速开始
 
@@ -43,31 +49,34 @@ npm run qa                 # 原版 35 项全流程回归（生产入口，DOM �
 npm run qa:prod            # 生产安全与功能验收 53 项（CSP/封禁路径/限流/无调试全局/UI/5 事件语音/共享榜）
 npm run qa:v21             # v2.1 功能 51 项检查（MM_QA 隔离服务器 + /qa.html + 双玩家共享榜 + 3D 配件）
 npm run qa:v22             # v2.2 功能 56 项验收（SQLite 云存档/在线统计/PK 房间与快速匹配/双人 PK UI）
+npm run qa:v23             # v2.3 功能 31 项验收（2–4 人 PK/观战赛道/道具强化/移动端防遮挡几何断言）
 npm run qa:mobile          # 移动端 390×844 截图走查（MM_QA 隔离服务器）
 npm run build              # 仅重建开发用 assets/index-Dee0T0XJ.v2.js
 npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
 npm run build:accessories  # 向 9 个角色 GLB 烘焙 74 个 3D 造型配件（纯 Python，可重复执行）
 npm run build:wonton3d     # 实验归档：用本地 Blender 生成丸仔新模型到 tools/_tmp/candidates（不覆盖游戏模型）
-npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角色语音（需 pip install edge-tts，无需 API Key）
+npm run voices:generate    # 用 edge-tts 重新生成 65 条标准普通话角色语音（需 pip install edge-tts，无需 API Key）
 ```
 
-> 语音说明：当前 50 条语音由免费 `edge-tts` 标准普通话神经语音生成（无 API Key、仓库无密钥）；更早的 Kitta Audio 20 条粤语/普通话混合版本已由 5 事件标准普通话版替代（生成脚本保留在历史记录中，若需换回可接入外部 TTS 服务）。页面只加载已生成的 `assets/voice-*.mp3`，服务器仅白名单放行 `.mp3`。
+> 语音说明：当前 65 条语音（13 角色 × start/finish/board/egg/poke）由免费 `edge-tts` 标准普通话神经语音生成（无 API Key、仓库无密钥）；更早的 Kitta Audio 20 条粤语/普通话混合版本已由 5 事件标准普通话版替代（生成脚本保留在历史记录中，若需换回可接入外部 TTS 服务）。页面只加载已生成的 `assets/voice-*.mp3`，服务器仅白名单放行 `.mp3`。
 
 ## v2.1 新增内容
 
-### 10 名角色（不同被动 / 提示音 / 拖尾 / HUD / 真人语音 / 3D 配件）
-大王 Melody（花意：洋紫荆 +5/朵）、月白（飞行 +1.8s、吸附 +25%）、丸仔（护盾 +4s、冷却 −2s）、茶茶（每 10 币 +1、宝箱 +15%、彩蛋 ×1.5）、红Van（双倍 +4s）、星仔（磁铁 +3s、吸附 +15%）、蛋挞（宝箱 +20%）、叮叮（踉跄 −35%、冷却 −1s）、糖水（多 1 杯彩蛋、彩蛋 ×1.25）、夜莺（正拍/擦身额外 +10 分）。
+### 13 名角色（不同被动 / 提示音 / 拖尾 / HUD / 语音 / 3D 造型）
+原版 10 名：大王 Melody（花意：洋紫荆 +5/朵）、月白（飞行 +1.8s、吸附 +25%）、丸仔（护盾 +4s、冷却 −2s）、茶茶（每 10 币 +1、宝箱 +15%、彩蛋 ×1.5）、红Van（双倍 +4s）、星仔（磁铁 +3s、吸附 +15%）、蛋挞（宝箱 +20%）、叮叮（踉跄 −35%、冷却 −1s）、糖水（多 1 杯彩蛋、彩蛋 ×1.25）、夜莺（正拍/擦身额外 +10 分）。
+新增 3 名 Blender 独立建模角色：豆包（磁铁 +2s、每 15 币 +1）、豆奶（护盾 +3s、彩蛋 ×1.2）、鲸鱼娘（飞行 +1s、空中吸附 +20%、踉跄 −20%）。
 
 - 每名角色独立 3D 模型（`assets/char-*.glb`）、头像、专属 WebAudio 音色包、拖尾粒子与 HUD 主色；3D 造型按需加载，启动时仍只加载原版 2 个 rig。
 - **9 名换色角色共 74 个烘焙 3D 造型配件**：`scripts/add-accessories.py` 给 9 名角色分别烘焙了挂在 `head` / `chest` 骨骼上的独立 3D 网格，随原版程序化动作一起运动 —— 月白（金色光环 + 冰蓝双翼）、丸仔（鱼蛋碗帽 + 筷子 + 鱼蛋）、茶茶（珍珠奶茶背包 + 茶叶发夹）、红Van（红Van司机帽 + 红色小巴背包）、星仔（星环 + 侧星 + 彗星拖尾）、蛋挞（鸡蛋仔帽 + 奶油 + 黄油）、叮叮（金色电车铃帽 + 电车路线牌）、糖水（糖水杯帽 + 芒果 + 勺子）、夜莺（紫羽冠 + 渐变羽翼）。这些是真正写入 GLB 的 3D 网格与 PBR 材质，不只是贴图换色。
-- **角色语音（50 条标准普通话神经语音）**：10 名角色 × 5 事件（`start` 起跑 / `finish` 冲线 / `board` 滑板 / `egg` 彩蛋 / `poke` 互动），共 50 条 MP3（约 1.0 MB，`assets/voice-<角色>-<事件>.mp3`），由 `scripts/generate-voices.py` 通过免费 `edge-tts` 生成（无需 API Key、仓库无密钥）。起跑/切换角色/冲线/开滑板/拾蛋自动播放并显示字幕声波；角色面板提供 5 个试听按钮与「互动一下」头像弹跳动画；低优先级语音带节流避免打断。
-- **Blender 实验建模（已归档，未在当前运行时启用）**：已用便携 Blender 4.5.4 从零构建丸仔实验模型与 4 个新候选（豆包娘、豆奶龙、鲸鱼娘女仆/大肥鱼摸鱼版），产物在 `build/candidates/`、预览在 `screenshots/candidates/`，记录见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md) 与 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md)。当前运行时已把丸仔恢复为配件版模型，保持原版表情/动作兼容；候选是否接入待你挑选。
-- **说明**：当前 9 名新角色仍是原骨架换色 + 烘焙 3D 配件 + 新人设/被动/音色/语音/拖尾；Blender 全新全身模型已验证可跑通，如需正式接入候选角色可继续。
+- **角色语音（65 条标准普通话神经语音）**：13 名角色 × 5 事件（`start` 起跑 / `finish` 冲线 / `board` 滑板 / `egg` 彩蛋 / `poke` 互动），共 65 条 MP3（`assets/voice-<角色>-<事件>.mp3`），由 `scripts/generate-voices.py` 通过免费 `edge-tts` 生成（无需 API Key、仓库无密钥）。起跑/切换角色/冲线/开滑板/拾蛋自动播放并显示字幕声波；角色面板提供 5 个试听按钮与「互动一下」头像弹跳动画；低优先级语音带节流避免打断。局内语音字幕与提示气泡已移到左下安全区（见 v2.3），不再遮挡道路中心与角色。
+- **Blender 独立建模角色（3 名已接入）**：已用便携 Blender 4.5.4 从零构建 4 个新角色候选（豆包娘、豆奶龙、鲸鱼娘女仆版、鲸鱼娘大肥鱼摸鱼版），其中豆包、豆奶、鲸鱼娘已作为 `custom: true` 角色接入游戏（独立 GLB `assets/char-{doubao,dounailong,whalegirl}.glb`、2D 表情贴图、5 事件语音、专属被动与拖尾）；第 4 个候选「大肥鱼摸鱼版」仍归档在 `build/candidates/`、`screenshots/candidates/` 供挑选。丸仔已恢复为 9 角色配件版模型，保持原版表情/动作兼容。记录见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md) 与 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md)。
+- **说明**：10 名原版/换色角色为原骨架 + 烘焙 3D 配件 + 新人设/被动/音色/语音/拖尾；3 名新角色为 Blender 从零全身模型（151 骨骼、程序化动作兼容）并已接入阵容。
 
 ### 10 块滑板 + 10 台飞行器 + 12 项道具/彩蛋
 - 每件装备都有属性加成并与角色被动叠加；在「装备」面板用星币购买/装备（原版 4 板 / 2 飞行器沿用核心存档，新增 6 板 / 8 飞行器独立拥有）。
 - 滑板：护盾、冷却、喷气、每 N 币 +1、开局自动护盾、金币结算 %；飞行器：飞行时长、高空吸附范围、落地无敌、金币结算 %。
 - 新增彩蛋：菠萝油 +18、鸡蛋仔 +20（与柠檬茶 +12、零卡拿铁 +24 合计 4 种，每局按角色投放 4–5 杯）；「装备 → 道具 / 彩蛋」实时列出当前配装的有效数值。
+- **道具永久强化（v2.3）**：磁铁 / 喷气飞行 / 超级跑鞋 / 双倍积分 / 滑板护盾可在「装备 → 道具 / 彩蛋」用星币升到 Lv.5，逐级增加持续时间并与角色 / 滑板 / 飞行器加成直接叠加；进度随 localStorage + 云端存档同步。
 - 叠加示例：月白 + 火箭布丁 + 星月鳳凰 = 9.6 + 1.8 + 1.6 + 3.0 = **16.0 秒**飞行；叮叮 + 雨夜渡輪 = 冷却 8 − 1 − 2 = **5 秒**。
 
 ### 全服共享排行榜（真实多人，不是本地假对手）
@@ -115,6 +124,40 @@ npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角�
 - 表结构：`players(id,name,created_at,updated_at)`、`runs(player_id,run_id,...,score,meters,coins,bonus,week,ts,date)`（索引 week/character/score、ts）、`saves(player_id,rev,updated_at,core_json,meta_json)`、`daily_stats(day,player_id)`、`daily_counters(day,runs,pk_matches)`、`counters(key,value)`；旧 `leaderboard.json` 首次启动自动迁移导入。
 - **重要边界**：SQLite 解决的是服务器端一致性/查询/事务问题，**不会让 ZCode 的临时盘变成持久盘**。当前 ZCode 单实例的 `$DATA_DIR` 在实例重启/回收后清空，SQLite 文件也会一起丢；要真正永久保存，需要：① 挂载持久化卷/磁盘；或 ② 换成托管数据库（Turso/libSQL、Postgres、Supabase 等）并配置 `DATABASE_URL` 类密钥；或 ③ 定时把 SQLite 备份到对象存储。当前代码已把存储封装在 `server.mjs` 的 DB 函数里，未来切托管库改动集中。
 
+## v2.3 新功能：2–4 人 PK / 实时观战 / 道具强化 / 移动端防遮挡
+
+### 多人 PK（2–4 人好友房）
+- PK 大厅新增 **2 人房 / 4 人房** 选择：2 人房为经典 1v1；4 人房最多 4 名玩家（`host / guest / third / fourth`）使用同一路线种子同图竞速。2 人即可点「开始 PK」，其余好友在开跑前可继续加入；第 5 人返回 409 `room full`。随机匹配保持 1v1。
+- 4 人房房主离开时自动把下一位玩家提升为房主并保留房间；只剩 1 人时回到等待。2 人好友房房主离开仍关闭房间（兼容旧逻辑）。
+- 全部成员都提交成绩后才结算并生成 `ranking`（按分数 → 距离 → 提交时间）；2 人房继续返回 `winner: 'host'|'guest'|'draw'` 兼容旧客户端/测试，多人房 `winner` 为首位 slot。
+- 服务端 `POST /api/pk/room` 新增可选 `maxPlayers: 2 | 4`；`GET /api/pk/room` 返回 `members[]`（含各成员进度）以及兼容字段 `host / guest / you / winner / ranking`。
+
+### 实时赛道与观战
+- `POST /api/pk/progress` 新增上报 `state`（`run/jump/roll/jet/stumble`）、`lane`（-1..1）、`y`（0..60），服务端清洗后存入每个成员 `progress`。
+- 客户端 PK 面板竞速时显示 **LIVE TRACK 实时赛道**：每位玩家一条跑道，头像位置随米数平滑移动，并实时反应翻滚 / 跳跃 / 喷气 / 踉跄状态；自己完成后自动弹出 **观战视图**（`SPECTATE · 观战画面同步`），同步其他玩家的跑酷进度与动作。
+- 结算后显示 2 人对比卡或 4 人完整排名（名次徽章、头像、昵称、分数、距离、你的高亮行），支持再来一局（重置所有成员并换新 seed）/ 离开；全部完成后结果面板自动弹出。
+
+### 道具属性升级
+- 5 种局内道具可永久升级（`meta.upgrades`，Lv.1–Lv.5，星币消耗递增）：
+
+| 道具 | 基础 | 每级提升 | 升到 Lv.5 总加成 | 升级费用（Lv.1→5） |
+| --- | --- | --- | --- | --- |
+| 磁铁 | 12s | +0.75s | +3.0s | 120 / 240 / 420 / 680 |
+| 喷气飞行 | 9.6s | +0.5s | +2.0s | 160 / 320 / 560 / 880 |
+| 超级跑鞋 | 10s | +0.6s | +2.4s | 100 / 220 / 400 / 650 |
+| 双倍积分 | 14s | +0.9s | +3.6s | 140 / 280 / 480 / 760 |
+| 滑板护盾 | 18s | +1.0s | +4.0s | 180 / 360 / 620 / 960 |
+
+- 升级效果在 `GameplayExtension.combined()` 中并入 `magnetBonus / jetBonus / shoesBonus / doubleBonus / shieldBonus`，与角色、滑板、飞行器被动叠加；局内 `beforeCue` 与飞行时长/护盾公式直接生效。
+- 装备库「道具 / 彩蛋」页顶部新增 5 张强化卡片：等级点阵、当前/下一级秒数、费用按钮；星币不足提示差额并保留等级，满级禁用并标注「已满级」。
+- `meta.upgrades` 已纳入本地存档与云端快照同步；服务端 `sanitizeMetaSave` 只接受 5 个道具名与 1–5 整数等级。
+
+### 移动端与局内防遮挡
+- 局内 PK HUD 从原先的大胶囊改为 **超薄顶部信息条**（桌面 `top: 12px`，移动端 `top: safe-area + 56px`，高度约 20–23px，宽度受限），只显示 `PK 你 Xm VS 对手 Xm`，多人时桌面列出全部对手、手机只保留最近的一位，避免挡住天空/高架/道路中心与角色。
+- 对局内 `#mod-toasts` 与角色语音字幕从屏幕中上/底部居中移出：「对局/开场/暂停」状态下固定在**左下角技能键上方**（toast 更靠上、字幕在其下，二者不重叠），最大宽度 52–62vw；暂停页隐藏 PK HUD。
+- 修复了与黄金原版通用 `.me` 类名冲突导致的观战/排名行样式错位（改用 `.is-me`）。
+- 移动端 390×844 几何断言：PK HUD 高度 ≤34px、底部低于屏幕 25%，toast 与字幕均位于左下 `x≤24`、`y>70%`、右边界 <72% 宽度且互不重叠。
+
 ## 模型是怎么做的 / 真正的新角色需要什么
 
 **当前运行时（3D 角色）**：
@@ -149,7 +192,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角�
 | `assets/app.<hash>.js` / `.css` | `scripts/build-secure.mjs` 生成的生产包：黄金包与扩展层合并、扩展部分混淆、无 sourcemap、无调试全局；哈希文件名 + `index.html` SRI |
 | `mod/` | 扩展层源码：内容数据、存档、在线榜客户端、角色音色、主题、被动玩法、2D 粒子、UI；生产环境不直接提供这些源码文件 |
 | `assets/char-{moonwing,wonton,chacha,redvan,star,eggtart,dingding,tongsu,nightingale}.glb` | `scripts/build-characters.py` 生成的同骨架换色 GLB，再由 `scripts/add-accessories.py` 烘焙 74 个 3D 造型配件（骨骼子节点） |
-| `assets/avatar-*.webp`、`assets/voice-*.mp3` | 10 张角色头像；50 条标准普通话角色语音（10 角色 × start/finish/board/egg/poke），由 `scripts/generate-voices.py`（edge-tts）产出 |
+| `assets/avatar-*.webp`、`assets/voice-*.mp3` | 13 张角色头像；65 条标准普通话角色语音（13 角色 × start/finish/board/egg/poke），由 `scripts/generate-voices.py`（edge-tts）产出 |
 | `build/candidates/`、`screenshots/candidates/` | Blender 全新建模实验产物（丸仔实验模型 + 豆包娘/豆奶龙/鲸鱼娘×2 候选，尚未接入运行时） |
 | `server.mjs` | 零依赖静态服务器（白名单 + CSP/安全头 + QA 隔离）+ SQLite（内置 `node:sqlite`）排行榜/云存档/在线统计/PK 房间 API + 分桶限流 |
 | `index.html` | 生产入口：去 Cloudflare 注入脚本；新增 `noindex` / `replica-of` / `description`；只加载带 SRI 的安全哈希包 |
@@ -211,7 +254,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角�
 ├── data/                           # 运行时排行榜数据（不入库，可删，生产 404）
 ├── mod/
 │   ├── app.js / main.js / main.css # 扩展入口（bootMod）/ 开发入口 / 样式源
-│   ├── content.js                  # 10 角色 / 10 滑板 / 10 飞行器 / 4 彩蛋 / 4 主题
+│   ├── content.js                  # 13 角色 / 10 滑板 / 10 飞行器 / 5 道具强化 / 4 彩蛋 / 4 主题
 │   ├── store.js                    # meta v3、装备所有权、本地回退记录、离线队列
 │   ├── online.js                   # 共享排行榜 / 统计 / 存档 / PK API 客户端
 │   ├── sync.js                     # SQLite 云存档双向同步 + 在线心跳统计
@@ -231,6 +274,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角�
 │   ├── qa-report.json              # 原版 35 项回归结果
 │   ├── v21-qa-report.json          # v2.1 51 项检查结果
 │   ├── v22-qa-report.json          # v2.2 56 项（SQLite/在线统计/PK/云存档）结果
+│   ├── v23-qa-report.json          # v2.3 31 项（多人 PK/观战/道具强化/移动端防遮挡）结果
 │   └── prod-qa-report.json         # 生产安全与功能 53 项结果
 ├── scripts/                        # runtime-build / build-secure / package-public / build-characters / add-accessories / build-new-character-blender / generate-voices / verify / make-manifest
 ├── screenshots/                    # 原版、v2、v2.1、生产验收截图 + accessories/ 3D 配件实拍 + wonton-3d/ 全新建模五视图与游戏实拍
@@ -244,6 +288,7 @@ npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角�
 - `npm run qa:prod`：生产 **53/53** 通过（SQLite 版最新构建）：真实 CSP 无绕过启动、内联脚本被拦截、`window.__MM/__MOD` 不存在、封禁路径/穿越 404、安全头与 SRI、限流 20→429、生产 UI/角色/装备/主题/全服榜/开跑、5 事件语音（切换/冲线/滑板/互动）与语音字幕/弹跳均通过，0 错误。
 - `npm run qa:v21`：v2.1 **51/51** 通过（`MM_QA=1` 隔离 + `/qa.html`，顺序单页双玩家避免 SwiftShader 多页崩溃）：10 角色加载绑定与 9 名角色 74 个烘焙 3D 配件检查、10 滑板/10 飞行器/12 道具、全部被动叠加、午夜黑膠护盾、彩蛋、双击滑板、双玩家全服榜/周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
 - `npm run qa:v22`：v2.2 **56/56** 通过（独立 4199 端口 + SQLite 临时目录）：在线人数/跑酷/今日统计/峰值、SQLite 云存档读写/409 冲突/版本递增/外部更新后新设备自动拉取并刷新、PK 好友房完整生命周期/满员/进度/双方分数/胜负/幂等/422/rematch/离开/重开、快速匹配、浏览器实时胶囊/排行榜统计卡、双浏览器 PK 面板/输入房间码/同种子开跑/PK HUD/进度/结算/结果弹窗/再来一局/邀请链接 `?pk=CODE`、0 错误。
+- `npm run qa:v23`：v2.3 **31/31** 通过（独立 4203 端口）：4 人房创建/加入/满员/进度动作状态清洗/4 人结算排名/rematch 全重置/房主离开晋级、云存档 upgrades 白名单、道具强化 UI 购买/满级/余额不足/效果叠加/云同步、4 人 PK 面板与紧凑 HUD/实时赛道观战状态同步/4 人排名结果、移动端 390×844 面板适配与 HUD/toast/字幕防遮挡几何断言、0 错误。
 - `npm run qa:mobile`：5 个悬浮按钮、10 张滑板卡、按需加载、排行榜正常，0 页面错误。
 - 全部测试使用独立端口与临时 `MM_DATA_DIR`，不影响正式 `data/midnight-melody.sqlite`。
 

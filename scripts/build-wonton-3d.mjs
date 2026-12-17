@@ -1,4 +1,6 @@
-// Rebuild the from-scratch Blender character 丸仔 (Wonton).
+// [ARCHIVED] Rebuild the experimental from-scratch Blender Wonton model.
+// The game now uses the restored recolor + baked-accessory Wonton again;
+// this script writes to tools/_tmp so it can never overwrite assets/char-wonton.glb.
 // Requires a local Blender 4.5.x (portable zip is fine); set BLENDER_BIN if it
 // is not in PATH or at the default tools/_tmp/blender location.
 import { spawnSync } from 'node:child_process';
@@ -23,7 +25,7 @@ if (!bin) {
   console.error('Blender not found. Install Blender 4.5.x or set BLENDER_BIN (see docs/WONTON_3D_MODEL.md).');
   process.exit(1);
 }
-const args = ['-b', '--python', join(root, 'scripts/build-new-character-blender.py'), '--', '--out', join(root, 'assets/char-wonton.glb')];
+const args = ['-b', '--python', join(root, 'scripts/build-new-character-blender.py'), '--', '--out', join(root, 'tools/_tmp/candidates/char-wonton-blender.glb')];
 if (process.argv.includes('--render')) args.push('--render', join(root, 'screenshots/wonton-3d'));
 const res = spawnSync(bin, args, { stdio: 'inherit', cwd: root });
 process.exit(res.status ?? 1);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paint anime-style face textures for the 4 candidate characters.
+"""Paint anime-style face textures + 8-state facial-animation atlases.
 
 The faces are drawn on a flat face-plane canvas (model units: x horizontal,
 z vertical) and then projected onto the head ellipsoid's equirectangular
@@ -7,12 +7,15 @@ texture, matching the style of the original game's portraits (large glossy
 eyes, soft blush, small nose/mouth, flush features instead of protruding
 3D eyeballs).
 
-Usage: python scripts/make-candidate-faces.py [--out tools/_tmp/candidates]
+Usage: python scripts/make-candidate-faces.py [--out tools/_tmp/candidates] [--only <id>]
+Outputs: tools/_tmp/candidates/face-<id>.png (base paint embedded in GLB),
+assets/face-<id>-<state>.png (8 runtime states for the custom riders) and
+screenshots/candidates/<id>-expressions.png (state preview sheet).
 """
 import argparse
 import math
 import os
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
+from PIL import Image, ImageDraw, ImageFilter, ImageChops, ImageFont
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -156,91 +159,155 @@ def draw_line_model(fc, layer, pts, width_units, fill, blur_units=0.0):
         fc.comp(lay, blur=fc.w(blur_units))
 
 
-def draw_eye(fc, spec, sgn):
+def draw_eye(fc, spec, sgn, eye_state="open", gaze=0.0):
     ex, ez = spec["eye_x"] * sgn, spec["eye_z"]
     rx, rz = spec["eye_w"] * 0.5, spec["eye_h"] * 0.5
     lash = hexc(spec["lash"])
-    # subtle eye socket shadow
-    draw_soft_ellipse(fc, ex, ez + 0.006, rx * 1.22, rz * 1.15, hexc(spec["socket"], spec.get("socket_alpha", 26)), blur_units=0.010)
-    # eyeshadow (optional)
+    draw_soft_ellipse(fc, ex, ez + 0.006, rx * 1.24, rz * 1.16, hexc(spec["socket"], spec.get("socket_alpha", 26)), blur_units=0.010)
     if spec.get("shadow"):
         sh = hexc(spec["shadow"], spec.get("shadow_alpha", 70))
         layer = fc.layer((sh[0], sh[1], sh[2], 0))
-        draw_ellipse(fc, layer, ex, ez + rz * 0.55, rx * 1.25, rz * 0.55, sh)
+        draw_ellipse(fc, layer, ex, ez + rz * 0.58, rx * 1.28, rz * 0.55, sh)
         fc.comp(layer, blur=fc.w(0.010))
-    # eye: sclera + tall iris clipped to the eye shape (no white "bullseye" ring)
+    lw = spec.get("lash_w", 0.0085)
+    wing = spec.get("lash_wing", 0.013)
+    lift = spec.get("lash_lift", 0.015)
+
+    if eye_state in ("closed", "happy"):
+        draw_soft_ellipse(fc, ex, ez + 0.003, rx * 0.95, rz * 0.42, hexc(spec["socket"], 28), blur_units=0.008)
+        pts, ws = [], []
+        for k in range(29):
+            u = -1.0 + 2.0 * k / 28
+            x = ex + sgn * u * rx * 0.93
+            if eye_state == "happy":
+                z = ez + 0.003 + rz * 0.21 * (1 - u * u) ** 0.85
+            else:
+                z = ez - 0.001 - rz * 0.11 * (1 - u * u) ** 0.9
+            pts.append((x, z))
+            ws.append(lw * 1.03 * (0.38 + 0.80 * (1 - u * u) ** 0.55))
+        layer = fc.layer()
+        ribbon(fc, layer, pts, ws, lash)
+        outer_x = ex + sgn * rx * 0.92
+        outer_z = pts[-1][1]
+        wing_pts = [
+            (outer_x - sgn * 0.003, outer_z),
+            (outer_x + sgn * wing * 0.50, outer_z + lift * 0.40),
+            (outer_x + sgn * wing * 0.95, outer_z + lift * 0.95),
+            (outer_x + sgn * wing * 0.30, outer_z + lift * 0.18),
+        ]
+        ribbon(fc, layer, wing_pts, [lw * 0.78, lw * 0.52, lw * 0.14, lw * 0.34], lash)
+        # tiny lower lash flicks near the outer corner
+        for k, (du, dz) in enumerate(((0.62, -0.32), (0.84, -0.18))):
+            q = math.sqrt(max(0.0, 1 - du * du))
+            p0 = (ex + sgn * du * rx * 0.95, ez - rz * q * 0.95 - 0.001)
+            p1 = (p0[0] + sgn * 0.006, p0[1] - 0.0035)
+            ribbon(fc, layer, [p0, p1], [0.0020, 0.0006], lash)
+        fc.comp(layer)
+        if eye_state == "happy":
+            draw_soft_ellipse(fc, ex, ez - rz * 0.55, rx * 0.62, 0.004, hexc(spec["blush"], 55), blur_units=0.004)
+        return
+
     eye_layer = fc.layer()
     draw_ellipse(fc, eye_layer, ex, ez, rx, rz, hexc(spec["sclera"], 255))
-    irx, irz = rx * 0.88, rz * 1.12
-    iz = ez - 0.001
-    gradient_ellipse_on(eye_layer, fc, ex, iz, irx, irz, spec["iris"][1], spec["iris"][2])
-    # dark upper-lid depth and soft bright lower crescent inside iris
-    soft_on(eye_layer, fc, ex, iz + irz * 0.54, irx * 0.94, irz * 0.36, hexc(spec["iris"][0], 140), 0.009)
-    soft_on(eye_layer, fc, ex, iz - irz * 0.52, irx * 0.74, irz * 0.24, hexc(spec["iris"][2], 95), 0.006)
-    # pupil
-    prx, prz = rx * 0.34, rz * 0.40
-    draw_ellipse(fc, eye_layer, ex, iz + 0.001, prx, prz, hexc(spec["pupil"]))
-    soft_on(eye_layer, fc, ex, iz + 0.001, prx * 1.12, prz * 1.10, hexc(spec["pupil"], 110), 0.002)
-    # lower iris accent ring (subtle)
+    dx = gaze * rx * 0.22
+    ix, iz = ex + dx, ez - 0.001
+    irx, irz = rx * 0.90, rz * 1.13
+    gradient_ellipse_on(eye_layer, fc, ix, iz, irx, irz, spec["iris"][1], spec["iris"][2])
+    soft_on(eye_layer, fc, ix, iz + irz * 0.54, irx * 0.97, irz * 0.38, hexc(spec["iris"][0], 160), 0.008)
+    soft_on(eye_layer, fc, ix, iz - irz * 0.50, irx * 0.72, irz * 0.25, hexc(spec["iris"][2], 105), 0.006)
+    prx, prz = rx * 0.33, rz * 0.39
+    draw_ellipse(fc, eye_layer, ix, iz + 0.002, prx, prz, hexc(spec["pupil"]))
+    soft_on(eye_layer, fc, ix, iz + 0.002, prx * 1.15, prz * 1.12, hexc(spec["pupil"], 115), 0.002)
     if spec.get("iris_accent"):
-        soft_on(eye_layer, fc, ex, iz - irz * 0.62, irx * 0.52, irz * 0.14, hexc(spec["iris_accent"], 115), 0.003)
-    # nightingale gold crescent inside iris
+        soft_on(eye_layer, fc, ix, iz - irz * 0.64, irx * 0.55, irz * 0.15, hexc(spec["iris_accent"], 130), 0.003)
     if spec.get("iris_crescent"):
         pts = []
         for k in range(15):
             t = math.radians(205 + k * (200 / 14))
-            pts.append((ex + math.cos(t) * irx * 0.50, iz + math.sin(t) * irz * 0.48 - 0.002))
+            pts.append((ix + math.cos(t) * irx * 0.50, iz + math.sin(t) * irz * 0.48 - 0.002))
         lay = fc.layer()
         draw_line_model(fc, lay, pts, 0.0036, hexc(spec["iris_crescent"], 235))
         eye_layer.alpha_composite(lay)
-    # clip eye layer to the sclera ellipse, then composite
+    # glossy highlights (on eye_layer so they shift with gaze and clip to the eye)
+    hl = spec.get("highlight_scale", 1.0)
+    hl_col = hexc("#ffffff")
+    lay = fc.layer()
+    draw_ellipse(fc, lay, ix - 0.0125 * hl, iz + 0.0145 * hl, 0.0105 * hl, 0.0132 * hl, hl_col)
+    draw_ellipse(fc, lay, ix + 0.0118 * hl, iz - 0.0145 * hl, 0.0048 * hl, 0.0056 * hl, hl_col)
+    draw_ellipse(fc, lay, ix + 0.0145 * hl, iz + 0.0115 * hl, 0.0030 * hl, 0.0034 * hl, hl_col)
+    if spec.get("star_highlight"):
+        sx, sz = ix + 0.014, iz + 0.012
+        for ang, ln in ((0, 0.010), (math.pi / 2, 0.010), (math.pi / 4, 0.006), (-math.pi / 4, 0.006)):
+            draw_line_model(fc, lay, [(sx - math.cos(ang) * ln, sz - math.sin(ang) * ln), (sx + math.cos(ang) * ln, sz + math.sin(ang) * ln)], 0.0024, hl_col)
+    if spec.get("moon_highlight"):
+        draw_ellipse(fc, lay, ix + 0.015, iz + 0.012, 0.007, 0.007, hl_col)
+        draw_ellipse(fc, lay, ix + 0.015 + 0.004, iz + 0.012 + 0.0015, 0.006, 0.006, hexc(spec["iris"][1], 255))
+    eye_layer.alpha_composite(lay)
+
+    # clip to sclera (and to a lower eyelid boundary for half-blink)
     mask = Image.new("L", (fc.W, fc.H), 0)
     ImageDraw.Draw(mask).polygon(ellipse_pts(fc, ex, ez, rx, rz), fill=255)
+    if eye_state == "half":
+        lid_pts = []
+        for k in range(21):
+            u = -1.2 + 2.4 * k / 20
+            z = ez + rz * 0.045 + 0.008 * (1 - min(1.0, abs(u)) ** 2)
+            lid_pts.append(fc.px(ex + u * rx, z))
+        top_y = fc.px(ex, ez + rz * 2.2)[1]
+        ImageDraw.Draw(mask).polygon([(lid_pts[0][0], top_y), (lid_pts[-1][0], top_y)] + list(reversed(lid_pts)), fill=0)
     eye_layer.putalpha(ImageChops.multiply(eye_layer.getchannel("A"), mask))
     fc.img = Image.alpha_composite(fc.img, eye_layer)
 
-    # glossy highlights (on top, inside eye)
-    hl = spec.get("highlight_scale", 1.0)
-    hl_col = hexc("#ffffff")
     layer = fc.layer()
-    draw_ellipse(fc, layer, ex - 0.0120 * hl, iz + 0.0135 * hl, 0.0098 * hl, 0.0122 * hl, hl_col)
-    draw_ellipse(fc, layer, ex + 0.0115 * hl, iz - 0.0140 * hl, 0.0046 * hl, 0.0054 * hl, hl_col)
-    if spec.get("star_highlight"):
-        sx, sz = ex + 0.014, iz + 0.012
-        for ang, ln in ((0, 0.010), (math.pi / 2, 0.010), (math.pi / 4, 0.006), (-math.pi / 4, 0.006)):
-            draw_line_model(fc, layer, [(sx - math.cos(ang) * ln, sz - math.sin(ang) * ln), (sx + math.cos(ang) * ln, sz + math.sin(ang) * ln)], 0.0024, hl_col)
-    if spec.get("moon_highlight"):
-        draw_ellipse(fc, layer, ex + 0.015, iz + 0.012, 0.007, 0.007, hl_col)
-        draw_ellipse(fc, layer, ex + 0.015 + 0.004, iz + 0.012 + 0.0015, 0.006, 0.006, hexc(spec["iris"][1], 255))
-    fc.comp(layer)
-
-    # upper lash: tapered thick arc + outer wing
-    lw = spec.get("lash_w", 0.0075) * 1.05
-    wing = spec.get("lash_wing", 0.012) * 0.85
-    lift = spec.get("lash_lift", 0.018) * 0.85
-    # upper eyelid arc: sits on the top of the eye, not wrapping down the sides
-    ds = [-0.74 + 1.66 * i / 32 for i in range(33)]
-    arc, widths = [], []
-    for d in ds:
-        q = math.sqrt(max(0.0, 1 - d * d))
-        x = ex + sgn * d * rx * 0.96
-        z = ez + rz * q * 0.975 + 0.002
-        arc.append((x, z))
-        widths.append(lw * (0.25 + 0.95 * (0.35 + 0.65 * q) * (0.70 + 0.35 * (d + 0.8) / 1.6)))
-    layer = fc.layer()
-    ribbon(fc, layer, arc, widths, lash)
-    # outer wing flick
-    outer_x = ex + sgn * rx * 0.94
-    outer_z = ez + rz * 0.34
+    if eye_state == "half":
+        arc, widths = [], []
+        for k in range(25):
+            u = -1.0 + 2.0 * k / 24
+            x = ex + sgn * u * rx * 1.0
+            z = ez + rz * 0.045 + 0.008 * (1 - u * u) + 0.003
+            arc.append((x, z))
+            widths.append(lw * (0.42 + 0.78 * (1 - u * u) ** 0.5))
+        ribbon(fc, layer, arc, widths, lash)
+        outer_x = ex + sgn * rx * 0.96
+        outer_z = ez + rz * 0.045 + 0.003
+    else:
+        ds = [-0.78 + 1.72 * i / 32 for i in range(33)]
+        arc, widths = [], []
+        for d in ds:
+            q = math.sqrt(max(0.0, 1 - d * d))
+            x = ex + sgn * d * rx * 0.97
+            z = ez + rz * q * 0.985 + 0.003
+            arc.append((x, z))
+            widths.append(lw * (0.24 + 1.0 * (0.35 + 0.65 * q) * (0.72 + 0.33 * (d + 0.8) / 1.6)))
+        ribbon(fc, layer, arc, widths, lash)
+        outer_x = ex + sgn * rx * 0.96
+        outer_z = ez + rz * 0.36
     wing_pts = [
-        (outer_x - sgn * 0.004, outer_z + 0.003),
-        (outer_x + sgn * wing * 0.55, outer_z + lift * 0.45),
+        (outer_x - sgn * 0.004, outer_z + 0.002),
+        (outer_x + sgn * wing * 0.52, outer_z + lift * 0.42),
         (outer_x + sgn * wing, outer_z + lift),
         (outer_x + sgn * wing * 0.30, outer_z + lift * 0.12),
     ]
-    ribbon(fc, layer, wing_pts, [lw * 0.75, lw * 0.55, lw * 0.15, lw * 0.40], lash)
+    ribbon(fc, layer, wing_pts, [lw * 0.78, lw * 0.52, lw * 0.14, lw * 0.36], lash)
+    # two little outer lashes
+    for kk, (uu, dz) in enumerate(((0.78, 0.55), (0.55, 0.78))):
+        q = math.sqrt(max(0.0, 1 - uu * uu))
+        p0 = (ex + sgn * uu * rx * 0.95, ez + rz * q * 0.985 + 0.002)
+        p1 = (p0[0] + sgn * 0.0055, p0[1] + 0.0045 + kk * 0.001)
+        ribbon(fc, layer, [p0, p1], [0.0020, 0.0006], lash)
     fc.comp(layer)
-    # lower lash line: soft thin outer part only
+
+    if spec.get("crease", True):
+        lay = fc.layer()
+        cpts, cws = [], []
+        for k in range(17):
+            u = -0.62 + 1.24 * k / 16
+            q = math.sqrt(max(0.0, 1 - u * u))
+            cpts.append((ex + sgn * u * rx * 0.88, ez + rz * 1.17 + rz * 0.035 * q))
+            cws.append(0.0015 * (0.4 + 0.6 * (1 - u * u) ** 0.5))
+        ribbon(fc, lay, cpts, cws, hexc(spec["lash"], 70))
+        fc.comp(lay)
+
     if spec.get("lower_lash", True):
         pts = []
         for k in range(13):
@@ -263,27 +330,30 @@ def draw_eye(fc, spec, sgn):
         x = bx + sgn * u * bw * 0.5
         z = bz + arch * (1 - u * u) + slant * u
         pts.append((x, z))
-        ws.append(thick * (0.35 + 0.75 * (1 - u * u) ** 0.5))
+        ws.append(thick * (0.32 + 0.80 * (1 - u * u) ** 0.5))
     layer = fc.layer()
     ribbon(fc, layer, pts, ws, hexc(spec["brow"]))
     fc.comp(layer)
 
 
-def draw_common(fc, spec):
+def draw_common(fc, spec, state=None):
+    state = state or {}
+    boost = 1.28 if (state.get("eye") == "happy" or state.get("mouth") == "happy") else 1.0
     # cheeks blush + tiny anime highlight strokes
     for sgn in (-1, 1):
         bx, bz = spec["blush_x"] * sgn, spec["blush_z"]
-        draw_soft_ellipse(fc, bx, bz, 0.030, 0.016, hexc(spec["blush"], spec.get("blush_alpha", 155)), blur_units=0.010)
+        alpha = min(255, int(spec.get("blush_alpha", 155) * boost))
+        draw_soft_ellipse(fc, bx, bz, 0.031, 0.017, hexc(spec["blush"], alpha), blur_units=0.010)
         layer = fc.layer((255, 255, 255, 0))
         for k in (-1, 0, 1):
             x0 = bx + k * 0.010 - 0.002
             pts = [(x0, bz - 0.005), (x0 + 0.0035, bz + 0.005)]
-            draw_line_model(fc, layer, pts, 0.0018, hexc("#ffffff", 90))
+            draw_line_model(fc, layer, pts, 0.0018, hexc("#ffffff", 105))
         fc.comp(layer, blur=fc.w(0.001))
     # nose: tiny soft shadow + faint highlight
-    draw_soft_ellipse(fc, 0.004, spec["nose_z"] - 0.006, 0.0075, 0.0034, hexc(spec["nose_col"], 95), blur_units=0.003)
+    draw_soft_ellipse(fc, 0.004, spec["nose_z"] - 0.006, 0.0070, 0.0032, hexc(spec["nose_col"], 90), blur_units=0.003)
     layer = fc.layer()
-    draw_ellipse(fc, layer, 0.0, spec["nose_z"] + 0.003, 0.0032, 0.0024, hexc("#ffffff", 60))
+    draw_ellipse(fc, layer, 0.0, spec["nose_z"] + 0.003, 0.0032, 0.0024, hexc("#ffffff", 70))
     fc.comp(layer, blur=fc.w(0.001))
 
 
@@ -292,63 +362,82 @@ def draw_closed_smile(fc, spec):
     mw = spec["mouth_w"]
     color = hexc(spec["mouth"])
     kind = spec.get("mouth_kind", "smile")
+    if spec.get("lip_fill"):
+        lf = hexc(spec["lip_fill"])
+        layer = fc.layer((lf[0], lf[1], lf[2], 0))
+        draw_ellipse(fc, layer, 0.0, mz - 0.0045, mw * 0.40, 0.0105, hexc(spec["lip_fill"], 185))
+        draw_ellipse(fc, layer, 0.0, mz + 0.0015, mw * 0.33, 0.0058, hexc(spec["lip_fill"], 130))
+        layer = layer.filter(ImageFilter.GaussianBlur(fc.w(0.0014)))
+        fc.img = Image.alpha_composite(fc.img, layer)
     pts, ws = [], []
     for k in range(25):
         u = -1 + 2 * k / 24
         x = u * mw * 0.5
         if kind == "smirk":
-            z = mz - 0.010 * (1 - u * u) + 0.0085 * u
+            z = mz - 0.009 * (1 - u * u) + 0.0080 * u
         elif kind == "gentle":
-            z = mz - 0.009 * (1 - u * u)
+            z = mz - 0.0085 * (1 - u * u)
         elif kind == "nightingale":
             z = mz - 0.010 * (1 - u * u) + 0.002 * u
         else:
             z = mz - 0.011 * (1 - u * u)
         pts.append((x, z))
-        ws.append(spec.get("mouth_w_px", 0.0055) * (0.45 + 0.85 * (1 - u * u) ** 0.6))
+        ws.append(spec.get("mouth_w_px", 0.0050) * (0.42 + 0.85 * (1 - u * u) ** 0.6))
     layer = fc.layer()
     ribbon(fc, layer, pts, ws, color)
-    # small corner dots / upturn
     for u in (-1.0, 1.0):
         x = u * mw * 0.5
         z = pts[0][1] if u < 0 else pts[-1][1]
-        draw_ellipse(fc, layer, x, z + 0.002, 0.0048, 0.0042, color)
+        draw_ellipse(fc, layer, x, z + 0.002, 0.0046, 0.0040, color)
     if kind == "nightingale":
-        # subtle lower lip
         draw_ellipse(fc, layer, 0.0, mz - 0.019, mw * 0.33, 0.0068, hexc(spec["mouth"], 120))
         draw_soft_ellipse(fc, 0.0, mz - 0.020, mw * 0.20, 0.0028, hexc("#ffd9dc", 80), blur_units=0.002)
     fc.comp(layer)
-    # tiny lower-lip shadow/highlight under smile
     draw_soft_ellipse(fc, 0.0, mz - 0.022, mw * 0.20, 0.003, hexc(spec["nose_col"], 80), blur_units=0.004)
 
 
-def draw_open_smile(fc, spec):
+def draw_open_smile(fc, spec, wmul=1.0, dmul=1.0):
     mz = spec["mouth_z"]
-    mw = spec["mouth_w"]
+    mw = spec["mouth_w"] * wmul
+    depth = spec.get("mouth_depth", 0.025) * dmul
+    corner_k = spec.get("mouth_corner", 0.0075)
     color = hexc(spec["mouth"])
     top, bot = [], []
     for k in range(41):
         u = -1 + 2 * k / 40
         x = u * mw * 0.5
-        corner = 0.0075 * (u * u)
-        zt = mz + corner - 0.0015 * (1 - u * u)
-        zb = mz - 0.025 * max(0.0, 1 - u * u) ** 0.72 + corner
+        corner = corner_k * (u * u)
+        zt = mz + corner - 0.0016 * (1 - u * u)
+        zb = mz - depth * max(0.0, 1 - u * u) ** 0.72 + corner
         top.append((x, zt))
         bot.append((x, zb))
     layer = fc.layer()
     d = ImageDraw.Draw(layer)
     poly = [fc.px(x, z) for x, z in top] + [fc.px(x, z) for x, z in reversed(bot)]
     d.polygon(poly, fill=color)
-    # tongue clipped inside the lower mouth via mask
     m = Image.new("L", (fc.W, fc.H), 0)
     ImageDraw.Draw(m).polygon(poly, fill=255)
     tlayer = fc.layer()
-    draw_ellipse(fc, tlayer, 0.0, mz - 0.016, mw * 0.235, 0.0095, hexc(spec["tongue"]))
+    # soft inner mouth shadow on top, tongue at the bottom
+    draw_soft_ellipse(fc, 0.0, mz - depth * 0.10, mw * 0.38, depth * 0.42, hexc("#4c1718", 110), blur_units=0.004) if False else None
+    draw_ellipse(fc, tlayer, 0.0, mz - depth * 0.66, mw * 0.255, depth * 0.40, hexc(spec.get("tongue", "#ee8d8a")))
+    if spec.get("teeth"):
+        draw_ellipse(fc, tlayer, 0.0, mz + 0.0006, mw * 0.30, depth * 0.19, hexc("#fffaf2", 238))
     tlayer.putalpha(Image.composite(tlayer.getchannel("A"), Image.new("L", (fc.W, fc.H), 0), m))
     layer = Image.alpha_composite(layer, tlayer)
-    # soft upper smile edge
-    ribbon(fc, layer, top, [0.0022 + 0.0010 * math.sin(math.pi * k / 40) for k in range(41)], hexc(spec["mouth"], 220))
+    # upper lip curve + soft lower lip shading
+    draw_soft_ellipse(fc, 0.0, mz + 0.0015, mw * 0.42, 0.0020, hexc(spec["mouth"], 90), blur_units=0.002)
+    ribbon(fc, layer, top, [0.0016 + 0.0010 * math.sin(math.pi * k / 40) for k in range(41)], hexc(spec["mouth"], 220))
     fc.comp(layer)
+    if depth > 0.02:
+        draw_soft_ellipse(fc, 0.0, mz - depth - 0.009, mw * 0.24, 0.0038, hexc(spec["nose_col"], 80), blur_units=0.004)
+
+
+def draw_talk_mouth(fc, spec, scale):
+    if scale < 0.75:
+        draw_open_smile(fc, spec, wmul=0.62, dmul=0.66)
+    else:
+        draw_open_smile(fc, spec, wmul=0.88, dmul=1.02)
 
 
 def draw_bandage(fc):
@@ -394,17 +483,53 @@ def draw_crescent(fc, cx, cz, r, col, rot=0.0):
     fc.img = Image.composite(col_layer, fc.img, m)
 
 
-def compose_face(spec, out_png):
+HEAD_CACHE = {}
+
+
+def _head_grid(W=2048, H=1024):
+    if (W, H) in HEAD_CACHE:
+        return HEAD_CACHE[(W, H)]
+    u = (np.arange(W, dtype=np.float32) + 0.5) / W
+    v = 1.0 - (np.arange(H, dtype=np.float32) + 0.5) / H  # Blender v (bottom-up)
+    lon = (u - 0.5) * 2 * math.pi
+    lat = (v - 0.5) * math.pi
+    lat_g, lon_g = np.meshgrid(lat, lon, indexing="ij")  # (H, W)
+    uz = np.sin(lat_g)
+    coslat = np.cos(lat_g)
+    ux = coslat * np.sin(lon_g)
+    uy = -coslat * np.cos(lon_g)  # front is -Y
+    x = ux * RX
+    z = CZ + uz * RZ
+    front = (uy < -0.02) & (x >= X0 + 0.001) & (x <= X1 - 0.001) & (z >= Z0 + 0.001) & (z <= Z1 - 0.001)
+    fx = np.clip(((x - X0) / (X1 - X0) * (CW_FINAL - 1)).astype(np.int32), 0, CW_FINAL - 1)
+    fy = np.clip(((Z1 - z) / (Z1 - Z0) * (CH_FINAL - 1)).astype(np.int32), 0, CH_FINAL - 1)
+    blend = np.clip((-uy - 0.02) / 0.12, 0.0, 1.0)[..., None].astype(np.float32)
+    HEAD_CACHE[(W, H)] = (front, fx, fy, blend)
+    return HEAD_CACHE[(W, H)]
+
+
+def render_face(spec, state=None):
+    """Render one facial state; returns (equirect 2048x1024 RGB, flat face canvas RGB)."""
+    state = state or {}
     fc = FaceCanvas(spec["skin"])
-    draw_common(fc, spec)
+    eye_state = state.get("eye", "open")
+    gaze = state.get("gaze", 0.0)
+    mouth_mode = state.get("mouth", "base")
+    draw_common(fc, spec, state)
     for sgn in (-1, 1):
-        draw_eye(fc, spec, sgn)
-    if spec.get("open_mouth"):
-        draw_open_smile(fc, spec)
-    else:
-        draw_closed_smile(fc, spec)
-    # extras
-    if spec.get("bandage"):
+        draw_eye(fc, spec, sgn, eye_state=eye_state, gaze=gaze)
+    if mouth_mode == "base":
+        if spec.get("open_mouth"):
+            draw_open_smile(fc, spec)
+        else:
+            draw_closed_smile(fc, spec)
+    elif mouth_mode == "talk1":
+        draw_talk_mouth(fc, spec, 0.6)
+    elif mouth_mode == "talk2":
+        draw_talk_mouth(fc, spec, 0.9)
+    elif mouth_mode == "happy":
+        draw_open_smile(fc, spec, wmul=1.06, dmul=1.14)
+    if spec.get("bandage") and not state.get("hide_extras"):
         draw_bandage(fc)
     if spec.get("crescent"):
         cx, cz, r, col = spec["crescent"]
@@ -424,37 +549,51 @@ def compose_face(spec, out_png):
         draw_ellipse(fc, layer, bx, bz, rr, rr, hexc(spec["beauty_mark_col"], 235))
         fc.comp(layer)
 
-    # downsample face-plane canvas
     canvas = fc.img.convert("RGB").resize((CW_FINAL, CH_FINAL), Image.Resampling.LANCZOS)
     canvas_np = np.asarray(canvas)
-
-    # project onto head equirectangular texture (2048x1024)
     W, H = 2048, 1024
     skin = np.array(hexc(spec["skin"])[:3], dtype=np.uint8)
     tex = np.empty((H, W, 3), dtype=np.uint8)
     tex[:, :] = skin
-    u = (np.arange(W, dtype=np.float32) + 0.5) / W
-    v = 1.0 - (np.arange(H, dtype=np.float32) + 0.5) / H  # Blender v (bottom-up)
-    lon = (u - 0.5) * 2 * math.pi
-    lat = (v - 0.5) * math.pi
-    lat_g, lon_g = np.meshgrid(lat, lon, indexing="ij")  # (H, W)
-    uz = np.sin(lat_g)
-    coslat = np.cos(lat_g)
-    ux = coslat * np.sin(lon_g)
-    uy = -coslat * np.cos(lon_g)  # front is -Y
-    x = ux * RX
-    z = CZ + uz * RZ
-    front = (uy < -0.02) & (x >= X0 + 0.001) & (x <= X1 - 0.001) & (z >= Z0 + 0.001) & (z <= Z1 - 0.001)
-    fx = ((x - X0) / (X1 - X0) * (CW_FINAL - 1)).astype(np.int32)
-    fy = ((Z1 - z) / (Z1 - Z0) * (CH_FINAL - 1)).astype(np.int32)
-    fx = np.clip(fx, 0, CW_FINAL - 1)
-    fy = np.clip(fy, 0, CH_FINAL - 1)
+    front, fx, fy, blend = _head_grid(W, H)
     sampled = canvas_np[fy, fx]
-    # feather blend near front hemisphere edge to avoid a hard seam
-    blend = np.clip((-uy - 0.02) / 0.12, 0.0, 1.0)[..., None]
     out = (sampled.astype(np.float32) * blend + skin.astype(np.float32) * (1 - blend)).astype(np.uint8)
     tex[front] = out[front]
-    Image.fromarray(tex, "RGB").save(out_png)
+    return Image.fromarray(tex, "RGB"), canvas
+
+
+def compose_face(spec, out_png, state=None):
+    tex, _ = render_face(spec, state)
+    tex.save(out_png)
+    print("wrote", out_png, flush=True)
+
+
+def make_expression_sheet(cid, states_flat, out_png):
+    try:
+        font_path = "C:/Windows/Fonts/msyh.ttc"
+        f_small = ImageFont.truetype(font_path, 22)
+        f_title = ImageFont.truetype(font_path, 30)
+    except Exception:
+        f_small = f_title = ImageFont.load_default()
+    names = [("neutral", "睁眼 · 自然"), ("half", "眨眼 · 半闭"), ("closed", "眨眼 · 闭眼"), ("left", "眼神 · 看左"),
+             ("right", "眼神 · 看右"), ("talk1", "说话 · 小张嘴"), ("talk2", "说话 · 大张嘴"), ("happy", "开心 · 笑眼")]
+    cell = 360
+    pad = 12
+    hdr = 58
+    W = cell * 4 + pad * 5
+    H = hdr + (cell + 42) * 2 + pad * 3
+    sheet = Image.new("RGB", (W, H), (20, 16, 34))
+    d = ImageDraw.Draw(sheet)
+    d.text((pad + 6, 12), f"{cid} · 脸部动画状态（眨眼 / 眼神 / 说话 / 开心）", font=f_title, fill=(255, 236, 200))
+    for i, (name, label) in enumerate(names):
+        im = states_flat[name]
+        # crop central face area of the flat face canvas (x -0.19..0.19, z 0.65..1.04 already square-ish)
+        im = im.resize((cell, cell), Image.Resampling.LANCZOS)
+        x = pad + (i % 4) * (cell + pad)
+        y = hdr + pad + (i // 4) * (cell + 42 + pad)
+        sheet.paste(im, (x, y))
+        d.text((x + 8, y + cell + 8), label, font=f_small, fill=(230, 224, 245))
+    sheet.save(out_png)
     print("wrote", out_png, flush=True)
 
 
@@ -529,16 +668,128 @@ SPECS = {
         "mouth_z": 0.770, "mouth_w": 0.056, "mouth": "#c24478", "mouth_kind": "nightingale", "mouth_w_px": 0.0062,
         "beauty_mark": (0.104, 0.793, 0.0042), "beauty_mark_col": "#241631",
     },
+    # ── 豆包娘 (Doubao) — official app-icon look: sleek side-parted brown bob,
+    # warm brown eyes, coral lips, red knit scarf + charcoal sweater.
+    "doubao": {
+        "skin": "#f8d8c4",
+        "eye_x": 0.068, "eye_z": 0.850, "eye_w": 0.091, "eye_h": 0.101,
+        "iris_w": 0.088, "iris_h": 0.098,
+        "pupil_w": 0.033, "pupil_h": 0.045,
+        "iris": ("#2e160c", "#5a2e17", "#c1884f"),
+        "iris_accent": "#ffe1b5",
+        "pupil": "#1b0f0a",
+        "sclera": "#fdf8f2",
+        "lash": "#24150f", "lash_w": 0.0092, "lash_wing": 0.013, "lash_lift": 0.012, "lower_lash": True,
+        "brow": "#3a2117", "brow_x": 0.071, "brow_z": 0.925, "brow_w": 0.050, "brow_arch": 0.004, "brow_slant": 0.002, "brow_thick": 0.0066,
+        "socket": "#d9a48f",
+        "blush": "#ff9fa0", "blush_alpha": 120, "blush_x": 0.116, "blush_z": 0.792,
+        "nose_z": 0.814, "nose_col": "#d39a86",
+        "mouth_z": 0.774, "mouth_w": 0.044, "mouth": "#b7564f", "mouth_kind": "gentle", "mouth_w_px": 0.0046,
+        "lip_fill": "#e58a82",
+    },
+    # ── 豆奶 (DouNai = Doubao × Nailong) — yellow bean-dragon body, smooth bob,
+    # big brown eyes, huge open laugh + bronze rice bowl.
+    "dounailong": {
+        "skin": "#f7cf49",
+        "eye_x": 0.068, "eye_z": 0.850, "eye_w": 0.093, "eye_h": 0.106,
+        "iris_w": 0.089, "iris_h": 0.101,
+        "pupil_w": 0.034, "pupil_h": 0.046,
+        "iris": ("#421b08", "#7a3b11", "#e3a541"),
+        "iris_accent": "#fff1b8", "star_highlight": True,
+        "pupil": "#1c0e06",
+        "sclera": "#fff8e8",
+        "lash": "#38200f", "lash_w": 0.0090, "lash_wing": 0.013, "lash_lift": 0.013, "lower_lash": True,
+        "brow": "#4a2a15", "brow_x": 0.071, "brow_z": 0.926, "brow_w": 0.054, "brow_arch": 0.005, "brow_slant": 0.002, "brow_thick": 0.0072,
+        "socket": "#e0aa32",
+        "blush": "#ff7658", "blush_alpha": 165, "blush_x": 0.118, "blush_z": 0.788,
+        "nose_z": 0.812, "nose_col": "#c58c1a",
+        "open_mouth": True, "mouth_z": 0.767, "mouth_w": 0.060, "mouth": "#96352b", "tongue": "#f27c7c",
+        "mouth_depth": 0.030, "mouth_corner": 0.011, "teeth": True,
+    },
+    # ── DeepSeek 鲸鱼娘 · 女仆版 — based on the community Q-version sheet:
+    # deep blue → cyan gradient wavy hair, ahoge, whale-fin ears, white frilled
+    # maid headdress + blue bows, big blue eyes, open smile.
+    "whalegirl": {
+        "skin": "#fbe3d6",
+        "eye_x": 0.069, "eye_z": 0.850, "eye_w": 0.095, "eye_h": 0.109,
+        "iris_w": 0.090, "iris_h": 0.101,
+        "pupil_w": 0.033, "pupil_h": 0.045,
+        "iris": ("#06225f", "#1a4fb6", "#66cbff"),
+        "iris_accent": "#dff8ff",
+        "pupil": "#0a1b45",
+        "sclera": "#fbf8f4",
+        "lash": "#121a3c", "lash_w": 0.0098, "lash_wing": 0.016, "lash_lift": 0.017, "lower_lash": True,
+        "brow": "#2e4791", "brow_x": 0.070, "brow_z": 0.928, "brow_w": 0.048, "brow_arch": 0.004, "brow_slant": 0.001, "brow_thick": 0.0062,
+        "socket": "#e3bcc0",
+        "blush": "#ff9db2", "blush_alpha": 125, "blush_x": 0.118, "blush_z": 0.790,
+        "nose_z": 0.814, "nose_col": "#d6a195",
+        "open_mouth": True, "mouth_z": 0.772, "mouth_w": 0.054, "mouth": "#a8435c", "tongue": "#f0909f",
+        "mouth_depth": 0.024, "mouth_corner": 0.009, "teeth": True,
+    },
+    # ── 鲸鱼娘·大肥鱼摸鱼版 (whale-hoodie slacker) — open happy mouth ───────
+    "whalechibi": {
+        "skin": "#f9dccf",
+        "eye_x": 0.070, "eye_z": 0.850, "eye_w": 0.096, "eye_h": 0.108,
+        "iris_w": 0.086, "iris_h": 0.098,
+        "pupil_w": 0.033, "pupil_h": 0.045,
+        "iris": ("#082666", "#1a4fae", "#63c9ff"),
+        "iris_accent": "#e6f9ff", "star_highlight": True,
+        "pupil": "#0c1e4a",
+        "sclera": "#f8f6f2",
+        "lash": "#1b2448", "lash_w": 0.0086, "lash_wing": 0.014, "lash_lift": 0.015, "lower_lash": True,
+        "brow": "#3f5596", "brow_x": 0.070, "brow_z": 0.922, "brow_w": 0.048, "brow_arch": 0.006, "brow_slant": 0.0, "brow_thick": 0.0054,
+        "socket": "#d8adb0",
+        "shadow": "#86a0e8", "shadow_alpha": 45,
+        "blush": "#ff9db0", "blush_alpha": 125, "blush_x": 0.116, "blush_z": 0.790,
+        "nose_z": 0.812, "nose_col": "#d5a095",
+        "open_mouth": True, "mouth_z": 0.770, "mouth_w": 0.050, "mouth": "#9e3c50", "tongue": "#f38d9e",
+        "mouth_depth": 0.023, "mouth_corner": 0.008,
+    },
 }
+
+
+STATES = [
+    ("neutral", {}),
+    ("half", {"eye": "half"}),
+    ("closed", {"eye": "closed"}),
+    ("left", {"gaze": -1.0}),
+    ("right", {"gaze": 1.0}),
+    ("talk1", {"mouth": "talk1"}),
+    ("talk2", {"mouth": "talk2"}),
+    ("happy", {"eye": "happy", "mouth": "happy"}),
+]
+RUNTIME_FACE_CHARS = ("doubao", "dounailong", "whalegirl")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=BG)
+    ap.add_argument("--runtime-out", default=os.path.join(ROOT, "assets"))
+    ap.add_argument("--sheets-out", default=os.path.join(ROOT, "screenshots", "candidates"))
+    ap.add_argument("--only", default="")
+    ap.add_argument("--skip-states", action="store_true")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
-    for cid, spec in SPECS.items():
-        compose_face(spec, os.path.join(args.out, f"face-{cid}.png"))
+    targets = [args.only] if args.only else list(SPECS.keys())
+    for cid in targets:
+        spec = SPECS[cid]
+        if cid in RUNTIME_FACE_CHARS and not args.skip_states:
+            tex, _ = render_face(spec, {})
+            base_png = os.path.join(args.out, f"face-{cid}.png")
+            tex.save(base_png)
+            print("wrote", base_png, flush=True)
+            flat_states = {}
+            os.makedirs(args.runtime_out, exist_ok=True)
+            for st_name, st in STATES:
+                st_tex, st_canvas = render_face(spec, st)
+                flat_states[st_name] = st_canvas
+                rt = st_tex.resize((1024, 512), Image.Resampling.LANCZOS)
+                rt.save(os.path.join(args.runtime_out, f"face-{cid}-{st_name}.png"), "PNG", optimize=True)
+            os.makedirs(args.sheets_out, exist_ok=True)
+            make_expression_sheet(cid, flat_states, os.path.join(args.sheets_out, f"{cid}-expressions.png"))
+            print(f"wrote 8 face states + expressions sheet for {cid}", flush=True)
+        else:
+            compose_face(spec, os.path.join(args.out, f"face-{cid}.png"))
 
 
 if __name__ == "__main__":

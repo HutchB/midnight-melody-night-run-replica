@@ -338,10 +338,6 @@ class Builder:
 
 
 # ── character accessory designs ─────────────────────────────────────────────
-# NOTE: wonton is now a brand-new from-scratch full-body model built by
-# scripts/build-new-character-blender.py (its bowl hat & outfit are part of the
-# new mesh), so it is skipped here. The remaining 8 characters keep the
-# recolor + baked accessory approach.
 def build_moonwing(b):
     ic = "#bfeaff"
     ice = "#eefaff"
@@ -550,8 +546,6 @@ def main():
     ap.add_argument("--only", default="", help="one character id")
     args = ap.parse_args()
     for cid in EXTRA_CHARS:
-        if cid == "wonton":
-            continue
         if args.only and cid != args.only:
             continue
         path = ASSETS / f"char-{cid}.glb"

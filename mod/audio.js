@@ -13,6 +13,9 @@ const SCALES = {
   dingding: [67, 71, 74, 76, 79, 83, 86], // tram bell
   tongsu: [69, 72, 76, 79, 81, 84, 88], // sweet soft major
   nightingale: [74, 76, 79, 81, 83, 86, 90], // songbird
+  doubao: [72, 74, 76, 79, 81, 84, 86], // warm chime
+  dounailong: [60, 62, 65, 67, 69, 72, 74], // chunky rice drum
+  whalegirl: [76, 79, 81, 84, 86, 88, 91], // bubbly whale song
 };
 
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
@@ -172,8 +175,8 @@ export class ModAudio {
     return midi(n + (opts.octave || 0));
   }
 
-  // Real character voice lines (Kitta Audio MP3 assets) ----------------------
-  // `event` is 'start' or 'finish'; returns { char, event, line } when played.
+  // Character voice lines (standard Mandarin neural-voice MP3 assets) --------
+  // `event` is start / finish / board / egg / poke; returns { char, event, line, el }.
   voice(event, { force = false, characterId = null } = {}) {
     if (!this.enabled()) return null;
     const id = characterId || this.character;
@@ -209,7 +212,7 @@ export class ModAudio {
     const p = el.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
     this._voiceEl = el;
-    return { char, event, line };
+    return { char, event, line, el };
   }
 
   // UI + audition helpers --------------------------------------------------

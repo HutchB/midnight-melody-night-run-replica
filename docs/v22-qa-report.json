@@ -8,7 +8,7 @@
     {
       "name": "stats API empty state",
       "pass": true,
-      "detail": "{'ok': True, 'online': 0, 'playing': 0, 'totalPlayers': 0, 'runsTotal': 0, 'today': {'players': 0, 'runs': 0, 'pkMatches': 0}, 'peakOnline': 0, 'pk': {'rooms': 0, 'waiting': 0, 'racing': 0}, 'recent': [], 'weekKey': '2026-W51', 'serverTime': 1797489362507}"
+      "detail": "{'ok': True, 'online': 0, 'playing': 0, 'totalPlayers': 0, 'runsTotal': 0, 'today': {'players': 0, 'runs': 0, 'pkMatches': 0}, 'peakOnline': 0, 'pk': {'rooms': 0, 'waiting': 0, 'racing': 0}, 'recent': [], 'weekKey': '2026-W51', 'serverTime': 1797497165937}"
     },
     {
       "name": "presence tracks online + playing counts",
@@ -33,7 +33,7 @@
     {
       "name": "save POST creates rev=1 snapshot",
       "pass": true,
-      "detail": "{'ok': True, 'rev': 1, 'updatedAt': 1797489362605}"
+      "detail": "{'ok': True, 'rev': 1, 'updatedAt': 1797497166016}"
     },
     {
       "name": "save GET returns stored snapshot",
@@ -48,7 +48,7 @@
     {
       "name": "save POST with current rev bumps to rev=2",
       "pass": true,
-      "detail": "{'ok': True, 'rev': 2, 'updatedAt': 1797489362637}"
+      "detail": "{'ok': True, 'rev': 2, 'updatedAt': 1797497166033}"
     },
     {
       "name": "save rejects invalid playerId",
@@ -73,7 +73,7 @@
     {
       "name": "SQLite leaderboard returns entry ranked with self flag",
       "pass": true,
-      "detail": "[{'name': '接口车手', 'character': 'chacha', 'board': 'core1', 'flight': 'core0', 'score': 1234, 'meters': 210, 'coins': 20, 'bonus': 8, 'date': '12-17', 'week': '2026-W51', 'ts': 1797489362675, 'self': True, 'rank': 1}]"
+      "detail": "[{'name': '接口车手', 'character': 'chacha', 'board': 'core1', 'flight': 'core0', 'score': 1234, 'meters': 210, 'coins': 20, 'bonus': 8, 'date': '12-17', 'week': '2026-W51', 'ts': 1797497166069, 'self': True, 'rank': 1}]"
     },
     {
       "name": "SQLite personal archive stats",
@@ -88,12 +88,12 @@
     {
       "name": "PK create room (friend)",
       "pass": true,
-      "detail": "{'code': 'HHXNQ', 'seed': 887002176}"
+      "detail": "{'code': '9QLP9', 'seed': 523844378}"
     },
     {
       "name": "PK guest joins, same seed, ready",
       "pass": true,
-      "detail": "{'status': 'ready', 'seed': 887002176}"
+      "detail": "{'status': 'ready', 'seed': 523844378}"
     },
     {
       "name": "PK third player rejected (room full)",
@@ -163,12 +163,12 @@
     {
       "name": "Quick match first player waits",
       "pass": true,
-      "detail": "{'matched': False, 'code': '6XR32'}"
+      "detail": "{'matched': False, 'code': '83PJL'}"
     },
     {
       "name": "Quick match second player pairs same room",
       "pass": true,
-      "detail": "{'matched': True, 'code': '6XR32'}"
+      "detail": "{'matched': True, 'code': '83PJL'}"
     },
     {
       "name": "Quick match re-query returns existing room",
@@ -193,7 +193,7 @@
     {
       "name": "leaderboard shows live stats cards + cloud save badge",
       "pass": true,
-      "detail": "云端存档：已同步 · ID ZFVKEV"
+      "detail": "云端存档：已同步 · ID 0GZECK"
     },
     {
       "name": "server-side save snapshot created for player",
@@ -208,7 +208,7 @@
     {
       "name": "server save updated externally (new rev)",
       "pass": true,
-      "detail": "{'ok': True, 'rev': 3, 'updatedAt': 1797489433880}"
+      "detail": "{'ok': True, 'rev': 3, 'updatedAt': 1797497228565}"
     },
     {
       "name": "cloud save hydrates into localStorage on new/cleared device",
@@ -218,32 +218,32 @@
     {
       "name": "PK panel creates friend room with code + invite UI",
       "pass": true,
-      "detail": "C9HGX"
+      "detail": "Y7TFY"
     },
     {
       "name": "guest joins by code; both clients show ready + same seed",
       "pass": true,
-      "detail": "{'code': 'C9HGX'}"
+      "detail": "{'code': 'Y7TFY'}"
     },
     {
       "name": "PK start launches same-seed route + in-run HUD",
       "pass": true,
-      "detail": "{'seedMatch': True, 'blocks': 8, 'hud': 'PK 你 0 m 0 分 VS 车手TUFS 0 m 0 分'}"
+      "detail": "{'seedMatch': True, 'blocks': 8, 'hud': 'PK 你 0m VS 车手0JZZ 0m'}"
     },
     {
       "name": "in-run progress reported to PK room",
       "pass": true,
-      "detail": "{'score': 1, 'meters': 10, 'at': 1797489816995}"
+      "detail": "{'score': 1, 'meters': 10, 'state': 'run', 'lane': 0, 'y': 0, 'at': 1797497631526}"
     },
     {
       "name": "guest sees racing status + live progress UI",
       "pass": true,
-      "detail": "PK 竞速中… 对手进度每 1.8 秒刷新 · 你的进度每 2.4 秒上报"
+      "detail": "PK 竞速中… 实时赛道每 1.8 秒同步走位与动作 · 你的进度每 2.4 秒上报"
     },
     {
       "name": "settled PK run submits score to room",
       "pass": true,
-      "detail": "{'score': 42}"
+      "detail": "{'score': 40}"
     },
     {
       "name": "opponent score finishes UI match",
@@ -253,7 +253,7 @@
     {
       "name": "PK result panel auto-opens with win + both scores",
       "pass": true,
-      "detail": "PK RESULT · 按终点分数判定 胜利！ 车手EX4J 42 26 m VS 车手TUFS 1 10 m"
+      "detail": "PK RESULT · 按终点分数判定（同分看距离） 胜利！ 车手UMU0 40 25 m VS 车手0JZZ 1 10 m"
     },
     {
       "name": "in-run PK HUD hidden after finish",
