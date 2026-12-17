@@ -517,3 +517,8 @@ npm run verify
 | `npm run qa:v22` | 56/56 | 双人 PK/云存档/在线统计回归 |
 | `npm run qa:prod` | 53/53 | 生产安全构建/UI/榜/开跑回归 |
 - 报告：`docs/v26-qa-report.json`；截图：`screenshots/v26/01-spectator-live.png`、`02-spectator-live-switch.png`。
+
+
+### 15.3 公网部署（v2.6 实时观战直播，version 10）
+- 从提交 `5d82fac` 快照重新打包（150 文件 / 101,162,665 字节解包，包体 70,431,220 字节），部署 `deploymentId 2133521441751818240`（version 10）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.8de7dd9dfd.js` 与 `assets/app.1fbe33c0a1.css`，JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测创建 PK 房、加入、上报进度、上传帧均 200，`GET /api/pk/live` 返回目标帧且 `viewers:1`；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
