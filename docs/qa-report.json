@@ -181,6 +181,9 @@
     "/",
     "/assets/betta-DsOaQlMK.png",
     "/assets/blue-rose-CBKbfkJM.glb",
+    "/assets/char-chacha.glb",
+    "/assets/char-moonwing.glb",
+    "/assets/char-wonton.glb",
     "/assets/deck-icons-CXhHO2YB.webp",
     "/assets/decks-Dmr7tYh2.png",
     "/assets/encore-expression-BdBNYOGn.webp",
@@ -188,7 +191,7 @@
     "/assets/hk-transit-D58iSbyo.png",
     "/assets/hk-windows-2d95j4Kb.webp",
     "/assets/index-C9I0bkVi.css",
-    "/assets/index-Dee0T0XJ.js",
+    "/assets/index-Dee0T0XJ.v2.js",
     "/assets/jade-dumpling-DoiR7NrL.glb",
     "/assets/jade-icon-hHxqk_mC.webp",
     "/assets/jiaozi-DSlwE_bg.png",
@@ -206,6 +209,16 @@
     "/assets/street-cast-CjJ8Ov_R.png",
     "/assets/title-CVcMYkEd.png",
     "/assets/treasures-Dtt02Rd7.webp",
-    "/assets/wing-icon-TDUlIP3o.webp"
+    "/assets/wing-icon-TDUlIP3o.webp",
+    "/mod/assets/avatar-melody.webp",
+    "/mod/audio.js",
+    "/mod/content.js",
+    "/mod/fx.js",
+    "/mod/gameplay.js",
+    "/mod/main.css",
+    "/mod/main.js",
+    "/mod/store.js",
+    "/mod/themes.js",
+    "/mod/ui.js"
   ]
 }

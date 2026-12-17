@@ -1,0 +1,26 @@
+import asyncio, json
+from playwright.async_api import async_playwright
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe',headless=True,args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required'])
+        pg=await b.new_page(viewport={'width':1440,'height':900})
+        errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
+        await pg.goto('http://127.0.0.1:4173/', wait_until='networkidle', timeout=120000)
+        await pg.wait_for_function("!document.getElementById('boot') && document.documentElement.dataset.modReady==='true'", timeout=90000)
+        await pg.click('[data-mod-open=characters]'); await pg.wait_for_selector('.mod-char-card'); await pg.click('.mod-char-card[data-id=chacha]'); await pg.wait_for_timeout(300); await pg.click('[data-mod-close]')
+        await pg.click('[data-do=start]')
+        await pg.wait_for_function("document.getElementById('ui').dataset.page==='play'", timeout=60000)
+        await pg.wait_for_timeout(300)
+        await pg.evaluate("""() => { const M=window.__MOD, r=M.mm.run, g=M.gameplay; r.invincible=99; r.shield=0; r.boxes=2; r.flowers=1; r.letters=2; r.coins=20; r.score=888; g.runBonus={eggs:1,eggBonus:12,flowerExtra:0,boxExtra:0,coinExtra:2,coinCount:20,eggsTaken:['lemon']}; r.distance=260; r.stumble=0; r.invincible=0; r.crash(); }""")
+        await pg.wait_for_function("document.getElementById('ui').dataset.page==='result'", timeout=60000)
+        await pg.wait_for_selector('.mod-result-note', timeout=15000)
+        await pg.wait_for_timeout(1500)
+        note=await pg.locator('.mod-result-note').inner_text()
+        print('NOTE:', note.replace('\n',' | '))
+        print('HTML:', (await pg.locator('.mod-result-note').inner_html())[:600])
+        await pg.screenshot(path='screenshots/v2/18-result-note.png')
+        summary=await pg.evaluate("window.__MOD.store.meta.lastResult")
+        print('SUMMARY:', json.dumps({k:summary[k] for k in ['character','score','meters','coins','rawBonus','modBonus']}, ensure_ascii=False))
+        print('ERRS', errs[:5])
+        await b.close()
+asyncio.run(main())

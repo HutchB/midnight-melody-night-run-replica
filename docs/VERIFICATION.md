@@ -146,3 +146,59 @@ python tools/audio-check.py
 ```
 
 `npm run qa` 会覆盖 `screenshots/qa/` 下 17 张截图与 `docs/qa-report.json`，使用全新浏览器上下文（不污染你的本地存档）。
+
+---
+
+## 7. v2 扩展层验收（2026-12-17）
+
+### 7.1 构建与完整性
+
+- `scripts/runtime-build.mjs` 从 `mirror/assets/index-Dee0T0XJ.js`（未修改，仍通过 59/59 基线哈希）末尾追加 `window.__MM` 桥接，生成 `assets/index-Dee0T0XJ.v2.js`（437,770 字节，比原件 +250 字节；sha256 前缀 `16f7db3d8db8`）；`--check` 重新生成并逐字节比对通过。
+- 原始 29 个资源与 `mirror/assets/` 逐字节一致（29/29）。
+- `npm run verify` 输出：
+
+```
+baseline manifest files : 59/59
+golden asset parity     : 29/29
+v2 runtime bridge       : OK (437770 bytes, sha256 16f7db3d8db8…)
+v2 modules + assets     : 16/16
+index.html local refs   : 14
+
+OK — golden replica intact, v2 bridge deterministic and extension layer complete.
+```
+
+### 7.2 原版回归（35/35）
+
+在 v2 启用的页面（v2 bundle + mod 层）上完整重跑 `tools/qa.py`：**35/35 通过，0 控制台/页面错误，0 外部请求**。覆盖原版设置、帮助、每日集字、衣橱换装与存档、拍照下载、滑板试滑、飞行伙伴、跑酷、暂停、退出结算、统计、票面；`docs/qa-report.json` 已由本次回归覆盖。
+
+### 7.3 v2 功能 QA（33/33）
+
+`tools/v2-qa.py`（全新浏览器上下文，`docs/v2-qa-report.json`）结果 **33/33 通过，0 错误**：
+
+| 组 | 覆盖断言 |
+|---|---|
+| 启动 | `modReady`、5 个 hero rig（2 原始 + 3 新角色）、菜单悬浮按钮与当前角色徽章 |
+| 场景主题 | 4 个主题卡片；暴雨/烟花/灯夜环境参数（雾色/密度/曝光/Bloom）生效并写入 `meta.theme`；切回经典后雾 `2a3946` / 0.0151 / 曝光 0.93 与原版一致；面板关闭 |
+| 排行榜 | 12 名传说车手基准；3 个标签；角色杯 5 个筛选；昵称保存；玩家真实成绩入榜并高亮 |
+| 角色系统 | 4 张角色卡；月白 / 丸仔 / 茶茶切换后 `hero.selection=2/3/4`、HUD `--cyan` 变更、徽章同步；切回 Melody 恢复衣橱 rig（1） |
+| 跑酷新玩法 | 非茶茶角色开局规划 2 杯彩蛋（柠檬茶/零卡拿铁）；丸仔滑板护盾 22 s；合成双击（<330 ms / <28 px）触发滑板护盾；柠檬茶拾取 `+12` 并写入 `eggStats`；结算将彩蛋加成 +12 计入 `bonus` 与余额；榜单与熟练度入账 |
+| 被动数值 | 月白在剩余 10.2 s 时仍保持 21.7 m 高度与 `flightMix 0.587`（原版 9.6 s 已落地 `y=0`）；茶茶第 10 枚星币额外 +1；茶茶结算宝箱 +15%（38→44，+6）、彩蛋 ×1.5（12→18）、余额增量 = `coins + bonus` |
+| 结算 UI | 结算页注入角色卡片：`茶茶 · 经济 · 茶记 / 宝箱加成 +16 · 彩蛋饮料 +18 · 茶记星币 +2 / +34 星币`，截图 `screenshots/v2/18-result-note.png` |
+| 网络/错误 | 0 外部请求、0 控制台/页面错误 |
+
+说明：双击测试使用合成 `PointerEvent`，测试中临时桩掉 `Element.prototype.setPointerCapture`（合成事件没有活动 pointer，属测试环境限制；真实触摸/鼠标无需该桩）。双指/双击真实设备手感仍建议人工复测；专属于角色的音色由 WebAudio 合成，功能走查只验证 AudioContext 处于 `running` 且无异常，未做声学录音比对。
+
+### 7.4 v2 截图与移动模拟
+
+- 桌面 1440×900：`screenshots/v2/`（01 主菜单、02-05 主题、06/06b 排行榜、07-10 角色、11-16 丸仔跑酷/滑板/彩蛋、17 榜单、18 结算角色卡片）。
+- 移动 390×844 / DPR 2 / `has_touch`：`tools/v2-shots.py` 验证菜单悬浮按钮、触屏打开角色面板、选中月白并返回菜单，0 页面错误；截图 `screenshots/v2-mobile-menu.png`、`screenshots/v2-mobile-characters.png`、`screenshots/v2-mobile-moonwing.png`。
+
+### 7.5 复跑 v2
+
+```bash
+npm run verify
+npm start            # 另开终端保持运行
+npm run qa           # 原版 35 项回归
+npm run qa:v2        # v2 33 项检查
+npm run build:characters   # 可选：重建 3 个配色 GLB 与头像（需 Pillow + numpy）
+```
