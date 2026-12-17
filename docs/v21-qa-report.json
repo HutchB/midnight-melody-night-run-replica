@@ -26,7 +26,7 @@
       "detail": "400"
     },
     {
-      "name": "roster has 10 characters in UI",
+      "name": "roster has 13 characters in UI",
       "pass": true,
       "detail": ""
     },
@@ -41,7 +41,7 @@
       "detail": ""
     },
     {
-      "name": "10 character cards rendered",
+      "name": "13 character cards rendered",
       "pass": true,
       "detail": ""
     },
@@ -51,19 +51,19 @@
       "detail": "{'sel': 2, 'active': 'redvan', 'rigs': 3, 'count': {'redvan': 2}}"
     },
     {
-      "name": "all 10 roster characters (11 rigs incl. 2 looks) load & bind",
+      "name": "all 13 roster characters (14 rigs incl. 2 looks) load & bind",
       "pass": true,
-      "detail": "{'out': {'redvan': 2, 'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10}, 'acc': {'redvan': 11, 'moonwing': 8, 'wonton': 0, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}, 'prims': {'redvan': 1, 'moonwing': 1, 'wonton': 30, 'chacha': 1, 'star': 1, 'eggtart': 1, 'dingding': 1, 'tongsu': 1, 'nightinga"
+      "detail": "{'out': {'redvan': 2, 'moonwing': 3, 'wonton': 4, 'chacha': 5, 'star': 6, 'eggtart': 7, 'dingding': 8, 'tongsu': 9, 'nightingale': 10, 'doubao': 11, 'dounailong': 12, 'whalegirl': 13}, 'acc': {'redvan': 11, 'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}, 'faces': {'redvan': 1, 'moonwing': 1, 'wonton': 1, 'chacha': 1, 'star': 1, 'egg"
     },
     {
-      "name": "8 recolor characters carry baked 3D accessories (hats/wings/backpacks)",
+      "name": "9 roster characters carry baked 3D accessories (hats/wings/backpacks)",
       "pass": true,
-      "detail": "{'redvan': 11, 'moonwing': 8, 'wonton': 0, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}"
+      "detail": "{'redvan': 11, 'moonwing': 8, 'wonton': 8, 'chacha': 8, 'star': 6, 'eggtart': 8, 'dingding': 7, 'tongsu': 8, 'nightingale': 10}"
     },
     {
-      "name": "wonton is a from-scratch Blender 3D model (30 skinned primitives, rig intact)",
+      "name": "3 custom characters use sculpted _FABRIC mesh + original face shader pipeline",
       "pass": true,
-      "detail": "{'prims': 30, 'master': True, 'skinned': {'redvan': 1, 'moonwing': 1, 'wonton': 30, 'chacha': 1, 'star': 1, 'eggtart': 1, 'dingding': 1, 'tongsu': 1, 'nightingale': 1}}"
+      "detail": "{'redvan': 1, 'moonwing': 1, 'wonton': 1, 'chacha': 1, 'star': 1, 'eggtart': 1, 'dingding': 1, 'tongsu': 1, 'nightingale': 1, 'doubao': 1, 'dounailong': 1, 'whalegirl': 1}"
     },
     {
       "name": "equipment boards tab lists 10",
@@ -136,39 +136,44 @@
       "detail": "16"
     },
     {
+      "name": "豆包开场磁铁 + 豆奶彩蛋护膜（新独有技能）",
+      "pass": true,
+      "detail": "{'starMagnet': 15, 'starSkyMult': 1.15, 'redvanDouble': 18, 'dingStumble': 3.055, 'dingShield': 18, 'dingEndCd': 5, 'dingBreakCd': 7, 'nightBeat': 10, 'nightSkimDouble': 20, 'moonJet': 16, 'doubaoStartMagnet': 1, 'doubaoMagnet': 2, 'dounaiEggShield': 2, 'coinRate12': 2, 'coinExtra': 2, 'eggsBase': 4, 'eggsTongsu': 5, 'eggMultTongsu': 1.25, 'eggsChacha': 4, 'eggMultChacha': 1.5}"
+    },
+    {
       "name": "coin-rate stacking (茶茶10 + 紫荊12) gives +2 over 12 coins",
       "pass": true,
       "detail": "(2, 2)"
     },
     {
-      "name": "egg counts: base 4 / 糖水 5 / 茶茶 5 & mults",
+      "name": "egg counts: base 4 / 糖水 5(独占多一杯) / 茶茶 4 & mults",
       "pass": true,
-      "detail": "{'starMagnet': 15, 'starSkyMult': 1.15, 'redvanDouble': 18, 'dingStumble': 3.055, 'dingShield': 18, 'dingEndCd': 5, 'dingBreakCd': 7, 'nightBeat': 10, 'nightSkimDouble': 20, 'moonJet': 16, 'coinRate12': 2, 'coinExtra': 2, 'eggsBase': 4, 'eggsTongsu': 5, 'eggMultTongsu': 1.25, 'eggsChacha': 5, 'eggMultChacha': 1.5}"
+      "detail": "{'starMagnet': 15, 'starSkyMult': 1.15, 'redvanDouble': 18, 'dingStumble': 3.055, 'dingShield': 18, 'dingEndCd': 5, 'dingBreakCd': 7, 'nightBeat': 10, 'nightSkimDouble': 20, 'moonJet': 16, 'doubaoStartMagnet': 1, 'doubaoMagnet': 2, 'dounaiEggShield': 2, 'coinRate12': 2, 'coinExtra': 2, 'eggsBase': 4, 'eggsTongsu': 5, 'eggMultTongsu': 1.25, 'eggsChacha': 4, 'eggMultChacha': 1.5}"
     },
     {
       "name": "蛋挞 box boost +20% + egg bonus",
       "pass": true,
-      "detail": "{'flower': 0, 'box': 8, 'egg': 20, 'settle': 0, 'total': 28, 'coinExtra': 0}"
+      "detail": "{'flower': 0, 'box': 14, 'egg': 20, 'settle': 0, 'difficulty': 0, 'total': 34, 'coinExtra': 0}"
     },
     {
       "name": "糖水 egg x1.25",
       "pass": true,
-      "detail": "{'flower': 0, 'box': 0, 'egg': 25, 'settle': 0, 'total': 25, 'coinExtra': 0}"
+      "detail": "{'flower': 0, 'box': 0, 'egg': 25, 'settle': 0, 'difficulty': 0, 'total': 25, 'coinExtra': 0}"
     },
     {
       "name": "招財貓貓 8% + 招財貓飛艇 6% settle bonus = 14",
       "pass": true,
-      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 14, 'total': 19, 'coinExtra': 0}"
+      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 14, 'difficulty': 0, 'total': 19, 'coinExtra': 0}"
     },
     {
       "name": "大王洋紫荆 +5/朵",
       "pass": true,
-      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 0, 'total': 5, 'coinExtra': 0}"
+      "detail": "{'flower': 5, 'box': 0, 'egg': 0, 'settle': 0, 'difficulty': 0, 'total': 5, 'coinExtra': 0}"
     },
     {
       "name": "午夜黑膠 startBoard grants opening shield",
       "pass": true,
-      "detail": "{'shield': 17.808333333333344, 'eggs': 4, 'mode': 'play'}"
+      "detail": "{'shield': 17.958333333333336, 'eggs': 4, 'mode': 'play'}"
     },
     {
       "name": "egg pickup works in live run",
@@ -178,12 +183,12 @@
     {
       "name": "double-tap triggers vinyl shield",
       "pass": true,
-      "detail": "{'shield': 17.900000000000006, 'ready': False}"
+      "detail": "{'shield': 18, 'ready': False}"
     },
     {
       "name": "settled run submitted to shared server",
       "pass": true,
-      "detail": "{'runs': 5, 'name': '车手0ZSB'}"
+      "detail": "{'runs': 5, 'name': '车手JBXW'}"
     },
     {
       "name": "egg bonus counted in submitted bonus",
@@ -213,12 +218,12 @@
     {
       "name": "Player B has a distinct identity",
       "pass": true,
-      "detail": "('p-mxr5pr8x-svxb0zsb', 'p-mxr5ru3w-opbtgmtd')"
+      "detail": "('p-mxrmueo5-fvyhjbxw', 'p-mxrmx8tj-i5na6con')"
     },
     {
       "name": "Player B sees Player A on the shared board",
       "pass": true,
-      "detail": "1 | 车手GMTD | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+      "detail": "1 | 车手6CON | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
     },
     {
       "name": "Player B ranks #1 with higher score, 阿明 #2",
@@ -238,10 +243,10 @@
     {
       "name": "我的记录 shows personal archive only (no 小美)",
       "pass": true,
-      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 当前在线 | 1 | 过去 75"
+      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 当前在线 | 2 | 过去 75"
     },
     {
-      "name": "角色杯 has 11 character filter chips",
+      "name": "角色杯 has 14 character filter chips",
       "pass": true,
       "detail": ""
     },
@@ -249,6 +254,11 @@
       "name": "renaming updates name across shared board",
       "pass": true,
       "detail": "1 | 小美 | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明哥 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+    },
+    {
+      "name": "豆包开场磁铁 14s 生效",
+      "pass": true,
+      "detail": "{'magnet': 13.958333333333336, 'mode': 'play'}"
     },
     {
       "name": "no external requests",

@@ -4,6 +4,7 @@
 // - checks the bridged v2 bundle is a deterministic build of the golden bundle
 // - checks index.html only references local files and all v2 modules exist
 import { readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { checkRuntime } from './runtime-build.mjs';
@@ -115,6 +116,7 @@ try {
 const extraChars = ['moonwing', 'wonton', 'chacha', 'redvan', 'star', 'eggtart', 'dingding', 'tongsu', 'nightingale'];
 const customChars = ['doubao', 'dounailong', 'whalegirl'];
 const FACE_STATES = ['neutral', 'half', 'closed', 'left', 'right', 'talk1', 'talk2', 'happy'];
+const expressionChars = ['dounailong', 'whalegirl'];
 const v2Required = [
   'mod/content.js',
   'mod/store.js',
@@ -137,6 +139,7 @@ const v2Required = [
   ...customChars.map((id) => `assets/char-${id}.glb`),
   ...['melody', ...extraChars, ...customChars].flatMap((id) => ['start', 'finish', 'board', 'egg', 'poke'].map((ev) => `assets/voice-${id}-${ev}.mp3`)),
   ...customChars.flatMap((id) => FACE_STATES.map((st) => `assets/face-${id}-${st}.png`)),
+  ...expressionChars.map((id) => `assets/expression-${id}.webp`),
 ];
 for (const rel of v2Required) {
   try {
@@ -167,8 +170,9 @@ for (const id of extraChars) {
 }
 console.log(`3D signature accessories : ${accOk}/${extraChars.length} characters (${accParts} baked parts)`);
 
-// New fully-modeled characters: 151-bone armature, multi-material PBR mesh,
-// embedded face paint + 8-state face animation textures.
+// Hybrid sculpt-grade characters: built on the original hand-sculpted
+// Melody / BlueRose rigs (_FABRIC attribute + portrait expression-map face
+// shader), with dedicated recolors, merged sculpted head or 3D accessories.
 let customOk = 0;
 const customInfo = [];
 for (const id of customChars) {
@@ -178,20 +182,24 @@ for (const id of customChars) {
     const jsonLen = buf.readUInt32LE(12);
     const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
     const joints = gltf.skins?.[0]?.joints?.length || 0;
-    const prims = gltf.meshes?.reduce((n, m) => n + (m.primitives?.length || 0), 0) || 0;
+    const primsArr = (gltf.meshes || []).flatMap((m) => m.primitives || []);
+    const prims = primsArr.length;
     const mats = gltf.materials?.length || 0;
-    const hasFace = (gltf.materials || []).some((m) => /^face/i.test(String(m.name || '')));
+    const hasFabric = primsArr.some((p) => p.attributes && ('_FABRIC' in p.attributes || '_fabric' in p.attributes));
+    const hasLegacyFace = (gltf.materials || []).some((m) => /^face/i.test(String(m.name || '')));
+    const hasExpr = !expressionChars.includes(id) || existsSync(join(root, `assets/expression-${id}.webp`));
+    const faceOk = hasFabric && (hasLegacyFace || hasExpr);
     const boneNames = new Set((gltf.skins?.[0]?.joints || []).map((i) => gltf.nodes[i]?.name));
     const needBones = ['pelvis', 'chest', 'head', 'upper_r', 'elbow_r', 'palm_r', 'hip_r', 'knee_r', 'ankle_r', 'toe_r'];
-    const bad = joints !== 151 || prims < 10 || mats < 10 || !hasFace || needBones.some((b) => !boneNames.has(b)) || (gltf.animations?.length || 0) !== 0;
-    if (bad) throw new Error(`joints=${joints} prims=${prims} mats=${mats} face=${hasFace}`);
+    const bad = joints < 59 || prims < 1 || mats < 1 || !hasFabric || !faceOk || needBones.some((b) => !boneNames.has(b)) || (gltf.animations?.length || 0) !== 0;
+    if (bad) throw new Error(`joints=${joints} prims=${prims} mats=${mats} fabric=${hasFabric} face=${faceOk}`);
     customOk += 1;
-    customInfo.push(`${id}(${prims}p/${mats}m/151b)`);
+    customInfo.push(`${id}(${prims}p/${mats}m/${joints}b)`);
   } catch (err) {
     failures.push(`custom 3D model invalid for ${id}: ${err.message}`);
   }
 }
-console.log(`3D custom models (Blender): ${customOk}/${customChars.length} characters OK ${customInfo.join(' ')}`);
+console.log(`3D hybrid sculpt characters: ${customOk}/${customChars.length} characters OK ${customInfo.join(' ')}`);
 
 console.log(`baseline manifest files : ${checked}/${manifest.files.length}`);
 console.log(`golden asset parity     : ${assets.length}/${assets.length}`);

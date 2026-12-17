@@ -103,13 +103,13 @@ async def main():
             loadres = await pageA.evaluate("""async () => {
               const g=window.__MOD.gameplay; const ids=['redvan','moonwing','wonton','chacha','star','eggtart','dingding','tongsu','nightingale','doubao','dounailong','whalegirl'];
               const out={}; const acc={}; const faces={}; const t0=performance.now();
-              for(const id of ids){ try { await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id); const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0; rig.model.traverse(o=>{if(o.isMesh && String(o.name).startsWith('acc-')) n++;}); if(n>0) acc[id]=n; const fx=g.activeFaceFx; faces[id]=fx?Object.keys(fx.textures).length:0; } catch(e){ out[id]='ERR:'+String(e); } }
+              for(const id of ids){ try { await g.applyCharacter(id,{silent:true}); out[id]=g.rigIndexFor(id); const rig=window.__MM.view.hero.rigs[g.rigIndexFor(id)]; let n=0; let fabric=false; let shader=false; rig.model.traverse(o=>{ if(!o.isMesh) return; if(String(o.name).startsWith('acc-')) n++; const at=o.geometry && o.geometry.attributes; if(at && (at._fabric || at._FABRIC)) fabric=true; const ms=Array.isArray(o.material)?o.material:[o.material]; for(const m of ms){ if(m && typeof m.customProgramCacheKey==='function'){ const k=String(m.customProgramCacheKey()||''); if(/^melody-/.test(k)) shader=true; } } }); if(n>0) acc[id]=n; faces[id]=(fabric && shader)?1:0; } catch(e){ out[id]='ERR:'+String(e); } }
               await g.applyCharacter('melody',{silent:true});
               return {out, acc, faces, rigs:window.__MM.view.hero.rigs.length, ms:Math.round(performance.now()-t0), sel:window.__MM.view.hero.selection};
             }""")
             ok('all 13 roster characters (14 rigs incl. 2 looks) load & bind', loadres['rigs'] == 14 and len(loadres['out']) == 12 and all(isinstance(v, int) for v in loadres['out'].values()), loadres)
             ok('9 roster characters carry baked 3D accessories (hats/wings/backpacks)', len(loadres['acc']) == 9 and all(isinstance(v, int) and v >= 6 for v in loadres['acc'].values()), loadres['acc'])
-            ok('3 custom characters load 8-state face animation textures', all(loadres['faces'].get(k) == 8 for k in ('doubao','dounailong','whalegirl')), loadres['faces'])
+            ok('3 custom characters use sculpted _FABRIC mesh + original face shader pipeline', all(loadres['faces'].get(k) == 1 for k in ('doubao','dounailong','whalegirl')), loadres['faces'])
             await pageA.click('.mod-char-card[data-id=melody]')
             await pageA.wait_for_timeout(350)
             await pageA.click('[data-mod-close]')
@@ -184,6 +184,8 @@ async def main():
               // moonwing + rocket + phoenix jet stack: 9.6 + 1.8 + 1.6 + 3.0
               await prep('moonwing','rocket','phoenix');
               r.power={magnet:0,shoes:0,double:0,jet:0}; g.beforeCue('jet',null); out.moonJet=+r.power.jet.toFixed(3);
+              await prep('doubao','core0','core0'); out.doubaoStartMagnet=g.combined().startMagnet; out.doubaoMagnet=g.combined().magnetBonus;
+              await prep('dounailong','core0','core0'); out.dounaiEggShield=g.combined().eggShield;
               // purple/gold coin rate: core1 every 12 + chacha every 10
               await prep('chacha','core1','core0');
               g.runBonus=g.freshRunBonus(); const before=r.coins; r.coins=0;
@@ -204,8 +206,9 @@ async def main():
             ok('叮叮 stumble -35% + board cd -2 + char cd -1', abs(pr['dingStumble'] - 3.055) < 0.002 and pr['dingEndCd'] == 5 and pr['dingBreakCd'] == 7, f"stumble={pr['dingStumble']} end={pr['dingEndCd']} break={pr['dingBreakCd']}")
             ok('夜莺 beat +10 / double skim +20', pr['nightBeat'] == 10 and pr['nightSkimDouble'] == 20, (pr['nightBeat'], pr['nightSkimDouble']))
             ok('月白 + 火箭布丁 + 星月鳳凰 jet = 16.0s', abs(pr['moonJet'] - 16.0) < 1e-6, pr['moonJet'])
+            ok('豆包开场磁铁 + 豆奶彩蛋护膜（新独有技能）', pr.get('doubaoStartMagnet') == 1 and pr.get('dounaiEggShield') == 2 and pr.get('doubaoMagnet') == 2, pr)
             ok('coin-rate stacking (茶茶10 + 紫荊12) gives +2 over 12 coins', pr['coinRate12'] == 2 and pr['coinExtra'] == 2, (pr['coinRate12'], pr['coinExtra']))
-            ok('egg counts: base 4 / 糖水 5 / 茶茶 5 & mults', pr['eggsBase'] == 4 and pr['eggsTongsu'] == 5 and pr['eggsChacha'] == 5 and pr['eggMultTongsu'] == 1.25 and pr['eggMultChacha'] == 1.5, pr)
+            ok('egg counts: base 4 / 糖水 5(独占多一杯) / 茶茶 4 & mults', pr['eggsBase'] == 4 and pr['eggsTongsu'] == 5 and pr['eggsChacha'] == 4 and pr['eggMultTongsu'] == 1.25 and pr['eggMultChacha'] == 1.5, pr)
 
             # Finish-hook passives for eggtart/tongsu/lucky/luckyair (isolated fake finishes)
             fr = await pageA.evaluate("""async () => {
@@ -363,6 +366,22 @@ async def main():
             await shot(pageB, '11-leaderboard-global')
 
             ext = [u for u in report['requests'] if u.startswith('http') and not u.startswith(URL) and not u.startswith('blob:') and not u.startswith('data:')]
+            # ── 豆包「开场磁铁」实跑检查（全新页面，不影响前面断言） ──
+            browser = await launch()
+            ctxC = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True)
+            pageC = await ctxC.new_page()
+            pageC.on('console', lambda m: report['errors'].append('[C] ' + m.text) if m.type == 'error' else None)
+            pageC.on('pageerror', lambda e: report['errors'].append('[C] PAGEERR ' + str(e)))
+            await pageC.goto(PAGE_URL, wait_until='networkidle', timeout=120000)
+            await pageC.wait_for_function("!document.getElementById('boot') && document.documentElement.dataset.modReady==='true'", timeout=90000)
+            await pageC.evaluate("() => { const g=window.__MOD.gameplay; g.applyCharacter('doubao',{silent:true}); g.applyBoard('core0'); g.applyFlight('core0'); }")
+            await pageC.click('[data-do=start]')
+            await pageC.wait_for_function("document.getElementById('ui').dataset.page==='play'", timeout=60000)
+            await pageC.wait_for_timeout(300)
+            mag = await pageC.evaluate("({magnet:window.__MM.run.power.magnet, mode:window.__MM.run.mode})")
+            ok('豆包开场磁铁 14s 生效', mag['mode'] == 'play' and mag['magnet'] > 13, mag)
+            await browser.close()
+
             ok('no external requests', len(ext) == 0, ext[:3])
             ok('no console/page errors', len(report['errors']) == 0, report['errors'][:4])
             await browser.close()

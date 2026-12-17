@@ -93,6 +93,8 @@ python scripts/make-candidate-sheets.py
 
 ## 5. 按原始参考图重做 3 个角色并接入游戏（2026-12-17 第二轮）
 
+> 说明：本节记录第一版程序化几何体建模；因与「大王」原版手雕质感仍有差距，2026-12-17 第三轮已改为下文 §6 的「原版高精度雕刻基底 + 专属重绘/配件」混合方案，当前生效的是 §6。
+
 根据重新搜集的市面原始参考图（见 `screenshots/references/` 与 `reference-board.png`）重做了 3 个角色，并将它们作为可玩的 3D 角色正式接入游戏阵容（10 → 13 名角色）：
 
 | ID | 名称 | 参考图 | 造型要点 |
@@ -129,3 +131,49 @@ python scripts/make-candidate-sheets.py
 - 测试脚本同步更新：`tools/v21-qa.py`（13 角色 / 14 rigs / 14 个角色杯筛选 / 3 个自定义角色 8 状态脸部贴图检查）、`tools/prod-qa.py`（13 角色）、`scripts/build-secure.mjs` / `package-public.mjs` 输入列表加入 `mod/facefx.js`。
 
 参考来源：见 `screenshots/references/README.md`；原始图像由 X @BKSLXM、genderswapai、上善无形 / ZipZipPipe 等社区作者创作，仅用于造型对照。
+
+---
+
+## 6. 学习原版「大王」资产管线后的混合雕塑级重构（2026-12-17 第三/四轮，当前生效）
+
+### 6.1 原版角色是怎么设计开发的
+
+拆解 `mirror/assets/melody-B2SFoUNW.glb`（大王 Melody）与 `blue-rose-CBKbfkJM.glb`（藍調玫瑰）后确认了原版「精致感」的来源：
+
+- **手雕高模 + 完整骨骼蒙皮**：Melody 61,935 顶点 / 239,853 索引 / 151 根骨骼；BlueRose 43,874 顶点 / 194,886 索引 / 59 根骨骼；均为 0 动画绑定模型，动作全部由游戏程序化驱动。
+- **4096×4096 手绘 PBR 图集 + `_FABRIC` 顶点属性**：发丝、针织、牛仔、五金、印花全部画在图集里；`_FABRIC` 标记头发/针织/裙装分区，`outfit.fit()` 把它编译进 shader 做布料粗糙度与发丝高光。
+- **原版脸部着色器 `hero.outfit.fit(material, expr)`**：`fit()` 通过 `onBeforeCompile` 注入自定义 shader，读取 960×960 手绘表情贴图 `expressionMap`，并按 rest 坐标 `rest=position` 计算 `pt=(rest.xy-(0,.8))*4000` 采样 —— 原生实现自动眨眼、眼神左右看、说话/开心/受惊表情与脸部受光。**关键约束：所有 rest 坐标相关效果都假设原版模型坐标系**。
+
+### 6.2a 13 角色技能去重与两个新独有技能（2026-12-17 第五轮）
+
+盘点全部 13 名角色的被动加成后，消除唯一一处完全重复（茶茶与糖水都带「每局多一杯彩蛋」），并为新角色补上两个全游戏独有技能：
+
+- **茶茶**：让出「多一杯彩蛋」，保留 金币 +10% / 宝箱 +15% / 彩蛋 ×1.5（经济大满贯）；
+- **糖水**：独占「每局多一杯彩蛋饮料」+ 彩蛋 ×1.25；
+- **豆包**：新技能 `startMagnet`「贴心外送」——开局直接获得磁铁（引擎基础 12s + 角色 magnetBonus 2s = 开场 14s；引擎 intro 阶段只接受 board 动作，故直接写入 run.power），保留每 15 币 +1；「磁铁时长加成」签名技能由星仔独占；
+- **豆奶**：新技能 `eggShield`「白饭护膜」——每吃一杯彩蛋饮料额外展开 2 秒护盾（上限 26s），替换原来的彩蛋 ×1.2；护盾+吃货主题更贴合；
+- **鲸鱼娘**：保持 飞行 +1s / 空中吸附 +20% / 踉跄 −20%（「飞行+抗踉跄」组合全游戏唯一）。
+
+实现：`combined()` 新增 `startMagnet / eggShield`；开局磁铁复用 `startBoard` 的 intro 触发模式（`run.action('magnet')`）；护膜在 `collectEgg()` 结算。`tools/v21-qa.py` 新增静态断言（`doubaoStartMagnet=1 / doubaoMagnet=2 / dounaiEggShield=2`）并更新蛋数期望（茶茶 5→4）。
+
+### 6.2 第四轮：按参考图 1:1 重构鲸鱼娘与豆奶（当前版本）
+
+在第三轮「重绘配色」基础上，第四轮把鲸鱼娘、豆奶升级为**Q 版高精度混合建模**：
+
+| 角色 | 雕刻基底 | 自建部分 | 脸与表情 |
+| --- | --- | --- | --- |
+| 鲸鱼娘 `whalegirl` | 原版 Melody **头 + 长卷发整体提取**，1.55× 缩放到 Q 版大头（`restMap` 保持脸部 shader 坐标正确） | 2048 发色图集按**逐顶点 z 高度烘焙蓝渐变**（冠部深蓝→发梢冰蓝，保留原发丝笔触）； procedural Q 版女仆裙（裙撑/百褶裙/金线/金星/金色蝴蝶结）、白围裙（圆角+荷叶边+蓝色小鲸鱼刺绣）、白领结+宝石、白背结、鲸鳍耳（含白色扇贝边）、白色褶边女仆头箍+蓝蝴蝶结、呆毛、大鲸尾、白袜+藏青玛丽珍 | 表情图重绘：淡瓷肌、深海蓝虹膜、张嘴微笑+舌头（`assets/expression-whalegirl.webp`） |
+| 豆奶 `dounailong` | 原版 Melody **头部皮肤提取**，1.9× 缩放为超大 Q 版头 | 图集皮肤重绘为暖黄色；procedural 光泽巧克力波波头（参数化壳体+刘海+侧发束）、黄色豆龙圆身（梨形 lathe）、奶油肚皮、短手短腿圆脚、胸前铜碗白饭 | 表情图重绘：暖黄皮肤、张嘴大笑+舌头+牙齿（`assets/expression-dounailong.webp`） |
+| 豆包 `doubao` | 原版 BlueRose 全身网格，删除帽子/玫瑰，黑毛衣+红围巾+炭黑裤重绘（第三轮方案，用户认可保留） | — | 原版 `rose` 表情着色器（`expr=1`） |
+
+- **restMap 机制（重要）**：雕刻头/发在 Blender 里缩放/平移后，`rest=position` 不再等于原版坐标。`mod/gameplay.js` 新增 `applyFaceShaderPatch()`：包装 `onBeforeCompile`，把顶点着色器里的 `rest=position;` 替换为 `rest=position*(1/scale)+offset`（`content.js` 中 `def.restMap` 提供 `{scale, offset}`，Builders 打印值与之一致），并把 `expressionMap` uniform 换成专属表情贴图；同时覆盖 `customProgramCacheKey` 为 `melody-hybrid-<id>-<expr>` 避免与原版大王/玫瑰共享编译缓存。缩放后的脸因此保留**原版全部表情/眨眼/眼神/高光管线**。
+- **贴图烘焙**：`scripts/hybrid/make_chibi_textures.py` 一次性生成鲸鱼娘头+发图集（渐变按顶点 z 光栅化进 UV）、豆奶黄色图集与两张表情图。
+- **建模脚本**：`scripts/hybrid/build_whalegirl_v2.py` / `build_dounailong_v2.py`（基于 `scripts/hybrid/prims_common.py` 共享原语库，151 骨骼绑定 + `export_attributes=True` 保留 `_FABRIC` + 自动渲染 front/three/back/face 预览）。
+- **运行时接入**：hybrid 分支同时支持单/多蒙皮网格；`MelodyOriginal` 接触探针选最低包围盒 primitive；这两个角色不再创建 8 状态 `FaceAnimator`（表情由原版 shader 驱动）。
+- **预览资产**：`assets/avatar-*.webp`、`screenshots/candidates/{lineup-ai,<id>-sheet,<id>-face}.png` 全部更新为引擎内新形象。
+- **校验**：`scripts/verify.mjs` 校验 `_FABRIC`、原版材质/专属表情图、骨骼与 0 动画；`tools/v21-qa.py` 校验 3 个角色均命中 `_FABRIC` + `melody-*` 脸部 shader 管线。引擎内验证：菜单待机、开跑 play 模式骨骼动画（脚踝/膝盖/手臂位移）、语音字幕、生产包（globals 隐藏）均通过，控制台 0 错误。
+- 旧版 8 状态脸部贴图 `assets/face-<id>-<state>.png` 与 `mod/facefx.js` 作为历史兜底保留，但当前 3 个角色不再加载它们。
+
+### 6.3 第三轮记录（已被第四轮覆盖，留档）
+
+第三轮曾直接重绘原版全身（鲸鱼娘=Melody 全身蓝化、豆包=BlueRose 去帽玫瑰重绘、豆奶=雕刻头 1.5×+程序化身体）。豆包方案保留至今；鲸鱼娘/豆奶因与 Q 版参考比例不符，第四轮升级为上述全身 Q 版混合建模（豆包 `restMap` 缺省，`expr=1`）。
