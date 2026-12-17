@@ -21,7 +21,8 @@
     "qa:mobile": "python tools/v21-mobile.py",
     "build:accessories": "python scripts/add-accessories.py",
     "voices:generate": "python scripts/generate-voices.py",
-    "build:wonton3d": "node scripts/build-wonton-3d.mjs"
+    "build:wonton3d": "node scripts/build-wonton-3d.mjs",
+    "qa:v22": "python tools/v22-qa.py"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

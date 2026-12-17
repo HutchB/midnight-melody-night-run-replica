@@ -1,0 +1,285 @@
+{
+  "checks": [
+    {
+      "name": "SQLite server boots (node:sqlite)",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "stats API empty state",
+      "pass": true,
+      "detail": "{'ok': True, 'online': 0, 'playing': 0, 'totalPlayers': 0, 'runsTotal': 0, 'today': {'players': 0, 'runs': 0, 'pkMatches': 0}, 'peakOnline': 0, 'pk': {'rooms': 0, 'waiting': 0, 'racing': 0}, 'recent': [], 'weekKey': '2026-W51', 'serverTime': 1797489362507}"
+    },
+    {
+      "name": "presence tracks online + playing counts",
+      "pass": true,
+      "detail": "{'r1': {'ok': True, 'online': 1, 'playing': 1}, 'r2': {'ok': True, 'online': 2, 'playing': 1}, 'stats': {'online': 2, 'playing': 1, 'today': {'players': 2, 'runs': 0, 'pkMatches': 0}, 'peak': 2}}"
+    },
+    {
+      "name": "stats daily unique players + peak online",
+      "pass": true,
+      "detail": "{'today': {'players': 2, 'runs': 0, 'pkMatches': 0}, 'peak': 2}"
+    },
+    {
+      "name": "presence leave decrements online",
+      "pass": true,
+      "detail": "{'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "save GET missing returns exists=false",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'p-save-tester-1', 'exists': False, 'rev': 0}"
+    },
+    {
+      "name": "save POST creates rev=1 snapshot",
+      "pass": true,
+      "detail": "{'ok': True, 'rev': 1, 'updatedAt': 1797489362605}"
+    },
+    {
+      "name": "save GET returns stored snapshot",
+      "pass": true,
+      "detail": "{'rev': 1, 'meta': '存档测试'}"
+    },
+    {
+      "name": "save stale rev rejected 409 with current snapshot",
+      "pass": true,
+      "detail": "{'status': 409, 'rev': 1}"
+    },
+    {
+      "name": "save POST with current rev bumps to rev=2",
+      "pass": true,
+      "detail": "{'ok': True, 'rev': 2, 'updatedAt': 1797489362637}"
+    },
+    {
+      "name": "save rejects invalid playerId",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "save stores latest balance",
+      "pass": true,
+      "detail": "888"
+    },
+    {
+      "name": "SQLite score submit + ranking",
+      "pass": true,
+      "detail": "{'status': 200, 'rank': 1}"
+    },
+    {
+      "name": "SQLite runId idempotence",
+      "pass": true,
+      "detail": "{'ok': True, 'duplicate': True, 'weekKey': '2026-W51'}"
+    },
+    {
+      "name": "SQLite leaderboard returns entry ranked with self flag",
+      "pass": true,
+      "detail": "[{'name': '接口车手', 'character': 'chacha', 'board': 'core1', 'flight': 'core0', 'score': 1234, 'meters': 210, 'coins': 20, 'bonus': 8, 'date': '12-17', 'week': '2026-W51', 'ts': 1797489362675, 'self': True, 'rank': 1}]"
+    },
+    {
+      "name": "SQLite personal archive stats",
+      "pass": true,
+      "detail": "{'stats': {'runs': 1, 'bestScore': 1234, 'totalMeters': 210}}"
+    },
+    {
+      "name": "stats counts runsTotal + today runs + recent feed",
+      "pass": true,
+      "detail": "{'runsTotal': 1, 'today': {'players': 3, 'runs': 1, 'pkMatches': 0}, 'recent': 1}"
+    },
+    {
+      "name": "PK create room (friend)",
+      "pass": true,
+      "detail": "{'code': 'HHXNQ', 'seed': 887002176}"
+    },
+    {
+      "name": "PK guest joins, same seed, ready",
+      "pass": true,
+      "detail": "{'status': 'ready', 'seed': 887002176}"
+    },
+    {
+      "name": "PK third player rejected (room full)",
+      "pass": true,
+      "detail": "409"
+    },
+    {
+      "name": "PK room view preserves host/guest",
+      "pass": true,
+      "detail": "ready"
+    },
+    {
+      "name": "PK progress updates and enters racing",
+      "pass": true,
+      "detail": "{'status': 'racing', 'guestM': 150}"
+    },
+    {
+      "name": "PK first score recorded, waits opponent",
+      "pass": true,
+      "detail": "{'status': 'racing'}"
+    },
+    {
+      "name": "PK duplicate score ignored",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "PK second score finishes match with winner",
+      "pass": true,
+      "detail": "{'status': 'finished', 'winner': 'host'}"
+    },
+    {
+      "name": "PK match counted in daily stats",
+      "pass": true,
+      "detail": "{'players': 5, 'runs': 1, 'pkMatches': 1}"
+    },
+    {
+      "name": "PK score plausibility validation",
+      "pass": true,
+      "detail": "422"
+    },
+    {
+      "name": "PK rematch resets scores and picks new seed",
+      "pass": true,
+      "detail": "{'status': 'ready', 'seedChanged': True}"
+    },
+    {
+      "name": "PK guest leave keeps friend room waiting",
+      "pass": true,
+      "detail": "{'closed': False, 'status': 'waiting'}"
+    },
+    {
+      "name": "PK waiting room accepts new guest",
+      "pass": true,
+      "detail": "ready"
+    },
+    {
+      "name": "PK invalid room code 404",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "PK host leave closes room",
+      "pass": true,
+      "detail": "{'leave': 200, 'roomAfter': 404}"
+    },
+    {
+      "name": "Quick match first player waits",
+      "pass": true,
+      "detail": "{'matched': False, 'code': '6XR32'}"
+    },
+    {
+      "name": "Quick match second player pairs same room",
+      "pass": true,
+      "detail": "{'matched': True, 'code': '6XR32'}"
+    },
+    {
+      "name": "Quick match re-query returns existing room",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "Quick room closes when member leaves",
+      "pass": true,
+      "detail": "{'closed': True, 'roomAfter': 404}"
+    },
+    {
+      "name": "five launcher buttons incl. PK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "live online pill shows real counts from /api/stats",
+      "pass": true,
+      "detail": "{'pill': '在线 1 跑酷 0 今日 1 局', 'apiOnline': 1}"
+    },
+    {
+      "name": "leaderboard shows live stats cards + cloud save badge",
+      "pass": true,
+      "detail": "云端存档：已同步 · ID ZFVKEV"
+    },
+    {
+      "name": "server-side save snapshot created for player",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "nickname/profile changes pushed to SQLite save",
+      "pass": true,
+      "detail": "云存档阿明"
+    },
+    {
+      "name": "server save updated externally (new rev)",
+      "pass": true,
+      "detail": "{'ok': True, 'rev': 3, 'updatedAt': 1797489433880}"
+    },
+    {
+      "name": "cloud save hydrates into localStorage on new/cleared device",
+      "pass": true,
+      "detail": "{'best': 4321, 'balance': 9876, 'nick': '云端恢复号', 'rev': 3}"
+    },
+    {
+      "name": "PK panel creates friend room with code + invite UI",
+      "pass": true,
+      "detail": "C9HGX"
+    },
+    {
+      "name": "guest joins by code; both clients show ready + same seed",
+      "pass": true,
+      "detail": "{'code': 'C9HGX'}"
+    },
+    {
+      "name": "PK start launches same-seed route + in-run HUD",
+      "pass": true,
+      "detail": "{'seedMatch': True, 'blocks': 8, 'hud': 'PK 你 0 m 0 分 VS 车手TUFS 0 m 0 分'}"
+    },
+    {
+      "name": "in-run progress reported to PK room",
+      "pass": true,
+      "detail": "{'score': 1, 'meters': 10, 'at': 1797489816995}"
+    },
+    {
+      "name": "guest sees racing status + live progress UI",
+      "pass": true,
+      "detail": "PK 竞速中… 对手进度每 1.8 秒刷新 · 你的进度每 2.4 秒上报"
+    },
+    {
+      "name": "settled PK run submits score to room",
+      "pass": true,
+      "detail": "{'score': 42}"
+    },
+    {
+      "name": "opponent score finishes UI match",
+      "pass": true,
+      "detail": "host"
+    },
+    {
+      "name": "PK result panel auto-opens with win + both scores",
+      "pass": true,
+      "detail": "PK RESULT · 按终点分数判定 胜利！ 车手EX4J 42 26 m VS 车手TUFS 1 10 m"
+    },
+    {
+      "name": "in-run PK HUD hidden after finish",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "rematch from result resets room + new seed",
+      "pass": true,
+      "detail": "{'seedChanged': True}"
+    },
+    {
+      "name": "leave room returns PK lobby",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "invite link ?pk=CODE auto-opens PK panel prefilled",
+      "pass": true,
+      "detail": "ABCDE"
+    },
+    {
+      "name": "no console/page errors during v2.2 browser flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

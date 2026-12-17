@@ -1,12 +1,12 @@
-# 霓虹夜跑 · Midnight Melody（复刻 + v2.1 夜跑俱乐部）
+# 霓虹夜跑 · Midnight Melody（复刻 + v2.1 夜跑俱乐部 + v2.2 在线/PK/云存档）
 
-对公开站点 <https://midnight-melody-night-run.jaoz9657.chatgpt.site/> 的取证式本地复刻，并在其上完成 **v2.1 夜跑俱乐部扩展**：10 名角色、10 块属性滑板、10 台属性飞行器、12 项道具/彩蛋图鉴、全服共享排行榜（全服总榜 / 本周榜 / 我的记录 / 角色杯 + 自己起名）、4 套场景主题、滑板双击与 4 种港式彩蛋。
+对公开站点 <https://midnight-melody-night-run.jaoz9657.chatgpt.site/> 的取证式本地复刻，并在其上完成 **v2.1 夜跑俱乐部扩展**（10 名角色、10 块属性滑板、10 台属性飞行器、12 项道具/彩蛋图鉴、全服共享排行榜、4 套场景主题、滑板双击与 4 种港式彩蛋）与 **v2.2 在线扩展**（实时在线人数/统计、好友/随机匹配 PK 对战、SQLite 服务器存档同步）。
 
 原版 29 个资源与 `mirror/` 证据树保持逐字节不变；扩展通过确定性桥接 + 独立 `mod/` 模块 + `server.mjs` 排行榜 API 实现，随时可回到纯原版。
 
-**丸仔（Wonton）现已是全新 Blender 3D 建模角色**（不是换色）：从零建模的头/五官/头发/红夹克/短裤/球鞋/鱼蛋碗帽，沿用原 151 根骨骼驱动原版动作，详见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
+**当前角色与语音状态**：9 名新角色均为「同骨架换色 + 烘焙 3D 配件」（共 74 个配件，含丸仔鱼蛋碗帽）；Blender 从零建模实验（丸仔与 4 个新候选）已归档在 `build/candidates/`、`screenshots/candidates/`，当前运行时仍用配件版角色以保证原版表情/动画兼容。语音为 10 角色 × 5 事件共 50 条标准普通话神经语音（Edge TTS，无需 API Key），详见 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md) 与 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
 
-**公网地址（ZCode Sites 托管）**：<https://midnight-melody-run-2sj6.zai.site>。页面仍带 `noindex,nofollow`；排行榜存在云端实例的临时 `$DATA_DIR`，实例重启后会清零（见「公网部署」）。
+**公网地址（ZCode Sites 托管）**：<https://midnight-melody-run-2sj6.zai.site>。页面仍带 `noindex,nofollow`；排行榜、在线统计与云端存档保存在云端实例的 SQLite 文件（位于临时 `$DATA_DIR`），实例重启/回收后会清零（见「公网部署」与「SQLite 存储建议」）。
 
 > **非官方学习复刻**：原站及其角色、美术、音频、文案、模型的权利归原作者所有；公开或再分发前请自行完成版权确认。详见文末「版权与使用边界」。
 
@@ -20,7 +20,7 @@
 | **道具 / 彩蛋图鉴（12 项）** | **跑酷 · 午夜黑膠开局护盾 + 角色拖尾** |
 | ![道具](screenshots/v21/05-equipment-items.png) | ![跑酷](screenshots/v21/06-play-vinyl-shield.png) |
 
-更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（换色角色的烘焙 3D 配件实拍）、`screenshots/wonton-3d/`（全新 Blender 3D 角色丸仔：五视图渲染 + 游戏内菜单/跑酷/滑板实拍）与 `screenshots/v21-mobile-*.png`（移动端）。
+更多截图在 `screenshots/v21/`（角色、滑板、飞行器、道具、全服榜、我的记录、跑酷）、`screenshots/accessories/`（换色角色烘焙 3D 配件实拍）、`screenshots/v22/`（实时统计、PK 大厅/就绪/局内 HUD/结果）、`screenshots/candidates/`（Blender 候选模型实验渲染）与 `screenshots/v21-mobile-*.png`（移动端）。
 
 ## 快速开始
 
@@ -29,9 +29,9 @@ npm start
 # prestart 自动重建开发用 v2 bridge，然后打开 http://127.0.0.1:4173/
 ```
 
-- 运行与 `npm run verify` **不需要 `npm install`**（服务器零依赖，Node 22+；本机 Node 24 已验证）；只有重新构建安全包时才需要 `npm install` 安装 `esbuild` / `javascript-obfuscator` 两个开发依赖。
+- 运行与 `npm run verify` **不需要 `npm install`**（服务器零依赖、JSON 已升级为 Node 内置 `node:sqlite`：**需要 Node 24+**（Node 22.5+ 需 `--experimental-sqlite`）；本机 Node 24.22.3 与 ZCode 云端 Node 24 已验证）；只有重新构建安全包时才需要 `npm install` 安装 `esbuild` / `javascript-obfuscator` 两个开发依赖。
 - 生产入口 `index.html` 只加载 `assets/app.<hash>.js` 与 `assets/app.<hash>.css`（已构建并入库）；读取 `mod/` 源码的 QA 页面 `qa.html` 只有在 `MM_QA=1` 时才可访问。
-- 自定义端口/监听地址：`PORT=8080 HOST=0.0.0.0 npm start`；排行榜数据目录：`MM_DATA_DIR=/path/to/data npm start`。
+- 自定义端口/监听地址：`PORT=8080 HOST=0.0.0.0 npm start`；SQLite 数据目录：`MM_DATA_DIR=/path/to/data npm start`（数据库文件 `midnight-melody.sqlite`，首次启动会自动创建表并迁移旧 `leaderboard.json`）。
 - 必须经 HTTP 访问；直接双击 `index.html`（`file://`）会被浏览器的 ES Module CORS 策略拦截。
 - 修改 `mod/*.js` 或 `mod/main.css` 后必须运行 `npm run build:secure` 重新生成安全包，否则 `npm run verify` 会报构建过期。
 
@@ -40,16 +40,18 @@ npm run verify             # 基线完整性 + 黄金资产 + bridge 确定性 +
 npm run build:secure       # 生产构建：合并 + 混淆 + 哈希资源 + 更新 index.html SRI（需 npm install）
 npm run package:public     # 生成 dist/ 纯部署目录（仅 index.html、公开 assets、server.mjs）
 npm run qa                 # 原版 35 项全流程回归（生产入口，DOM 断言）
-npm run qa:prod            # 生产安全与功能验收 51 项（CSP/封禁路径/限流/无调试全局/UI/语音/共享榜）
+npm run qa:prod            # 生产安全与功能验收 53 项（CSP/封禁路径/限流/无调试全局/UI/5 事件语音/共享榜）
 npm run qa:v21             # v2.1 功能 51 项检查（MM_QA 隔离服务器 + /qa.html + 双玩家共享榜 + 3D 配件）
+npm run qa:v22             # v2.2 功能 56 项验收（SQLite 云存档/在线统计/PK 房间与快速匹配/双人 PK UI）
 npm run qa:mobile          # 移动端 390×844 截图走查（MM_QA 隔离服务器）
 npm run build              # 仅重建开发用 assets/index-Dee0T0XJ.v2.js
 npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
-npm run build:accessories  # 向 8 个换色角色 GLB 烘焙 66 个 3D 造型配件（纯 Python，可重复执行；跳过全新建模的丸仔）
-npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新生成 20 条角色语音（可选）
+npm run build:accessories  # 向 9 个角色 GLB 烘焙 74 个 3D 造型配件（纯 Python，可重复执行）
+npm run build:wonton3d     # 实验归档：用本地 Blender 生成丸仔新模型到 tools/_tmp/candidates（不覆盖游戏模型）
+npm run voices:generate    # 用 edge-tts 重新生成 50 条标准普通话角色语音（需 pip install edge-tts，无需 API Key）
 ```
 
-> 语音 API Key **不写入仓库、不进入浏览器**：仅在需要重新生成语音时通过 `FISHAUDIO_API_KEY` 环境变量提供；页面只加载已生成的 `assets/voice-*.mp3`，服务器仅白名单放行 `.mp3`。
+> 语音说明：当前 50 条语音由免费 `edge-tts` 标准普通话神经语音生成（无 API Key、仓库无密钥）；更早的 Kitta Audio 20 条粤语/普通话混合版本已由 5 事件标准普通话版替代（生成脚本保留在历史记录中，若需换回可接入外部 TTS 服务）。页面只加载已生成的 `assets/voice-*.mp3`，服务器仅白名单放行 `.mp3`。
 
 ## v2.1 新增内容
 
@@ -57,11 +59,10 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 大王 Melody（花意：洋紫荆 +5/朵）、月白（飞行 +1.8s、吸附 +25%）、丸仔（护盾 +4s、冷却 −2s）、茶茶（每 10 币 +1、宝箱 +15%、彩蛋 ×1.5）、红Van（双倍 +4s）、星仔（磁铁 +3s、吸附 +15%）、蛋挞（宝箱 +20%）、叮叮（踉跄 −35%、冷却 −1s）、糖水（多 1 杯彩蛋、彩蛋 ×1.25）、夜莺（正拍/擦身额外 +10 分）。
 
 - 每名角色独立 3D 模型（`assets/char-*.glb`）、头像、专属 WebAudio 音色包、拖尾粒子与 HUD 主色；3D 造型按需加载，启动时仍只加载原版 2 个 rig。
-- **全新全身 3D 角色：丸仔（Wonton）**：由 Blender 4.5.4 LTS 便携版 + `scripts/build-new-character-blender.py` 从零程序化建模（头、分层大眼五官、栗色短发、红夹克、奶油衬衫、鱼蛋胸章、松石绿短裤、白袜红白球鞋、蓝白瓷鱼蛋碗帽），含 30 个 PBR 材质 primitive、27,991 顶点、沿用原版 151 根骨骼，直接复用全部原版动作；见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md) 与 `screenshots/wonton-3d/`。
-- **其余 8 名换色角色：66 个烘焙 3D 造型配件**：`scripts/add-accessories.py` 给 8 名角色分别烘焙了挂在 `head` / `chest` 骨骼上的独立 3D 网格，随原版程序化动作一起运动 —— 月白（金色光环 + 冰蓝双翼）、茶茶（珍珠奶茶背包 + 茶叶发夹）、红Van（红Van司机帽 + 红色小巴背包）、星仔（星环 + 侧星 + 彗星拖尾）、蛋挞（鸡蛋仔帽 + 奶油 + 黄油）、叮叮（金色电车铃帽 + 电车路线牌）、糖水（糖水杯帽 + 芒果 + 勺子）、夜莺（紫羽冠 + 渐变羽翼）。这些是真正写入 GLB 的 3D 网格与 PBR 材质，不只是贴图换色。
-- **角色语音（Kitta Audio）**：10 名角色各 2 条由 Kitta Audio API 生成的 MP3 语音（起跑 + 终点，共 20 条，约 1.1 MB，`assets/voice-<角色>-<start|finish>.mp3`）；切换角色/点击试听/起跑 `go`/终点 `finish` 时播放并在底部显示字幕条，支持音效滑杆与静音；粤语/普通话按角色人设分配。
-- 语音生成脚本 `scripts/generate-voices.py` 只从服务端 `FISHAUDIO_API_KEY` 读取密钥，密钥不入库、不打进前端；角色面板「角色语音」行可分别试听起跑/终点语音。
-- **说明**：丸仔已是**从零建模的全新全身 3D 角色**；其余 8 名新角色仍是原骨架换色 + 烘焙 3D 配件 + 新人设/被动/音色/语音/拖尾（基础身体仍复用 Melody 原蒙皮）。如果要继续把其他角色也做成全新全身模型，方案见下方「模型是怎么做的 / 真正的新角色需要什么」。
+- **9 名换色角色共 74 个烘焙 3D 造型配件**：`scripts/add-accessories.py` 给 9 名角色分别烘焙了挂在 `head` / `chest` 骨骼上的独立 3D 网格，随原版程序化动作一起运动 —— 月白（金色光环 + 冰蓝双翼）、丸仔（鱼蛋碗帽 + 筷子 + 鱼蛋）、茶茶（珍珠奶茶背包 + 茶叶发夹）、红Van（红Van司机帽 + 红色小巴背包）、星仔（星环 + 侧星 + 彗星拖尾）、蛋挞（鸡蛋仔帽 + 奶油 + 黄油）、叮叮（金色电车铃帽 + 电车路线牌）、糖水（糖水杯帽 + 芒果 + 勺子）、夜莺（紫羽冠 + 渐变羽翼）。这些是真正写入 GLB 的 3D 网格与 PBR 材质，不只是贴图换色。
+- **角色语音（50 条标准普通话神经语音）**：10 名角色 × 5 事件（`start` 起跑 / `finish` 冲线 / `board` 滑板 / `egg` 彩蛋 / `poke` 互动），共 50 条 MP3（约 1.0 MB，`assets/voice-<角色>-<事件>.mp3`），由 `scripts/generate-voices.py` 通过免费 `edge-tts` 生成（无需 API Key、仓库无密钥）。起跑/切换角色/冲线/开滑板/拾蛋自动播放并显示字幕声波；角色面板提供 5 个试听按钮与「互动一下」头像弹跳动画；低优先级语音带节流避免打断。
+- **Blender 实验建模（已归档，未在当前运行时启用）**：已用便携 Blender 4.5.4 从零构建丸仔实验模型与 4 个新候选（豆包娘、豆奶龙、鲸鱼娘女仆/大肥鱼摸鱼版），产物在 `build/candidates/`、预览在 `screenshots/candidates/`，记录见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md) 与 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md)。当前运行时已把丸仔恢复为配件版模型，保持原版表情/动作兼容；候选是否接入待你挑选。
+- **说明**：当前 9 名新角色仍是原骨架换色 + 烘焙 3D 配件 + 新人设/被动/音色/语音/拖尾；Blender 全新全身模型已验证可跑通，如需正式接入候选角色可继续。
 
 ### 10 块滑板 + 10 台飞行器 + 12 项道具/彩蛋
 - 每件装备都有属性加成并与角色被动叠加；在「装备」面板用星币购买/装备（原版 4 板 / 2 飞行器沿用核心存档，新增 6 板 / 8 飞行器独立拥有）。
@@ -70,50 +71,73 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 - 叠加示例：月白 + 火箭布丁 + 星月鳳凰 = 9.6 + 1.8 + 1.6 + 3.0 = **16.0 秒**飞行；叮叮 + 雨夜渡輪 = 冷却 8 − 1 − 2 = **5 秒**。
 
 ### 全服共享排行榜（真实多人，不是本地假对手）
-- `server.mjs` 新增零依赖排行榜 API，数据存 `data/leaderboard.json`（不入库）；所有访问同一服务器的玩家共享同一张榜。
+- `server.mjs` 提供零依赖排行榜 API，数据存服务器端 SQLite（`MM_DATA_DIR/midnight-melody.sqlite`，WAL 模式；`players` / `runs` / `saves` / `daily_stats` / `daily_counters` / `counters` 表）；所有访问同一服务器的玩家共享同一张榜。
 - 四个标签：**全服总榜 / 本周榜 / 我的记录 / 角色杯**；无 NPC 基准，全是真实玩家成绩；每人每个榜单取最佳一局，自己那行高亮。
 - **自己起名**：首次打开排行榜弹出“先给自己起个名字”（1–12 字）；改名会同步更新你在全服榜的全部历史成绩；未起名前用 `车手XXXX` 占位。
 - 每局结算自动提交；离线/弱网自动进入本地补交队列，下次打开排行榜或启动时补交。
 - 本地 `npm start` 默认只监听本机；局域网用 `HOST=0.0.0.0`。公网已部署到 ZCode Sites（见「公网部署」）。
-- API：`GET /api/health`、`GET /api/leaderboard?scope=all|week&character=&playerId=`、`GET /api/me?playerId=`、`POST /api/scores`、`POST /api/profile`。
+- API：`GET /api/health`、`GET /api/leaderboard?scope=all|week&character=&playerId=`、`GET /api/me?playerId=`、`POST /api/scores`、`POST /api/profile`；v2.2 新增 `GET /api/stats`、`POST /api/presence`、`GET/POST /api/save`、`/api/pk/room|join|quick|progress|score|rematch|leave`（详见下文与 `docs/V2_EXTENSION.md`）。
 
 ### 保留的 v2 内容
 - 4 套场景主题（经典霓虹 / 暴雨夜 / 跨年烟花 / 中秋灯夜）；
 - 跑酷中双击画面使用滑板（330 ms 内双击/双触，位移 <28 px）；
 - 结算页“本局角色”加成卡片；角色熟练度 Lv。
 
+## v2.2 新功能：在线统计 / PK 对战 / SQLite 云存档
+
+### 在线人数与实时统计
+- 客户端 `PresenceClient`（`mod/sync.js`）每 20 秒向 `POST /api/presence` 发送心跳（`menu / play / result`，进入/退出跑酷时 1.5 秒内立即上报）；页面关闭用 `keepalive` 发 `leave`；服务端内存记录 `playerId → {lastSeen,state}`，TTL 75 秒，过期自动剔除。
+- `GET /api/stats` 返回：`online`（在线人数）、`playing`（正在跑酷）、`today.{players,runs,pkMatches}`（今日活跃玩家/局数/PK 场数）、`totalPlayers`、`runsTotal`、`peakOnline`、`pk.{rooms,waiting,racing}`、`recent`（最近 8 条成绩）。每日活跃/计数/峰值持久化进 SQLite（`daily_stats`、`daily_counters`、`counters` 表，保留最近 30 天每日明细）；在线状态与 PK 房间是内存态，重启即清空。
+- UI：主菜单顶部新增实时胶囊 **「在线 X · 跑酷 Y · 今日 Z 局」**（点击打开排行榜，每 8 秒刷新）；排行榜顶部新增 4 张实时统计卡片（当前在线 / 正在跑酷 / 今日活跃玩家 / 累计数据）与云端存档状态徽标。
+
+### PK 对战（好友房 + 随机匹配）
+- 主菜单新增第 5 个悬浮按钮「PK」，面板提供：
+  - **好友 PK**：创建 5 位房间码（去除了 0/1/I/O 的易混字符），生成邀请链接 `?pk=CODE`（打开自动弹出 PK 面板并预填房间码），好友输入房间码或点链接加入。
+  - **随机匹配**：`POST /api/pk/quick` 进入内存等待队列，下一位点击匹配的在线玩家自动配对同一房间；支持取消。
+- **同图竞速**：房间创建时生成 32 位路线种子 `seed`，客户端 `GameplayExtension.setPkSeed()` 在 `run.reset('intro')` 之后强制 `run.route.reset(seed, opening)`，双方跑同一张随机地图；彩蛋位置种子也按 PK seed 固定（角色额外彩蛋数量差异保留）。
+- **实时进度**：局中每 2.4 秒 `POST /api/pk/progress` 上报当前分数/米数，房间状态每 1.8 秒轮询一次；局内顶部显示 PK HUD（双方名字/米数/分数/对手已完成提示），PK 面板显示双方进度条；对手/自己的进度约 2 秒内可见。
+- **结算与再来一局**：完成一局（撞车结算或暂停退出结算）时随正常成绩提交同时 `POST /api/pk/score`（同一 runId 幂等、同样的分数合理性校验）；双方都提交后服务端比较分数（同分比米数，再同则平局）判定 `winner`，客户端自动弹出结果面板（胜利/惜败/平局 + 双方分数 + 再来一局/离开房间）；`POST /api/pk/rematch` 重置双方成绩并换新 seed。一方完成 120 秒后对手仍未完成则超时判负（`reason: timeout`）。
+- 房间存在内存（30 分钟过期，已完成保留 15 分钟）；好友房房主离开或随机房任一成员离开即关闭房间；好友房客人离开则房间回到等待状态。PK 成绩仍会正常上传全服排行榜。
+- 服务端 PK 接口：`POST /api/pk/room`（创建好友房）、`POST /api/pk/join`（加入）、`GET /api/pk/room?code=&playerId=`（轮询）、`POST /api/pk/quick`（快速匹配）、`POST /api/pk/progress`、`POST /api/pk/score`、`POST /api/pk/rematch`、`POST /api/pk/leave`。
+
+### 服务器存档（SQLite）与本地缓存
+- **权威存档在服务器**：`saves` 表按 `player_id` 保存 `rev`、`updated_at`、`core_json`（原版核心存档：星币/最高分/已购/设置等）与 `meta_json`（角色/装备/主题/熟练度/昵称/上一局等）；接口 `GET /api/save?playerId=`、`POST /api/save`（带乐观版本号 `rev`，旧版本提交返回 409 + 当前快照；单次快照上限 24 KB，字段白名单 + 递归清洗 + 拒绝原型污染键）。
+- **双向同步**（`mod/sync.js#SaveSync`）：
+  - 启动时 `hydrate()` 拉取服务器快照；若服务器 `rev` 更新且内容不同，写入本地缓存并自动刷新一次页面让核心游戏从服务器存档启动；若服务器无记录/云端被清空而本地有数据，会把本地快照补传回服务器。
+  - 运行中包装 `profile.save()`、监听 `store.onSave`、每 4 秒比对快照哈希并在 `pagehide` 用 `keepalive` 兜底推送；1 秒防抖；冲突 409 时采用服务器快照并刷新。
+  - 排行榜底部/实时统计区显示「云端存档：已同步 / 同步中… / 离线 · 本机缓存」状态；`localStorage` 仍保留 `playerId` 身份、离线缓存与待补交成绩队列（纯浏览器没有本地标识就无法知道“你是谁”，因此完全去掉 localStorage 不现实；但游戏进度不再只存在本地）。
+- 存储位置：`MM_DATA_DIR/midnight-melody.sqlite`（默认 `data/`，位于静态白名单外、生产 404）。
+- **局限**：目前是匿名 `playerId` 身份（无登录/密码）；清空浏览器或换设备后要恢复同一存档，需要保留同一个 `playerId`（后续可加“存档码/账号登录”迁移入口）。ZCode 云端 `$DATA_DIR` 是临时存储，实例回收会丢失 SQLite 文件（见下节建议）。
+
+### SQLite 存储建议
+- **推荐用 SQLite**（本实现已切换）：单实例 Node 服务、零运维、ACID 事务、WAL 并发读、索引查询、备份就是一个文件；比 JSON 整文件重写更安全、更适合多玩家/存档/统计。
+- 选 **Node 24 内置 `node:sqlite`（`DatabaseSync`）** 而不是 `better-sqlite3`：无需 `npm install` 原生编译依赖，本地 Windows 与 ZCode 云端 Linux x64 的 Node 24 都能直接运行（`server.mjs` 保持零外部依赖）；本机 Node 24.22.3 已验证。若部署环境只能提供 Node 22.5–23，需要加 `--experimental-sqlite` 或改用 `better-sqlite3` 并按目标平台预编译安装。
+- 表结构：`players(id,name,created_at,updated_at)`、`runs(player_id,run_id,...,score,meters,coins,bonus,week,ts,date)`（索引 week/character/score、ts）、`saves(player_id,rev,updated_at,core_json,meta_json)`、`daily_stats(day,player_id)`、`daily_counters(day,runs,pk_matches)`、`counters(key,value)`；旧 `leaderboard.json` 首次启动自动迁移导入。
+- **重要边界**：SQLite 解决的是服务器端一致性/查询/事务问题，**不会让 ZCode 的临时盘变成持久盘**。当前 ZCode 单实例的 `$DATA_DIR` 在实例重启/回收后清空，SQLite 文件也会一起丢；要真正永久保存，需要：① 挂载持久化卷/磁盘；或 ② 换成托管数据库（Turso/libSQL、Postgres、Supabase 等）并配置 `DATABASE_URL` 类密钥；或 ③ 定时把 SQLite 备份到对象存储。当前代码已把存储封装在 `server.mjs` 的 DB 函数里，未来切托管库改动集中。
+
 ## 模型是怎么做的 / 真正的新角色需要什么
 
-**当前技术四层（丸仔的新全身模型已用免费 Blender 完成，零额度、零外部 3D 服务）**：
-1. **换色层（其余 8 名角色）**：`scripts/build-characters.py` 读取原版 `melody-B2SFoUNW.glb` / `blue-rose-CBKbfkJM.glb`，对 4096² 内嵌贴图分区重新着色（保护肤色/五官）、降采样到 1536²/2048² 并重打包 GLB；头像同规则生成。
-2. **烘焙 3D 配件层（其余 8 名角色，66 个部件）**：`scripts/add-accessories.py` 用纯 Python 程序化建模（球、圆柱、圆环、五角星棱柱、盒体等，带法线与 PBR 材质），把 66 个 3D 网格追加进 8 个角色 GLB，作为 `head` / `chest` 骨骼的子节点；加载后随原版动作摆动，支持幂等重跑（`extras.mmAccBase`）。
-3. **全新全身 3D 建模层（丸仔）**：下载便携版 **Blender 4.5.4 LTS（Windows x64，381.4 MB zip，解压到忽略目录 `tools/_tmp/blender/`，不提交）**，用 `scripts/build-new-character-blender.py` 在 Blender 里从零建模并导出 `assets/char-wonton.glb`：
-   - 设计全套由 agent 完成：Q 版鱼蛋铺少东「丸仔」——圆脸大眼、栗色蓬松短发、红夹克 + 奶油衬衫 + 金扣 + 鱼蛋胸章、松石绿短裤、白袜红白球鞋、蓝白瓷碗鱼蛋碗帽（汤 + 三颗鱼蛋 + 葱花 + 筷子）。
-   - 纯 Python 程序化生成 27,991 顶点 / 29,984 面的 30 组 PBR 材质网格；导入原版 GLB 仅保留 151 根骨骼，每个部件按骨骼权重组绑定并合并为单一蒙皮网格；复用原版全部程序化动作（跑/跳/翻滚/滑板/飞行/踉跄/撞车/坐姿）。
-   - 自测：Blender Cycles CPU 渲染正面/3/4/背面/侧面/脸部特写 5 张预览 + 游戏内主菜单/跑酷背面/悬浮滑板实拍，修正了刘海/眉毛旋转偏移、碗帽高度、翻领尺寸与嘴型；`verify` 与 `v21-qa` 增加 GLB 结构/蒙皮 primitive 检查。完整记录见 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
-4. **绑定与动画层**：角色 GLB 沿用 Melody 的 151 根骨骼命名；按需载入原 `hero.rigs` 后直接复用原版程序化动作。滑板/飞行器复用原版板模/坐骑模（`base` 映射）。
+**当前运行时（3D 角色）**：
+1. **换色层**：`scripts/build-characters.py` 读取原版 `melody-B2SFoUNW.glb` / `blue-rose-CBKbfkJM.glb`，对 4096² 内嵌贴图分区重新着色（保护肤色/五官）、降采样到 1536²/2048² 并重打包 GLB；头像同规则生成。
+2. **烘焙 3D 配件层**：`scripts/add-accessories.py` 用纯 Python 程序化建模（球、圆柱、圆环、五角星棱柱、盒体等，带法线与 PBR 材质），把 74 个 3D 网格追加进 9 个角色 GLB，作为 `head` / `chest` 骨骼子节点；随原版动作摆动，支持幂等重跑（`extras.mmAccBase`）。当前游戏即此方案。
+3. **绑定与动画层**：角色 GLB 沿用 Melody 的 151 根骨骼命名；按需载入原 `hero.rigs` 后直接复用原版程序化动作（跑、跳、翻滚、滑板、飞行、踉跄、撞车、坐姿）。滑板/飞行器复用原版板模/坐骑模（`base` 映射）。
 
-**现在是什么水平**：丸仔 = **全新全身 3D 模型**（非换色、非换皮，服装/配饰/五官/身体轮廓全部重建）；其余 8 名新角色 = 原骨架换色 + 烘焙 3D 造型配件 + 新人设/被动/音色/语音/拖尾。要继续把其他角色也做成全新全身模型，可选：
+**Blender 全新建模实验（已跑通并归档）**：
+- 环境已下载便携版 Blender 4.5.4 LTS（`tools/_tmp/blender/`，不提交）；`scripts/build-new-character-blender.py` 与 `scripts/build-candidate-characters.py` 可从原版 151 骨骼出发，用程序化网格 + 2D 手绘脸部贴图从零建模并导出 GLB。
+- 实验产物：丸仔实验模型（`screenshots/wonton-3d/`、`docs/WONTON_3D_MODEL.md`）与 4 个新候选（`build/candidates/char-{doubao,dounailong,whalegirl,whalechibi}.glb`，`screenshots/candidates/`）；目前均**未接入**游戏阵容，运行时丸仔已恢复为配件版角色，以保持原版表情 shader 与全部动作最佳兼容。
+- 若要把某个候选/新模型正式接入：需要走 `mod/content.js` 的 `custom` 分支 + `mod/gameplay.js#ensureRig` 多 primitive 蒙皮处理（提交 1787025 中实现过），并补一套渲染/动作/碰撞探针/自动化检查。
 
-1. **方案 A：Blender 脚本建模（免费，已验证可行，我可全程用 agent/命令行操作）**
-   - 无需你安装软件；设计可完全交给我，也可以给参考图/关键词（我会先出 3D 草模 + Cycles 多视图渲染自检，再进入游戏验证）。
-   - 当前环境已下载 Blender 4.5.4 LTS 便携版；命令：`tools/_tmp/blender/blender-4.5.4-windows-x64/blender.exe -b --python scripts/build-new-character-blender.py -- --out assets/char-wonton.glb --render screenshots/wonton-3d`。
-   - 单个全新角色约 1–2 天（含设计、建模、绑定、渲染迭代、游戏内验证）；丸仔为第 1 个样板，红Van/星仔等可沿用同一管线。
-2. **方案 B：图生 3D 服务（可选，需账号/额度）**
-   - Tripo / Meshy / Rodin 等通常有少量免费网页额度（要注册/登录，可能有水印、导出或并发限制；API 一般另计费，具体以各站当前政策为准）。若你提供 API Key 或可登录账号 + 参考图，我可生成贴图网格再用 Blender 清理、重定向到原骨架并接入。
-3. **方案 C：直接给现成带骨骼 3D 模型（最直接）**
-   - `.glb` / `.fbx`（带贴图与骨骼）。推荐骨骼命名：`pelvis, waist, spine, chest, neck, head, hip_r/l, knee_r/l, ankle_r/l, toe_r/l, upper_r/l, collar_r/l, elbow_r/l, palm_r/l, fingers_r/l`；可选 `wave0..3_r/l`、`rose` + `corolla`。骨骼不同也可 retarget，但成本更高；接入约 1–2 小时/角色。
-4. **补充**：角色语音已用你给的 Kitta Audio 密钥生成 20 条，无需额外素材；若以后要真人录音，每角色 3–6 条 1–2 秒 wav/ogg/mp3 可替换。
+**角色语音**：已从 Kitta Audio 20 条（粤语/普通话混合，额度已用完）升级为 **50 条标准普通话 neural TTS**（10 角色 × 5 事件，`edge-tts`，无需 Key）；生成脚本 `scripts/generate-voices.py --force`，若不希望依赖外部 TTS，可保留已提交的 50 条 MP3 直接运行。若要真人录音，每角色按 start/finish/board/egg/poke 各 1 条替换即可。
 
-**我的建议**：剩下 8 名角色继续走免费的 **方案 A**（用已就位的 Blender + 同一套程序化建模管线，我可以自己做设计、出多视图渲染、自己测试验收），不需要注册第三方或花额度；只有想快速得到写实贴图模型时才考虑方案 B。
+**建议**：当前 9 角色配件版 + 50 条语音已经稳定；如果想把 Blender 候选正式变成游戏角色，先从 4 个候选里挑 1 个（看 `screenshots/candidates/lineup-ai.png`），再按上面的 custom 分支接入并跑完整 QA；后续新角色可继续用免费 Blender 管线（agent 可全程操作），无需购买额度。
 
 ## 公网部署（ZCode Sites）
 
 - 线上地址：<https://midnight-melody-run-2sj6.zai.site>（站点 ID `2133416273953677312`，部署记录见 `.zcode-site.json`）。
-- 构建方式：用 `scripts/package-public` 同样的公开面打包到 `.zcode-site/stage/`（`index.html` + 69 个公开 `assets/*` + `server.mjs` + 极简 `package.json` + `start.sh`），**不含** `mod/` 源码、`qa.html`、开发 bundle、文档、分析、镜像、工具、数据与任何密钥；打包后约 67 MB（解包约 94 MB），满足 ZCode Sites ≤200 MB 限制。
-- 云端启动：`start.sh` 以 `HOST=0.0.0.0 PORT=3000` 前台启动 `node server.mjs`，`MM_DATA_DIR` 指向云端可写的 `$DATA_DIR`；`/qa.html`、`/mod/*`、开发 bundle 全部 404，CSP / SRI / 安全头 / API 限流保持生效。
-- 已验证：ZCode `check` 本地健康检查 `{"status":"live","httpStatus":200}`；部署成功且 `GET /` 返回 200；线上探测 `/`、`/api/health`、安全 JS、语音 MP3、头像均 200，`/qa.html`、`/mod/main.js`、`/server.mjs`、`/docs/VERIFICATION.md` 均 404。云平台健康检查通过、`site is live`。
-- **已知限制**：ZCode Sites 为单实例、`$DATA_DIR` 为临时存储，实例重启/回收后**全服排行榜数据会清零**；截图/文件不会持久化。如果要把排行榜做成永久存档，需要接入外部数据库/对象存储（当前未接）。站点保留 `noindex,nofollow`，不主动进搜索引擎；版权与公开决定由你承担。
+- 构建方式：用 `scripts/package-public` 同样的公开面打包到 `.zcode-site/stage/`（`index.html` + 公开 `assets/*` + `server.mjs` + 极简 `package.json` + `start.sh`），**不含** `mod/` 源码、`qa.html`、开发 bundle、文档、分析、镜像、工具、数据与任何密钥；当前版本打包 148 文件（解包约 101 MB），满足 ZCode Sites ≤200 MB 限制。
+- 云端启动：`start.sh` 以 `HOST=0.0.0.0 PORT=3000` 前台启动 `node server.mjs`，`MM_DATA_DIR` 指向云端可写的 `$DATA_DIR`（SQLite 文件 `$DATA_DIR/midnight-melody.sqlite`）；`/qa.html`、`/mod/*`、开发 bundle 全部 404，CSP / SRI / 安全头 / API 限流保持生效。
+- 已验证（最新部署 `2133464761777250304`，version 5）：ZCode `check` 本地健康检查 `{"status":"live","httpStatus":200}`；部署成功且 `GET /` 返回 200；线上探测 `/`、`/api/health`（返回 `storage:"sqlite"`）、`/api/stats`、安全 JS、语音 MP3、头像均 200；`POST /api/presence` 返回在线 1/跑酷 1，`POST /api/pk/room` 成功创建房间；`/qa.html`、`/mod/main.js`、`/server.mjs`、`/docs/VERIFICATION.md` 均 404。云平台健康检查通过、`site is live`。
+- **已知限制**：ZCode Sites 为单实例、`$DATA_DIR` 为临时存储，实例重启/回收后 **SQLite 里的排行榜、在线统计与云端存档都会清零**（本地浏览器缓存会在下次启动时把个人存档快照补传回去，但排行榜历史与昵称记录不能恢复）。要永久保存，需要接入持久化卷/外部数据库或定时备份。站点保留 `noindex,nofollow`，不主动进搜索引擎；版权与公开决定由你承担。
 - 后续更新：修改源码 → `npm run build:secure` → 重建 `.zcode-site/stage/`（或 `npm run package:public` 后同步公开文件）→ `zcode-site deploy .zcode-site/stage`。
 
 ## 原版复刻保证
@@ -124,10 +148,10 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 | `assets/index-Dee0T0XJ.v2.js` | 由 `scripts/runtime-build.mjs` 从原始 `mirror/assets/index-Dee0T0XJ.js` 末尾追加 `window.__MM` 桥接生成（+250 字节，可 `--check` 复现）；**仅开发/QA 使用，生产不加载且被服务器禁止访问** |
 | `assets/app.<hash>.js` / `.css` | `scripts/build-secure.mjs` 生成的生产包：黄金包与扩展层合并、扩展部分混淆、无 sourcemap、无调试全局；哈希文件名 + `index.html` SRI |
 | `mod/` | 扩展层源码：内容数据、存档、在线榜客户端、角色音色、主题、被动玩法、2D 粒子、UI；生产环境不直接提供这些源码文件 |
-| `assets/char-wonton.glb` | **全新 Blender 从零建模**（`scripts/build-new-character-blender.py`，30 个 PBR 材质 primitive / 151 骨骼 / 27,991 顶点） |
-| `assets/char-{moonwing,chacha,redvan,star,eggtart,dingding,tongsu,nightingale}.glb` | `scripts/build-characters.py` 生成的同骨架换色 GLB，再由 `scripts/add-accessories.py` 烘焙 66 个 3D 造型配件（骨骼子节点） |
-| `assets/avatar-*.webp`、`assets/voice-*.mp3` | 10 张角色头像；Kitta Audio 生成的 20 条角色语音（起跑/终点），由 `scripts/generate-voices.py` 产出 |
-| `server.mjs` | 零依赖静态服务器（白名单 + CSP/安全头 + QA 隔离）+ 共享排行榜 API（`data/leaderboard.json` + 限流） |
+| `assets/char-{moonwing,wonton,chacha,redvan,star,eggtart,dingding,tongsu,nightingale}.glb` | `scripts/build-characters.py` 生成的同骨架换色 GLB，再由 `scripts/add-accessories.py` 烘焙 74 个 3D 造型配件（骨骼子节点） |
+| `assets/avatar-*.webp`、`assets/voice-*.mp3` | 10 张角色头像；50 条标准普通话角色语音（10 角色 × start/finish/board/egg/poke），由 `scripts/generate-voices.py`（edge-tts）产出 |
+| `build/candidates/`、`screenshots/candidates/` | Blender 全新建模实验产物（丸仔实验模型 + 豆包娘/豆奶龙/鲸鱼娘×2 候选，尚未接入运行时） |
+| `server.mjs` | 零依赖静态服务器（白名单 + CSP/安全头 + QA 隔离）+ SQLite（内置 `node:sqlite`）排行榜/云存档/在线统计/PK 房间 API + 分桶限流 |
 | `index.html` | 生产入口：去 Cloudflare 注入脚本；新增 `noindex` / `replica-of` / `description`；只加载带 SRI 的安全哈希包 |
 | `qa.html` | 开发/QA 入口：加载 v2 bundle + 可读 `mod/main.js` + `mod/main.css`；仅 `MM_QA=1` 可访问 |
 
@@ -147,7 +171,7 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
    - 只允许 `/`、`/index.html` 与 `/assets/<安全文件名>`（白名单扩展名）；`/qa.html`、`/mod/*`、开发 bundle（`index-Dee0T0XJ.js`、`index-Dee0T0XJ.v2.js`）仅在 `MM_QA=1` 时开放。
    - `mirror/`、`analysis/`、`docs/`、`README.md`、`manifest.json`、`scripts/`、`tools/`、`package*.json`、`server.mjs`、`data/`、`.git/` 等一律 404；路径穿越（`../`、`%2e%2e`）返回 404。
    - 响应头：严格 `Content-Security-Policy`（`default-src 'self'`、`script-src 'self'`、`connect-src 'self' blob:`、`object-src 'none'`、`frame-ancestors 'none'` 等）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`，HTML 另带 `X-Robots-Tag: noindex, nofollow`。
-   - 排行榜 API：同源优先（默认不返回 CORS 头，跨域需显式 `MM_ALLOW_ORIGIN`）；按 IP 限流（写 20 次/10 秒、读 180 次/10 秒，超限 429 + `Retry-After`）；字段/长度/分数合理性校验与 runId 幂等；未预期异常只返回通用 500，不泄露堆栈；数据写入 `MM_DATA_DIR`（默认 `data/`，位于静态白名单之外）。
+   - 排行榜 API：同源优先（默认不返回 CORS 头，跨域需显式 `MM_ALLOW_ORIGIN`）；按 IP 分桶限流（成绩/资料写 20 次/10 秒、存档同步 60 次/10 秒、在线心跳 60 次/10 秒、PK 接口 120 次/10 秒、读 300 次/10 秒，超限 429 + `Retry-After`）；字段/长度/分数合理性校验与 runId 幂等；未预期异常只返回通用 500，不泄露堆栈；数据写入 `MM_DATA_DIR`（默认 `data/`，位于静态白名单之外）。
 
 3. **QA 与生产隔离**
    - `qa.html` 与 `mod/` 源码只在 `MM_QA=1` 的开发/测试服务器上可用；生产启动（默认）不暴露任何调试入口。
@@ -181,7 +205,7 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 ├── server.mjs                      # 白名单静态服务 + CSP/安全头 + 全服排行榜 API + 限流
 ├── package.json                    # start / build:secure / package:public / verify / qa:* / build:characters
 ├── build/secure-manifest.json      # 安全构建清单：产物哈希、输入哈希、工具版本
-├── assets/                         # 原始 29 个资源（不改）+ 9 个角色 GLB + 10 头像 + 20 条语音 + 安全哈希包 + 开发 bundle
+├── assets/                         # 原始 29 个资源（不改）+ 9 个角色 GLB + 10 头像 + 50 条语音 + 安全哈希包 + 开发 bundle
 ├── mirror/                         # 只读取证：原始 HTML + assets/（生产 404）
 ├── manifest.json                   # 59 个基线取证文件的 SHA-256（生产 404）
 ├── data/                           # 运行时排行榜数据（不入库，可删，生产 404）
@@ -189,7 +213,9 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 │   ├── app.js / main.js / main.css # 扩展入口（bootMod）/ 开发入口 / 样式源
 │   ├── content.js                  # 10 角色 / 10 滑板 / 10 飞行器 / 4 彩蛋 / 4 主题
 │   ├── store.js                    # meta v3、装备所有权、本地回退记录、离线队列
-│   ├── online.js                   # 共享排行榜 API 客户端
+│   ├── online.js                   # 共享排行榜 / 统计 / 存档 / PK API 客户端
+│   ├── sync.js                     # SQLite 云存档双向同步 + 在线心跳统计
+│   ├── pk.js                       # PK 房间/匹配控制器、进度轮询、同种子与结算
 │   ├── audio.js                    # 10 套角色音色 + 原 SFX duck + 彩蛋和弦
 │   ├── themes.js                   # 4 套环境参数
 │   ├── gameplay.js                 # 懒加载 rig、被动叠加、双击滑板、彩蛋、结算
@@ -199,23 +225,27 @@ npm run voices:generate    # 用服务端环境变量 FISHAUDIO_API_KEY 重新�
 ├── docs/
 │   ├── REVERSE_ENGINEERING.md      # 原版逆向分析
 │   ├── V2_EXTENSION.md             # v2.1 内容、数值、共享榜 API、建模与素材需求
-│   ├── VERIFICATION.md             # 验收记录（含 §9 安全加固验收）
-│   ├── WONTON_3D_MODEL.md          # 丸仔全新 Blender 3D 建模：设计、管线、复现与自测
+│   ├── VERIFICATION.md             # 验收记录（含安全加固、v2.2 SQLite/在线/PK 验收）
+│   ├── WONTON_3D_MODEL.md          # 丸仔 Blender 建模实验归档
+│   ├── AI_CANDIDATES_AND_VOICES.md # 语音重做（50 条标准普通话）与豆包/鲸鱼娘候选建模记录
 │   ├── qa-report.json              # 原版 35 项回归结果
-│   ├── v21-qa-report.json          # v2.1 50 项检查结果
-│   └── prod-qa-report.json         # 生产安全与功能 48 项结果
+│   ├── v21-qa-report.json          # v2.1 51 项检查结果
+│   ├── v22-qa-report.json          # v2.2 56 项（SQLite/在线统计/PK/云存档）结果
+│   └── prod-qa-report.json         # 生产安全与功能 53 项结果
 ├── scripts/                        # runtime-build / build-secure / package-public / build-characters / add-accessories / build-new-character-blender / generate-voices / verify / make-manifest
 ├── screenshots/                    # 原版、v2、v2.1、生产验收截图 + accessories/ 3D 配件实拍 + wonton-3d/ 全新建模五视图与游戏实拍
-└── tools/                          # Playwright 走查脚本（qa.py、prod-qa.py、v21-qa.py、v21-mobile.py 等）
+└── tools/                          # Playwright 走查脚本（qa.py、prod-qa.py、v21-qa.py、v22-qa.py、v21-mobile.py 等）
 ```
 
 ## 验证结论（摘要）
 
-- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展模块+资源 52/52（含 20 条语音与 PK/云存档模块）、8/8 换色角色共 66 个烘焙 3D 配件、丸仔全新 3D 模型（30 primitives / 151 bones / 30 materials / 27,991 verts）OK、安全构建（哈希/SRI/输入新鲜度）OK、本地引用 13 条全部通过。
-- `npm run qa`：原版 **35/35** 回归通过（生产入口、v2.1 开启下），0 控制台错误、0 页面异常、0 外联。
-- `npm run qa:prod`（语音/3D 模型合并前一轮结果，51 项）：生产 **51/51** 通过：真实 CSP 下安全包完整启动、注入内联脚本被拦截、`window.__MM/__MOD` 不存在、25 个敏感路径与 3 个穿越请求全部 404、安全头与 SRI、写接口限流 429、生产 UI/角色懒加载/装备/主题/全服榜/开跑正常；**切换角色自动播放 RedVan 语音 + 字幕、试听终点语音按钮、详情语音行** 均通过（语音 MP3 实际请求 200），0 错误。
-- `npm run qa:v21`：角色/3D 检查在合并工作区中通过：10 角色渲染与 9 个新 GLB 全部加载绑定（8 名换色角色 66 个烘焙 3D 配件节点 + 丸仔 30 个蒙皮 primitive 检查）、10 滑板/10 飞行器购买装备与余额、道具页 12 项、全部被动与叠加数值、午夜黑膠开局护盾、彩蛋拾取、双击滑板、双玩家全服榜/本周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
-- 全服榜与生产验收均使用独立测试端口与临时数据目录，不影响正式 `data/leaderboard.json`。
+- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展模块+资源 82/82（含 50 条语音与 PK/云存档模块）、9/9 角色共 74 个烘焙 3D 配件、安全构建（哈希/SRI/输入新鲜度）OK、本地引用 13 条全部通过。
+- `npm run qa`：原版 **35/35** 回归通过（生产入口），0 控制台错误、0 页面异常、0 外联。
+- `npm run qa:prod`：生产 **53/53** 通过（SQLite 版最新构建）：真实 CSP 无绕过启动、内联脚本被拦截、`window.__MM/__MOD` 不存在、封禁路径/穿越 404、安全头与 SRI、限流 20→429、生产 UI/角色/装备/主题/全服榜/开跑、5 事件语音（切换/冲线/滑板/互动）与语音字幕/弹跳均通过，0 错误。
+- `npm run qa:v21`：v2.1 **51/51** 通过（`MM_QA=1` 隔离 + `/qa.html`，顺序单页双玩家避免 SwiftShader 多页崩溃）：10 角色加载绑定与 9 名角色 74 个烘焙 3D 配件检查、10 滑板/10 飞行器/12 道具、全部被动叠加、午夜黑膠护盾、彩蛋、双击滑板、双玩家全服榜/周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
+- `npm run qa:v22`：v2.2 **56/56** 通过（独立 4199 端口 + SQLite 临时目录）：在线人数/跑酷/今日统计/峰值、SQLite 云存档读写/409 冲突/版本递增/外部更新后新设备自动拉取并刷新、PK 好友房完整生命周期/满员/进度/双方分数/胜负/幂等/422/rematch/离开/重开、快速匹配、浏览器实时胶囊/排行榜统计卡、双浏览器 PK 面板/输入房间码/同种子开跑/PK HUD/进度/结算/结果弹窗/再来一局/邀请链接 `?pk=CODE`、0 错误。
+- `npm run qa:mobile`：5 个悬浮按钮、10 张滑板卡、按需加载、排行榜正常，0 页面错误。
+- 全部测试使用独立端口与临时 `MM_DATA_DIR`，不影响正式 `data/midnight-melody.sqlite`。
 
 详细记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)、[docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md)、[docs/V2_EXTENSION.md](docs/V2_EXTENSION.md)。
 

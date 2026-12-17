@@ -205,6 +205,7 @@ async def main():
             ok('nickname/profile changes pushed to SQLite save', bool(saved_name), saved_name[1].get('save', {}).get('meta', {}).get('nickname') if saved_name else None)
             await pageA.click('[data-mod-close]')
             await pageA.wait_for_timeout(200)
+            await ctxA.close()
 
             # Context B: old local cache with same playerId -> hydrate newer server save & reload once
             st, cur = api(f'/api/save?playerId={pidA}')
@@ -317,7 +318,6 @@ async def main():
             prefill = await pageE.locator('#mod-pk-code').input_value()
             ok('invite link ?pk=CODE auto-opens PK panel prefilled', prefill == 'ABCDE', prefill)
             await ctxE.close()
-            await ctxA.close()
             await browser.close()
     finally:
         server.terminate()

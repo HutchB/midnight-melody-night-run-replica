@@ -380,3 +380,42 @@ tools/_tmp/blender/blender-4.5.4-windows-x64/blender.exe -b \
   --out assets/char-wonton.glb --render screenshots/wonton-3d
 npm run verify
 ```
+
+---
+
+## 11. v2.2 验收：SQLite 存储 / 在线统计 / PK 对战 / 云存档（2026-12-17）
+
+### 11.1 存储切换 SQLite
+- `server.mjs` 使用 Node 24 内置 `node:sqlite`（`DatabaseSync`）替换 `leaderboard.json`；数据库文件 `MM_DATA_DIR/midnight-melody.sqlite`，WAL 模式、事务与索引；首次启动自动建表并迁移旧 `leaderboard.json`。本机 Node v24.22.3 验证 `node:sqlite` 可用；ZCode 云端 Node 24 同样支持内置模块（无原生 npm 依赖）。
+- 表：`players`、`runs`（玩家+run_id 幂等、索引 week/character/score 与 ts）、`saves`（rev 乐观锁）、`daily_stats`、`daily_counters`、`counters`。
+- 新增 `GET /api/stats`、`POST /api/presence`、`GET/POST /api/save`、`POST /api/pk/room`、`/api/pk/join`、`/api/pk/quick`、`GET /api/pk/room`、`/api/pk/progress`、`/api/pk/score`、`/api/pk/rematch`、`/api/pk/leave`；限流改为分桶（成绩/资料写 20/10s、存档 60/10s、心跳 60/10s、PK 120/10s、读 300/10s）。
+- 仍保留的 localStorage 用途：匿名 `playerId` 身份、离线缓存、`pendingScores` 待补交队列；游戏核心存档与扩展 meta 以服务器 SQLite 为权威并通过 `rev` 同步。
+
+### 11.2 自动化结果
+
+| 验收 | 结果 |
+|---|---|
+| `npm run verify` | 通过：基线 59/59、黄金资产 29/29、v2 bridge OK、扩展模块+资源 52/52（含 `mod/sync.js`、`mod/pk.js`）、8/8 换色角色 66 个烘焙 3D 配件、丸仔全新 3D 模型 OK、安全构建 OK（`app.14d250cad8.js`, 691,295 bytes） |
+| `npm run qa`（原版 35 项，生产入口） | **35/35**，0 错误，0 外联 |
+| `npm run qa:prod`（生产安全/功能，SQLite 版） | **51/51**，0 错误（真实 CSP、封禁路径、限流 20→429、无调试全局、语音、共享榜、开跑） |
+| `npm run qa:v21`（MM_QA 隔离 + `/qa.html`） | **52/52**，0 错误（为避免 SwiftShader 同时渲染两页，Player B 测试前后将另一页暂切到 `about:blank` 再恢复；双玩家共享榜、改名、3D/丸仔模型全部通过） |
+| `npm run qa:v22`（新增，4199 端口 + SQLite 临时目录） | **56/56**，0 错误（见下） |
+| `npm run qa:mobile`（390×844） | 5 个悬浮按钮可见、10 张滑板卡、按需加载、排行榜正常，0 页面错误 |
+
+`tools/v22-qa.py`（`docs/v22-qa-report.json`）覆盖：
+- **在线统计**：`/api/stats` 初始态；心跳 A(play)+B(menu) → online 2 / playing 1；每日活跃玩家与峰值在线；leave 后归零；浏览器主菜单实时胶囊显示真实在线/跑酷统计（与 `/api/stats` 一致）；排行榜 4 张实时统计卡。
+- **SQLite 云存档**：`/api/save` 缺失→exists=false；POST 创建 rev=1；GET 回读昵称/余额；旧 rev 提交 → 409 + current 快照；当前 rev → rev=2；非法 playerId → 400；浏览器改名后防抖推送到 SQLite（`meta.nickname=云存档阿明`）；服务端外部更新 rev=3 后，新浏览器上下文带着同一 `playerId` 的旧本地缓存启动 → 自动拉取服务器快照并刷新 → localStorage 变为 `best=4321 / balance=9876 / nickname=云端恢复号 / character=redvan / saveRev=3`。
+- **PK 后端**：好友房创建（5 位房间码、seed、waiting）→ 客人加入（ready、同 seed）→ 第三人 409 满员 → 进度上报（racing、guest 150m）→ host 提交 1000/200 分 → 重复提交幂等（分数不变）→ guest 提交 900/180 → finished、winner=host → 每日 PK 场数 +1 → 合理性校验 422 → rematch（ready、新 seed、分数/完成态清零）→ guest 离开（waiting、可再邀请）→ 新 guest 加入 → host 离开（关闭房间、GET 404）；快速匹配：A 等待→B 配对同房间 ready→A 重查同房间→离开关闭房间；非法房间码 404。
+- **PK 浏览器 UI**：两独立上下文 C/D（测试期间用 `bring_to_front` 并仅保留单 WebGL 页面）：C 创建房间显示 5 位房间码/复制链接/等待态；D 输入房间码加入，双方看到「双方已就位」和「开始 PK」；C 点击开始 → 进入 play，`gameplay.pkSeed === room.seed`、路线 blocks=8、顶部 PK HUD 可见；C 局中进度上报到服务器且 D 面板进入「竞速中」并显示进度；C 暂停退出结算 → 房间 host 分数 42；D 通过 `/api/pk/score` 提交 1 分 → 房间 finished/winner=host → C 自动弹出 PK 结果面板「胜利！42 vs 1」、HUD 隐藏；点击「再来一局」→ ready、seed 变化、分数清零；离开房间回到 PK 大厅；邀请链接 `?pk=ABCDE` 打开自动弹出 PK 面板并预填房间码；全程 0 控制台/页面错误。
+- **截图**：`screenshots/v22/01-live-leaderboard.png`、`02-pk-lobby.png`、`03-pk-ready.png`、`04-pk-hud-play.png`、`05-pk-guest-racing.png`、`06-pk-result.png`。
+
+### 11.3 SQLite 在 ZCode 云端的使用与边界
+- 云端启动脚本继续使用 `HOST=0.0.0.0 PORT=3000 MM_DATA_DIR=$DATA_DIR`；SQLite 文件落在 `$DATA_DIR/midnight-melody.sqlite`，部署包无需增加任何 `node_modules`（内置模块）。
+- **重要**：ZCode Sites 的 `$DATA_DIR` 是临时存储，实例回收/重启后 SQLite 中的排行榜、在线统计、云存档都会清零；客户端本地缓存会在下次启动时把个人存档快照补传回服务器，但排行榜历史无法自动恢复。永久化需持久化卷 / 外部托管数据库（Turso/libSQL、Postgres 等）或定时备份。
+- 仍为匿名 `playerId` 身份，无登录账号；换设备恢复同一进度需保留同一 `playerId`（localStorage 中），后续可加“存档码/登录绑定”入口。
+
+### 11.4 公网最新部署（SQLite 版）
+
+- 将最新公开面包（`index.html` + 公开 assets + SQLite 版 `server.mjs` + `start.sh`）重新打包为 148 文件 / 100,986,981 字节（约 97 MB 包体），部署 `deploymentId 2133464761777250304`（version 5）成功；URL <https://midnight-melody-run-2sj6.zai.site>。
+- 云平台验证：`GET /api/health` 返回 `{"ok":true,"service":"midnight-melody-leaderboard","storage":"sqlite","players":0,...}`，说明 ZCode 云端 Node 24 正常运行内置 `node:sqlite`；`GET /api/stats` 200；`POST /api/presence` 返回 `online:1, playing:1`；`POST /api/pk/room` 成功创建 5 位房间码；`/`、安全 JS 200；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。云实例上的 SQLite 文件位于 `$DATA_DIR/midnight-melody.sqlite`，同样受 `$DATA_DIR` 临时存储限制。
+- 说明：工作区同时存在并行的角色/语音扩展任务（新增豆包/豆奶龙/鲸鱼娘等候选、50 条标准普通话语音与 9 角色 74 配件），本验收聚焦 SQLite 存储/在线统计/PK/云存档与公网部署；相关最新角色模型以并行任务文档 `docs/AI_CANDIDATES_AND_VOICES.md` 为准。

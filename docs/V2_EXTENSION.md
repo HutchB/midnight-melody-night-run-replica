@@ -6,12 +6,12 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 
 | 类别 | 数量 | 位置 |
 |---|---:|---|
-| 角色 | 10（大王 Melody 2 套造型 + 丸仔全新 Blender 全身建模 + 8 名同骨架换色角色带烘焙 3D 配件；全员 Kitta 语音） | 主菜单「角色」 |
+| 角色 | 10（大王 Melody 2 套造型 + 9 名同骨架换色角色带 74 个烘焙 3D 配件；50 条标准普通话语音） | 主菜单「角色」 |
 | 滑板 | 10（4 原版 + 6 新增），全部带属性加成 | 主菜单「装备 → 滑板」 |
 | 飞行器 | 10（2 原版 + 8 新增），全部带属性加成 | 主菜单「装备 → 飞行器」 |
 | 道具/彩蛋图鉴 | 12（8 原版道具 + 4 彩蛋小食） | 主菜单「装备 → 道具 / 彩蛋」 |
 | 场景主题 | 4（经典霓虹 / 暴雨夜 / 跨年烟花 / 中秋灯夜） | 主菜单「主题」 |
-| 角色语音 | 20 条（10 角色 × 起跑/终点，Kitta Audio MP3，带字幕条与试听） | `assets/voice-*.mp3` / 角色面板 |
+| 角色语音 | 50 条（10 角色 × start/finish/board/egg/poke，edge-tts 标准普通话，带字幕声波与 5 个试听按钮） | `assets/voice-*.mp3` / 角色面板 |
 | 共享排行榜 | 全服总榜 / 本周榜 / 我的记录 / 角色杯 | 主菜单「排行」 |
 
 ## 2. 角色（10）
@@ -30,14 +30,14 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 | 夜莺 | 节拍·精准 | 每次正拍/擦身额外 +10 分（受双倍倍率影响） | 夜莺啼鸣+拨弦 | 音符光点；青柠粉 |
 
 - **按需加载**：启动时只加载原版 2 个 rig；选择其他角色时才加载对应 `assets/char-*.glb`（约 3.7–5.7 MB），复用到 `hero.rigs` 后由原版 `nl / Cr / u1` 动作引擎驱动，跑、跳、翻滚、滑板、飞行、踉跄、撞车、结算坐姿与 Melody 完全同源。
-- **3D 模型来源**：丸仔（Wonton）已由 `scripts/build-new-character-blender.py` 在 Blender 4.5.4 LTS 中**从零建模**（全新全身网格、30 个 PBR 材质 primitive、27,991 顶点、151 根原骨骼），不再使用换色+配件流程（详见 §2.1 与 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)）。其余 8 名角色由 `scripts/build-characters.py` 读取原始 `melody` / `blue-rose` GLB 重着色贴图并重打包；再由 `scripts/add-accessories.py` 追加 66 个烘焙 3D 网格配件（挂 `head` / `chest` 骨骼下）。
-- **角色语音（Kitta Audio）**：10 名角色各 2 条 MP3（起跑 `start` / 终点 `finish`），由 `scripts/generate-voices.py` 调用 `POST https://fishaudio.org/api/open/v1/speech/tts` 生成；Key 只从环境变量 `FISHAUDIO_API_KEY` 读取，不入库、不出现在前端。`mod/content.js` 的 `CHARACTER_VOICES` 保存文本/音色/文件路径；`mod/audio.js#voice()` 播放并受静音与音效滑杆控制；`mod/app.js` 在 `go` / `finish` 事件触发，角色切换时自动试听起跑语音，角色面板提供两个试听按钮与底部字幕条。粤语角色：大王 Melody、丸仔、红Van、星仔、蛋挞、叮叮；普通话角色：月白、茶茶、糖水、夜莺。
+- **3D 模型来源**：9 名新角色由 `scripts/build-characters.py` 读取原始 `melody` / `blue-rose` GLB 重着色贴图并重打包；再由 `scripts/add-accessories.py` 为全部 9 名角色追加 74 个烘焙 3D 网格配件（挂 `head` / `chest` 骨骼下）。Blender 从零建模实验（丸仔实验模型 + 豆包娘/豆奶龙/鲸鱼娘 4 候选）归档在 `build/candidates/` 与 `docs/WONTON_3D_MODEL.md`、`docs/AI_CANDIDATES_AND_VOICES.md`，当前运行时未启用。
+- **角色语音（50 条标准普通话）**：10 名角色 × 5 事件（`start`/`finish`/`board`/`egg`/`poke`），由 `scripts/generate-voices.py` 通过免费 `edge-tts` 神经语音生成（无需 API Key、无密钥入库）；`mod/content.js` 的 `CHARACTER_VOICES` 保存台词/音色/路径；`mod/audio.js#voice()` 播放并受静音与音效滑杆控制；`mod/app.js` 在 `go`/`finish`/`board`/拾蛋时触发，`mod/ui.js` 提供字幕声波动画、5 个试听按钮与「互动一下」头像弹跳；低优先级语音带节流。旧 Kitta Audio 20 条版本已被 5 事件标准普通话版替代。
 - 熟练度：每完成一局累计局数与里程，Lv = 1 + floor(局数 / 3)；存档在 `meta.mastery`。
 
 ### 2.1 模型差异（2026-12-17 更新）
 
-- **丸仔（Wonton）**：已替换为**全新 Blender 从零建模的全身 3D 角色**：`scripts/build-new-character-blender.py` 用 Blender 4.5.4 LTS 程序化生成头、分层五官、栗色短发、红夹克、奶油衬衫、鱼蛋胸章、松石绿短裤、白袜红白球鞋与蓝白瓷鱼蛋碗帽；30 个 PBR 材质 primitive、27,991 顶点、151 根原骨骼、无动画（直接复用原版动作）。`mod/content.js` 标记 `custom: true`；`mod/gameplay.js#ensureRig` 对多 primitive 蒙皮网格走标准 PBR 材质分支（跳过原版 Melody face-shader，挑选含鞋底的 primitive 命名为 `MelodyOriginal` 供脚底接触探针使用）。
-- **其余 8 名新角色**：仍是原骨架换色 + `scripts/add-accessories.py` 烘焙 66 个挂骨骼 3D 配件（不再包含丸仔）。详见 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)。
+- **丸仔（Wonton）**：当前运行时已恢复为配件版角色（原骨架换色 + 8 个烘焙配件：碗帽/汤/3 鱼蛋/筷子），与其余 8 名角色统一为 9 角色 74 配件方案；Blender 实验全身模型归档在 `screenshots/wonton-3d/` 与 `docs/WONTON_3D_MODEL.md`。
+- **Blender 候选（未来可选）**：豆包娘 / 豆奶龙 / 鲸鱼娘女仆 / 鲸鱼娘大肥鱼 4 个从零建模候选存放在 `build/candidates/` 与 `screenshots/candidates/`，详见 [AI_CANDIDATES_AND_VOICES.md](AI_CANDIDATES_AND_VOICES.md)。
 
 ## 3. 装备系统（10 滑板 + 10 飞行器 + 道具）
 
@@ -99,7 +99,7 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 
 不是本地假对手榜，而是**所有访问同一服务器的玩家共享一份真实榜单**：
 
-- 服务端：`server.mjs` 内置零依赖 HTTP API，数据持久化到 `data/leaderboard.json`（可通过环境变量 `MM_DATA_DIR` 指定目录；`data/` 不入库）。
+- 服务端：`server.mjs` 内置零依赖 HTTP API，v2.2 起数据持久化到服务器端 SQLite（`MM_DATA_DIR/midnight-melody.sqlite`，Node 24 内置 `node:sqlite`，WAL 模式；`data/` 不入库），旧版 `leaderboard.json` 首次启动自动迁移。
 - 玩家身份：首次启动生成匿名 `playerId`（存 `meta.playerId`），每局完成自动 `POST /api/scores`；弱网/离线时进入 `meta.pendingScores` 队列，下次打开排行榜/启动时自动补交。
 - 起名：首次打开排行榜显示“先给自己起个名字”onboarding；必须先取 1–12 字昵称才会提交昵称到服务器（未起名前的临时成绩用 `车手XXXX` 占位）；改名通过 `POST /api/profile`，服务器更新该玩家全部历史成绩显示的名字。昵称服务端清洗控制字符/尖括号并限制 12 字。
 - 四个标签：
@@ -116,6 +116,12 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 | GET | `/api/leaderboard?scope=all\|week&character=&limit=60&playerId=` | 共享榜 + 我的名次 `me` |
 | GET | `/api/me?playerId=` | 我的记录、最佳、累计统计、全服/周名次 |
 | POST | `/api/scores` | 提交单局成绩（校验类型/范围/分数-里程合理性，按 `runId` 幂等） |
+| GET | `/api/stats` | v2.2 实时统计：在线/跑酷人数、今日玩家/局数/PK、峰值、最近成绩 |
+| POST | `/api/presence` | v2.2 在线心跳（`menu/play/result/leave`，内存 TTL 75s + 每日活跃落库） |
+| GET/POST | `/api/save?playerId=` / `/api/save` | v2.2 SQLite 云端存档：读取 / 乐观版本 `rev` 提交（冲突 409） |
+| POST | `/api/pk/room`、`/api/pk/join`、`/api/pk/quick` | v2.2 创建好友房、按房间码加入、随机匹配 |
+| GET | `/api/pk/room?code=&playerId=` | PK 房间状态与双方进度轮询 |
+| POST | `/api/pk/progress`、`/api/pk/score`、`/api/pk/rematch`、`/api/pk/leave` | PK 进度上报、成绩提交、再来一局、离开 |
 | POST | `/api/profile` | 创建/修改昵称 |
 
 - 反作弊基本校验：坐标/里程/星币/加成范围、`score ≤ 140 × meters + 5000`、`runId` 去重、每玩家保留最多 200 局；公开大范围上线时建议再增加服务端回放校验（种子 + 输入流）与账号体系。
@@ -155,7 +161,7 @@ qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供�
 ### 6.1 当前是怎么实现的
 
 - 渲染：目标站使用 Three.js r178 + 自研后期/材质/骨骼动画（程序化，无动画 clip）；角色由蒙皮 GLB + 表情贴图 shader + 命名骨骼驱动。
-- 丸仔已升级为**从零重建的全身 3D 模型**：Blender 程序化建模（圆脸大眼五官、栗色短发、红夹克、奶油衬衫、金扣、鱼蛋胸章、松石绿短裤、白袜红白球鞋、鱼蛋碗帽）+ 原 151 根骨骼绑定，由 `mod/gameplay.js` 的 `custom` 分支跳过原版 Melody face-shader、按标准 PBR 材质渲染并复用原版全部动作（详见 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md)）。其余 8 名角色仍是「同骨架换色 + 烘焙 3D 配件（66 个）+ 新人设/被动/音色/Kitta 语音/拖尾」。
+- 当前运行时 9 名新角色统一为「同骨架换色 + 烘焙 3D 配件（74 个）+ 新人设/被动/音色/50 条标准普通话语音/拖尾」；Blender 从零建模管线已跑通并归档实验模型与 4 个候选（未接入），需要时可挑选接入（详见 [WONTON_3D_MODEL.md](WONTON_3D_MODEL.md) 与 [AI_CANDIDATES_AND_VOICES.md](AI_CANDIDATES_AND_VOICES.md)）。
 
 ### 6.2 要做真正全新的 3D 角色，需要你提供以下任意一种
 
@@ -165,7 +171,7 @@ qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供�
    - 必需：`pelvis, waist, spine, chest, neck, head, hip_r/l, knee_r/l, ankle_r/l, toe_r/l, upper_r/l, elbow_r/l, palm_r/l, fingers_r/l`
    - 可选：`wave0_r..wave3_r, wave0_l..wave3_l`（挥手）、`rose` + `corolla`（手持玫瑰）
    - 若骨骼不同，需要提供骨骼清单或允许我做 retarget 适配（成本更高）；接入约 1–2 小时/角色。
-4. **角色语音**：已用 Kitta Audio 生成 20 条，不再需要素材；若要真人录音，每角色 3–6 条 1–2 秒 wav/ogg/mp3 可替换。
+4. **角色语音**：当前已生成 50 条标准普通话神经语音（无需素材）；若要真人录音，每角色按 start/finish/board/egg/poke 各 1 条替换即可。
 
 ### 6.3 交付节奏（取决于素材）
 
@@ -177,24 +183,53 @@ qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供�
 
 ```bash
 npm start                   # 自动重建开发用 v2 bridge，启动生产入口 http://127.0.0.1:4173/
-npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 52 个扩展文件 + 8/8 换色角色 66 个配件 + 丸仔全新 3D 模型 + 安全构建校验
+npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 82 个扩展文件 + 9/9 角色 74 个配件 + 安全构建校验
 npm run build:secure        # 修改 mod/* 后重建合并混淆的安全包（需 npm install）
 npm run package:public      # 生成 dist/ 纯部署目录
 npm run qa                  # 原版 35 项回归（生产入口）
-npm run qa:prod             # 生产安全与功能 51 项（CSP/封禁路径/限流/无调试全局/UI/语音/共享榜）
+npm run qa:prod             # 生产安全与功能 53 项（CSP/封禁路径/限流/无调试全局/UI/5 事件语音/共享榜）
 npm run qa:v21              # v2.1 功能 51 项检查（MM_QA=1 + /qa.html 隔离服务器、双玩家共享榜、3D 配件）
+npm run qa:v22              # v2.2 功能 56 项验收（SQLite 云存档/在线统计/PK 房间/快速匹配/双人 PK UI）
 npm run qa:mobile           # 移动端 390×844 截图走查（MM_QA=1 隔离服务器）
 npm run build:characters    # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
-npm run build:accessories   # 向 9 个角色 GLB 烘焙 3D 配件（可重复执行）
-FISHAUDIO_API_KEY=... npm run voices:generate   # 可选：重新生成 20 条 Kitta Audio 角色语音（密钥不入库）
+npm run build:accessories   # 向 9 个角色 GLB 烘焙 74 个 3D 配件（可重复执行）
+npm run build:wonton3d      # 实验归档：Blender 重建丸仔实验模型到 tools/_tmp/candidates
+npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角色语音（需 pip install edge-tts）
 ```
 
 > 开发/QA 服务器：`MM_QA=1 npm start`，然后访问 `http://127.0.0.1:4173/qa.html`；默认不设 `MM_QA` 时 `/qa.html`、`/mod/*` 与两个开发 bundle 全部返回 404。
 
 ## 8. 边界与下一步
 
-- 丸仔已是全新 Blender 全身 3D 模型；其余 8 名仍是同骨架换色 + 烘焙 3D 配件组合，如需同样升级可按 §6.2 方案 A 继续（免费 Blender 管线，可全部交给 agent 设计/建模/测试）。
+- 当前 9 名新角色均为同骨架换色 + 烘焙 3D 配件组合；Blender 全新全身建模实验与 4 个候选已归档（`build/candidates/`），如需正式接入可按 §6.2 方案 A 继续。
 - 新增滑板/飞行器复用原版 3D 板模/坐骑模（base 映射）+ 叠加属性与拖尾；全新 3D 模型需另做。
-- 全服榜已随站点部署到 ZCode Sites（<https://midnight-melody-run-2sj6.zai.site>）；云端 `$DATA_DIR` 为临时存储，实例回收后榜单会清零；永久化需接外部数据库。
+- 全服榜/云存档/在线统计已切换到 SQLite 并随站点部署到 ZCode Sites（<https://midnight-melody-run-2sj6.zai.site>）；云端 `$DATA_DIR` 仍为临时存储，实例回收后 SQLite 文件会丢失；永久化需持久化卷/外部数据库（见 §9）。
 - 场景主题是环境与粒子级换肤，不新增第 4 个街区几何。
 - 所有新素材均由原站资产二次加工，版权边界同主 README。
+
+---
+
+## 9. v2.2：在线统计 / PK 对战 / SQLite 云存档
+
+### 9.1 在线人数与实时统计
+- `POST /api/presence` 心跳：客户端 `PresenceClient` 每 20 秒上报 `{playerId,name,character,state}`；进入/退出跑酷 1.5 秒内触发；`pagehide` 发 `leave`；服务端内存 Map 按 75 秒 TTL 清理。
+- `GET /api/stats` 返回 `online`、`playing`、`today.{players,runs,pkMatches}`、`totalPlayers`、`runsTotal`、`peakOnline`、`pk.{rooms,waiting,racing}`、`recent`；每日活跃/局数/PK/峰值落 SQLite（`daily_stats`、`daily_counters`、`counters`），明细保留 30 天。
+- UI：主菜单顶部实时胶囊 + 排行榜顶部 4 张统计卡 + 云端存档状态徽标；每 8 秒刷新，点击胶囊打开排行榜。
+
+### 9.2 PK 对战
+- 入口：主菜单第 5 个悬浮按钮「PK」。好友房：`POST /api/pk/room` → 5 位房间码 + 邀请链接 `?pk=CODE`（打开自动弹面板并预填）；`POST /api/pk/join` 加入；随机匹配：`POST /api/pk/quick` 等待队列配对。
+- 公平性：房间创建时生成 32 位 `seed`，开局 `run.reset('intro')` 后将 `run.route.reset(seed, opening)` 重置为同一路线；彩蛋位置种子也使用 PK seed（角色额外彩蛋数差异保留）。
+- 实时进度：局中每 2.4 秒 `POST /api/pk/progress`，面板/HUD 每 1.8 秒轮询 `GET /api/pk/room`；局内顶部 HUD 显示双方米数/分数与对手完成状态。
+- 结算：`profile.finish` 钩子调用 `PkController.onRunFinished` → `POST /api/pk/score`（与 `/api/scores` 同样的字段/合理性校验；重复提交幂等）；双方都提交后比较 `score`（同分比 `meters`，再平局）产生 `winner`；`POST /api/pk/rematch` 重置分数与进度并换新 `seed`；一方完成 120 秒另一方未完成判超时。
+- 房间存内存，30 分钟过期（结束保留 15 分钟）；好友房主离开/随机房任一方离开关闭房间；好友房客人离开回到等待。PK 成绩同时提交全服排行榜。
+
+### 9.3 SQLite 存储与云存档同步
+- `server.mjs` 使用 Node 24 内置 `node:sqlite`（`DatabaseSync`），零 npm 依赖；数据库 `MM_DATA_DIR/midnight-melody.sqlite`；WAL、`busy_timeout=5000`、索引与事务。表：
+  - `players(id,name,created_at,updated_at)`
+  - `runs(run_id,player_id,character,board,flight,score,meters,coins,bonus,week,ts,date)`（按玩家+runId 主键幂等；索引 week/character/score、ts）
+  - `saves(player_id,rev,updated_at,core_json,meta_json)`（乐观版本）
+  - `daily_stats(day,player_id)`、`daily_counters(day,runs,pk_matches)`、`counters(key,value)`
+- `GET /api/save?playerId=` / `POST /api/save {playerId,rev,core,meta}`：字段白名单 + 递归清洗 + 拒绝原型污染键 + 24 KB 快照上限；旧 `rev` 返回 409 和当前快照。
+- 客户端 `SaveSync`：启动时 `hydrate()` 比较服务器 `rev`/快照哈希，服务器更新则写入 `localStorage` 缓存并刷新一次；本地有数据而服务器缺失（如云端重置）则补传；运行中包装 `profile.save`/监听 `store.onSave`/4 秒比对/`pagehide` keepalive；状态显示在排行榜底部与统计区。
+- 身份仍是匿名 `playerId`（localStorage 保存身份 + 离线缓存 + 待补交队列；无账号/登录，换设备恢复需保留同一 `playerId`）。
+- **建议与限制**：SQLite 适合当前单实例 Node 服务（ACID、WAL、索引、单文件备份、零原生依赖），已替代 `leaderboard.json`；但 ZCode Sites 的 `$DATA_DIR` 是临时盘，实例回收 SQLite 文件仍会丢失。永久化需要持久化卷、外部托管数据库（Turso/libSQL、Postgres 等）或定时备份到对象存储。
