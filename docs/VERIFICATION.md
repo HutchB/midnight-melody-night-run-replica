@@ -458,3 +458,8 @@ npm run verify
   - 防绕过：`/api/scores` 使用他人昵称时榜上只出现唯一默认名 `车手XXXX`；`/api/save` 占用他人昵称返回 `nameAdjusted:true` 并存为唯一 fallback；本人改名云存档正常。
   - 浏览器：`#mod-nickname` `maxlength=12`；输入「占用昵称」显示内联「该昵称已被占用，请换一个」，本地 `nicknameChosen=false`、`nickname=''`；改为「我的唯一昵称」后 `.mod-nick-row` / 榜单头更新并同步进云存档；另一玩家再取同名被 409 拒绝。
 - 报告：`docs/v24-qa-report.json`；截图：`screenshots/v24/01-duplicate-name-error.png`、`02-name-saved.png`。
+
+
+### 13.3 公网部署（v2.4，version 7）
+- 从提交 `9e8a670` 快照重新打包公开面（150 文件 / 101,117,394 字节解包，包体 70,421,639 字节），部署 `deploymentId 2133498320287154176`（version 7）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check .zcode-site/stage` 返回 `{"status":"live","httpStatus":200}`；线上复测：`/` 200 引用 `assets/app.dc954e2b22.js`，JS 728,809 字节 / CSS 57,611 字节均 200，`/api/health` 返回 `storage:"sqlite"`；`POST /api/profile` 首次占用「部署唯一昵称」200，第二玩家同名与加空格版本均返回 409 `{"ok":false,"error":"昵称已被占用，请换一个","code":"name_taken"}`；`/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
