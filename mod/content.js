@@ -619,14 +619,14 @@ export const ITEM_GUIDE = [
 
 // ── In-run item upgrades (permanent levels 1-5, bought with star coins) ─────
 export const UPGRADES = [
-  { id: 'magnet', name: '磁铁', en: 'MAGNET', base: 12, step: 0.75, unit: 's', color: '#5cf7ff', desc: '每级 +0.75 秒吸附时长', costs: [120, 240, 420, 680] },
-  { id: 'jet', name: '喷气飞行', en: 'JETPACK', base: 9.6, step: 0.5, unit: 's', color: '#ffb35c', desc: '每级 +0.5 秒飞行时长', costs: [160, 320, 560, 880] },
-  { id: 'shoes', name: '超级跑鞋', en: 'SUPER SHOES', base: 10, step: 0.6, unit: 's', color: '#9df5b1', desc: '每级 +0.6 秒跑鞋时长', costs: [100, 220, 400, 650] },
-  { id: 'double', name: '双倍积分', en: 'DOUBLE SCORE', base: 14, step: 0.9, unit: 's', color: '#ff7fc4', desc: '每级 +0.9 秒双倍时长', costs: [140, 280, 480, 760] },
-  { id: 'shield', name: '滑板护盾', en: 'BOARD SHIELD', base: 18, step: 1.0, unit: 's', color: '#ffd76a', desc: '每级 +1 秒护盾时长', costs: [180, 360, 620, 960] },
+  { id: 'magnet', name: '磁铁', en: 'MAGNET', base: 12, step: 0.75, unit: 's', color: '#5cf7ff', desc: '每级 +0.75 秒吸附时长', costs: [180, 320, 560, 920, 1450, 2250, 3400, 5100, 7600] },
+  { id: 'jet', name: '喷气飞行', en: 'JETPACK', base: 9.6, step: 0.5, unit: 's', color: '#ffb35c', desc: '每级 +0.5 秒飞行时长', costs: [260, 460, 800, 1300, 2050, 3200, 4900, 7400, 11200] },
+  { id: 'shoes', name: '超级跑鞋', en: 'SUPER SHOES', base: 10, step: 0.6, unit: 's', color: '#9df5b1', desc: '每级 +0.6 秒跑鞋时长', costs: [160, 280, 490, 800, 1280, 1950, 2950, 4450, 6800] },
+  { id: 'double', name: '双倍积分', en: 'DOUBLE SCORE', base: 14, step: 0.9, unit: 's', color: '#ff7fc4', desc: '每级 +0.9 秒双倍时长', costs: [220, 390, 680, 1120, 1750, 2700, 4150, 6300, 9600] },
+  { id: 'shield', name: '滑板护盾', en: 'BOARD SHIELD', base: 18, step: 1.0, unit: 's', color: '#ffd76a', desc: '每级 +1 秒护盾时长', costs: [280, 500, 860, 1420, 2250, 3500, 5350, 8100, 12500] },
 ];
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
-export const UPGRADE_MAX_LEVEL = 5;
+export const UPGRADE_MAX_LEVEL = 10;
 
 // Small deterministic RNG for egg placement.
 export function seededRandom(seed) {

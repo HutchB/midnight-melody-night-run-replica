@@ -118,12 +118,12 @@ async def main():
         ps = 'p-v23-save-1'
         meta = {
             'version': 3, 'playerId': ps, 'nickname': '升级存档', 'nicknameChosen': True, 'character': 'melody',
-            'upgrades': {'magnet': 3, 'jet': 5, 'shoes': 1, 'double': 9, 'shield': 0, 'hack': 4},
+            'upgrades': {'magnet': 3, 'jet': 10, 'shoes': 1, 'double': 11, 'shield': 0, 'hack': 4},
         }
         st, sv = api('/api/save', 'POST', {'playerId': ps, 'rev': 0, 'core': {'best': 10, 'balance': 500}, 'meta': meta})
         st2, gs = api(f'/api/save?playerId={ps}')
         upg = gs.get('save', {}).get('meta', {}).get('upgrades')
-        ok('server save sanitizes upgrade levels (1..5 whitelist)', st == 200 and upg == {'magnet': 3, 'jet': 5, 'shoes': 1}, upg)
+        ok('server save sanitizes upgrade levels (1..10 whitelist)', st == 200 and upg == {'magnet': 3, 'jet': 10, 'shoes': 1}, upg)
 
         async with async_playwright() as p:
             # ── Browser A: upgrade UI + gameplay effect + cloud push ─────────
@@ -133,7 +133,7 @@ async def main():
             page.on('pageerror', lambda e: report['errors'].append('A PAGEERR ' + str(e)))
             page.on('console', lambda m: report['errors'].append('A ' + m.text) if m.type == 'error' else None)
             await wait_ready(page)
-            pidA = await page.evaluate("(() => { const M = window.__MOD; M.mm.profile.data.balance = 5000; M.mm.profile.save(); const ui = M.ui; ui.equipTab = 'items'; ui.open('equipment'); return M.store.getPlayerId(); })()")
+            pidA = await page.evaluate("(() => { const M = window.__MOD; M.mm.profile.data.balance = 50000; M.mm.profile.save(); const ui = M.ui; ui.equipTab = 'items'; ui.open('equipment'); return M.store.getPlayerId(); })()")
             await page.wait_for_selector('.mod-upgrade-grid', timeout=10000)
             cards = await page.locator('.mod-upgrade-card').count()
             pre = await page.evaluate("window.__MOD.gameplay.combined().magnetBonus")
@@ -144,27 +144,34 @@ async def main():
             post = await page.evaluate("window.__MOD.gameplay.combined().magnetBonus")
             bal = await page.evaluate("window.__MOD.mm.profile.data.balance")
             mag_txt = await page.locator('.mod-upgrade-card', has_text='磁铁').inner_text()
-            ok('buying magnet upgrade raises level, deducts coins and boosts magnet effect', abs((post - pre) - 0.75) < 1e-6 and bal == 4880 and 'Lv.2 / 5' in mag_txt and '12.75s' in mag_txt, {'delta': round(post - pre, 3), 'balance': bal, 'card': mag_txt.replace('\n', ' ')[:90]})
-            # upgrade shoes to max (4 clicks)
+            ok('buying magnet upgrade raises level, deducts coins and boosts magnet effect', abs((post - pre) - 0.75) < 1e-6 and bal == 49820 and 'Lv.2 / 10' in mag_txt and '12.75s' in mag_txt and '13.5s' in mag_txt, {'delta': round(post - pre, 3), 'balance': bal, 'card': mag_txt.replace('\n', ' ')[:90]})
+            # upgrade shoes to max (9 clicks -> Lv.10)
             pre_shoes = await page.evaluate("window.__MOD.gameplay.combined().shoesBonus")
-            for lvl in (2, 3, 4, 5):
+            costs = [160, 280, 490, 800, 1280, 1950, 2950, 4450, 6800]
+            for lvl in range(2, 11):
+                bal_before = await page.evaluate("window.__MOD.mm.profile.data.balance")
                 await page.click('[data-mod-action=upgrade-item][data-id=shoes]')
                 await page.wait_for_function(f"window.__MOD.store.getUpgradeLevel('shoes')==={lvl}", timeout=5000)
+                bal_after = await page.evaluate("window.__MOD.mm.profile.data.balance")
+                if bal_before - bal_after != costs[lvl - 2]:
+                    break
             post_shoes = await page.evaluate("window.__MOD.gameplay.combined().shoesBonus")
+            bal_final = await page.evaluate("window.__MOD.mm.profile.data.balance")
             shoes_btn = page.locator('.mod-upgrade-card', has_text='超级跑鞋').locator('.mod-upgrade-btn')
-            ok('max level upgrade (Lv.5) disables button and stacks +2.4s shoes effect', abs((post_shoes - pre_shoes) - 2.4) < 1e-6 and await shoes_btn.is_disabled() and '已满级' in await shoes_btn.inner_text(), {'delta': round(post_shoes - pre_shoes, 3), 'btn': await shoes_btn.inner_text()})
+            shoes_txt = await page.locator('.mod-upgrade-card', has_text='超级跑鞋').inner_text()
+            ok('max level upgrade (Lv.10) costs steep curve, disables button and stacks +5.4s shoes effect', abs((post_shoes - pre_shoes) - 5.4) < 1e-6 and bal_final == 50000 - 180 - sum(costs) and await shoes_btn.is_disabled() and '已满级' in await shoes_btn.inner_text() and 'Lv.10 / 10' in shoes_txt, {'delta': round(post_shoes - pre_shoes, 3), 'balance': bal_final, 'btn': await shoes_btn.inner_text(), 'card': shoes_txt.replace(chr(10), ' ')[:100]})
             # insufficient funds
             await page.evaluate("(() => { const M = window.__MOD; M.mm.profile.data.balance = 0; M.mm.profile.save(); M.ui.render(); })()")
             await page.click('[data-mod-action=upgrade-item][data-id=double]')
             await page.wait_for_selector('.mod-toast', timeout=4000)
             toast_txt = await page.locator('.mod-toast').last.inner_text()
             lv_double = await page.evaluate("window.__MOD.store.getUpgradeLevel('double')")
-            ok('insufficient funds keeps level and shows shortfall toast', lv_double == 1 and '还差' in toast_txt, toast_txt)
+            ok('insufficient funds keeps level and shows shortfall toast', lv_double == 1 and '还差 220 枚星币' in toast_txt, toast_txt)
             # cloud sync of upgrades + localStorage persistence
             synced = await wait_api(lambda: (lambda r: r if r and r[1].get('save', {}).get('meta', {}).get('upgrades', {}).get('magnet') == 2 else None)(api(f'/api/save?playerId={pidA}')), timeout=12)
             ups = synced[1].get('save', {}).get('meta', {}).get('upgrades') if synced else None
             local_up = await page.evaluate("JSON.parse(localStorage.getItem('hk.midnight-melody.meta.v2')||'{}').upgrades")
-            ok('upgrades persist locally and sync to cloud save', bool(synced) and ups.get('magnet') == 2 and ups.get('shoes') == 5 and local_up.get('magnet') == 2 and local_up.get('shoes') == 5, {'cloud': ups, 'local': local_up})
+            ok('upgrades persist locally and sync to cloud save', bool(synced) and ups.get('magnet') == 2 and ups.get('shoes') == 10 and local_up.get('magnet') == 2 and local_up.get('shoes') == 10, {'cloud': ups, 'local': local_up})
             await ctx.close()
 
             # ── Browser B: 4-player PK UI, compact HUD, spectator, ranking ───

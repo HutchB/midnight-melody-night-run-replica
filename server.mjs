@@ -536,7 +536,7 @@ function sanitizeMetaSave(raw) {
     out.upgrades = {};
     for (const id of ['magnet', 'jet', 'shoes', 'double', 'shield']) {
       const lv = src.upgrades[id];
-      if (Number.isInteger(lv) && lv >= 1 && lv <= 5) out.upgrades[id] = lv;
+      if (Number.isInteger(lv) && lv >= 1 && lv <= 10) out.upgrades[id] = lv;
     }
   }
   if (src.lastResult === null || isPlainObject(src.lastResult)) out.lastResult = src.lastResult;

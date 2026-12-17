@@ -250,11 +250,11 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 - 结算面板：2 人显示 VS 对比卡；3–4 人显示完整排名行（名次徽章、头像、昵称、分数/距离、我的高亮行）。
 
 ### 10.3 道具永久强化
-- `mod/content.js` 导出 `UPGRADES / UPGRADE_BY_ID / UPGRADE_MAX_LEVEL = 5`：磁铁（+0.75s/级）、喷气飞行（+0.5s/级）、超级跑鞋（+0.6s/级）、双倍积分（+0.9s/级）、滑板护盾（+1.0s/级），费用数组 `costs[4]` 依次为各等级升到下一级的价格。
+- `mod/content.js` 导出 `UPGRADES / UPGRADE_BY_ID / UPGRADE_MAX_LEVEL = 10`：磁铁（+0.75s/级）、喷气飞行（+0.5s/级）、超级跑鞋（+0.6s/级）、双倍积分（+0.9s/级）、滑板护盾（+1.0s/级），费用数组 `costs[9]` 依次为 Lv.1→2 … Lv.9→10 的价格：磁铁 [180,320,560,920,1450,2250,3400,5100,7600]（累计 21,780）、喷气 [260,460,800,1300,2050,3200,4900,7400,11200]（31,570）、跑鞋 [160,280,490,800,1280,1950,2950,4450,6800]（19,160）、双倍 [220,390,680,1120,1750,2700,4150,6300,9600]（26,910）、护盾 [280,500,860,1420,2250,3500,5350,8100,12500]（34,760）。相比旧版 Lv.5 满级 ~1,460 星币，费用曲线按约 1.5–1.7 倍陡增，满级成为长期目标。
 - `mod/store.js`：`getUpgradeLevel / upgradeCost / upgradeEffect / upgradeItem`；升级扣除 `profile.data.balance`、写入 `meta.upgrades`、保存本地存档并触发 `onSave` 云同步。
 - `mod/gameplay.js#combined()` 将升级加成并入 `magnetBonus / jetBonus / shoesBonus / doubleBonus / shieldBonus`，`beforeCue`（磁铁/双倍/跑鞋/喷气/护盾时长）与 `run.fly()` 总时长公式直接生效。
 - `mod/ui.js#equipmentHtml()` 道具页顶部新增 5 张 `.mod-upgrade-card`（等级点阵、当前/下一级效果、强化按钮、满级/余额不足处理）；`mod/main.css` 追加响应式升级卡片样式（桌面 5 列 / 平板 3 列 / 手机 2 列）。
-- 持久化：`meta.upgrades` 加入 `mod/sync.js#META_SYNC_KEYS`；`server.mjs#sanitizeMetaSave` 只保留 5 个合法道具 id 与 1–5 整数等级；`store.loadMeta()` 同样过滤非法值。
+- 持久化：`meta.upgrades` 加入 `mod/sync.js#META_SYNC_KEYS`；`server.mjs#sanitizeMetaSave` 只保留 5 个合法道具 id 与 1–10 整数等级；`store.loadMeta()` 同样过滤非法值。
 
 ### 10.4 局内 HUD / 提示 / 字幕防遮挡
 - `.mod-pk-hud` 改为超薄顶部条：桌面 `top: max(safe-area, 12px)`、移动端 `top: calc(safe-area + 56px)`，高度约 20–23px，仅展示 `PK 你 Xm VS 对手 Xm`；多人时桌面显示全部对手，移动端隐藏 `.extra` 与状态说明。

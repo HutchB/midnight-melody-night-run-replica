@@ -1094,7 +1094,7 @@ export class ModUI {
             <span>空中吸附 <b>${eff.skyBase > 0 ? Math.max(eff.skyBase, char.id === 'moonwing' ? 2.4 : eff.skyBase) * eff.skyMult : 0}m</b></span>
           </div>
         </div>
-        <div class="mod-upgrade-head"><small>道具强化 · ITEM UPGRADES</small><span>用星币永久升级 5 种局内道具（Lv.1–${UPGRADE_MAX_LEVEL}），效果与角色 / 滑板 / 飞行器加成叠加</span></div>
+        <div class="mod-upgrade-head"><small>道具强化 · ITEM UPGRADES</small><span>用星币永久升级 5 种局内道具（Lv.1–${UPGRADE_MAX_LEVEL}，越往后越贵），效果与角色 / 滑板 / 飞行器加成叠加</span></div>
         <div class="mod-upgrade-grid">
           ${UPGRADES.map((u) => {
             const lv = this.store.getUpgradeLevel(u.id);
