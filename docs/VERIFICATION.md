@@ -499,3 +499,21 @@ npm run verify
 - 从提交 `60cac72` 快照重新打包（150 文件 / 101,132,206 字节解包，包体 70,423,231 字节），部署 `deploymentId 2133507720485781504`（version 9）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.b196d58677.js` / `assets/app.8890e853b5.css`，JS 753,466 字节可访问，`/api/health` 200（sqlite），封禁路径 404。
 - 回归汇总：verify OK（app.b196d58677.js）；`qa:v25` 11/11；`qa:v23` 31/31；`qa:v22` 56/56；`qa:prod` 53/53。
+
+
+## 15. v2.6 验收：PK 实时观战直播（2026-12-17）
+
+### 15.1 实现摘要
+- 真实画面投射：参赛者每 ~620ms 采集 `#world` WebGL 画布（JPEG ≤640×360）上传 `POST /api/pk/frame`；观战者轮询 `GET /api/pk/live`（~560ms）获取目标帧、进度、观战人数；服务端内存帧 TTL 房间生命周期、watcher TTL 8s。
+- 观战面板：LIVE 大画面 + 对手切换标签（可看任意参赛玩家，包括实时切换、占位/断线提示）+ 实时动作/分数叠加；完成后自动打开观战。
+- 被观战者提示：HUD `👁 观战 N` 徽标 + 人数增加 toast「有 N 人正在观战你」+ 玩家卡片/标签观战人数。
+- 安全/限流：仅成员、帧格式与 160KB 上限、独立 360/10s 桶、离开前等待在途请求避免 404。
+
+### 15.2 自动化结果
+| 脚本 | 结果 | 覆盖 |
+| --- | --- | --- |
+| `npm run qa:v26` | **23/23** | API 帧校验/403/413、自动/手动观战目标、多人计数增减、rematch 清帧；浏览器双页 4 人房真实帧 >4KB、解码平均亮度 53.5 / 非黑 93.3%、3 切换标签、切到 C 占位再切回 A 恢复、被观战者 HUD `👁 观战 1` + toast、0 错误 |
+| `npm run qa:v23` | 31/31 | 多人 PK/移动端回归 |
+| `npm run qa:v22` | 56/56 | 双人 PK/云存档/在线统计回归 |
+| `npm run qa:prod` | 53/53 | 生产安全构建/UI/榜/开跑回归 |
+- 报告：`docs/v26-qa-report.json`；截图：`screenshots/v26/01-spectator-live.png`、`02-spectator-live-switch.png`。

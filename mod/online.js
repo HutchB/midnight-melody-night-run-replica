@@ -155,4 +155,15 @@ export class LeaderboardClient {
   async pkLeave(payload) {
     return this.request('/pk/leave', { method: 'POST', body: JSON.stringify(payload) });
   }
+
+  // Live spectator frame upload (active racer) & live feed poll (viewer).
+  async pkFrame(payload) {
+    return this.request('/pk/frame', { method: 'POST', body: JSON.stringify(payload) }, 9000);
+  }
+
+  async pkLive({ code, playerId, target }) {
+    const q = new URLSearchParams({ code, playerId });
+    if (target) q.set('target', target);
+    return this.request(`/pk/live?${q.toString()}`, { method: 'GET' }, 6000);
+  }
 }

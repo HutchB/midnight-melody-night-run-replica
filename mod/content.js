@@ -266,6 +266,7 @@ export const CHARACTERS = [
     custom: true,
     expr: 0,
     expression: 'assets/expression-dounailong.webp',
+    restMap: { scale: 1.9, offset: [0, 0.416999, 0] },
     sfx: 'dounailong',
     trail: 'steam',
     effects: { shieldBonus: 3, eggMult: 1.2 },

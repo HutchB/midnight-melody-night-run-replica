@@ -1,0 +1,120 @@
+{
+  "checks": [
+    {
+      "name": "server boots for v2.6 live tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "frame upload accepted with viewer count",
+      "pass": true,
+      "detail": "{'ok': True, 'viewers': 0, 'at': 1797505132659}"
+    },
+    {
+      "name": "invalid frame rejected 400",
+      "pass": true,
+      "detail": "{'status': 400, 'body': {'ok': False, 'error': 'invalid frame payload'}}"
+    },
+    {
+      "name": "oversized frame rejected (413/400)",
+      "pass": true,
+      "detail": "{'status': 413}"
+    },
+    {
+      "name": "non-member frame rejected",
+      "pass": true,
+      "detail": "403"
+    },
+    {
+      "name": "live feed auto-selects active rival and returns frame+progress",
+      "pass": true,
+      "detail": "{'slot': 'host', 'playerId': 'p-v26-host-01', 'name': '主播甲', 'character': 'melody', 'done': False, 'score': 88, 'meters': 66, 'state': 'run', 'lane': 0, 'y': 0, 'updatedAt': 1797505132643}"
+    },
+    {
+      "name": "broadcaster sees 1 viewer after spectator joins",
+      "pass": true,
+      "detail": "{'ok': True, 'viewers': 1, 'at': 1797505132747}"
+    },
+    {
+      "name": "second spectator target increments viewer count",
+      "pass": true,
+      "detail": "{'viewers': 2}"
+    },
+    {
+      "name": "spectator can switch target player",
+      "pass": true,
+      "detail": "{'target': 'p-v26-third1', 'frame': False, 'viewers': 1}"
+    },
+    {
+      "name": "switching away decrements old target viewer count",
+      "pass": true,
+      "detail": "{'ok': True, 'viewers': 1, 'at': 1797505132790}"
+    },
+    {
+      "name": "room polling exposes per-member viewer count",
+      "pass": true,
+      "detail": "{'member': 1, 'room': 1}"
+    },
+    {
+      "name": "rematch clears stored frames",
+      "pass": true,
+      "detail": "{'frame': False}"
+    },
+    {
+      "name": "2 browser pages + 2 API players enter a 4p race",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "active racer uploads real canvas frames (jpeg) to server",
+      "pass": true,
+      "detail": "{'frameChars': 42299, 'viewers': 1}"
+    },
+    {
+      "name": "spectator panel shows live stage with switchable player tabs",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "live frame renders real non-blank gameplay pixels",
+      "pass": true,
+      "detail": "{'nw': 554, 'nh': 360, 'avg': 53.49275462962947, 'nonblack': 0.9331944444444444, 'srcLen': 42299}"
+    },
+    {
+      "name": "spectator view shows target name, progress and viewer count",
+      "pass": true,
+      "detail": "LIVE · 实时观战直播 车手TQE7 1 人正在观战 车手TQE7 车手TQE7 待命 · 10 m 👁 1 选手丙 跑酷中 · 520 m 选手丁 跳跃 · 150 m LIVE 车手TQE7 待命 · 10 m · 1 分 画面来自对方真实屏幕：人物 / 动作 / 道具 "
+    },
+    {
+      "name": "watched racer is told how many people watch them",
+      "pass": true,
+      "detail": "{'hud': 'PK 你 13m 👁 观战 1 VS 选手丙 520m', 'viewers': 1}"
+    },
+    {
+      "name": "watched racer receives a spectator toast",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "spectator can switch to another racer (placeholder while awaiting frame)",
+      "pass": true,
+      "detail": "{'active': 'p-v26-api-c1', 'ph': '正在接收 选手丙 的实时画面…'}"
+    },
+    {
+      "name": "switching back restores live frame of original player",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "live API reports 1 viewer for watched racer",
+      "pass": true,
+      "detail": "{'viewers': 1}"
+    },
+    {
+      "name": "no console/page errors during v2.6 flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

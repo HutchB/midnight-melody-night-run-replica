@@ -5,6 +5,8 @@
 const POLL_MS = 1800;
 const PROGRESS_MS = 2400;
 const HUD_MS = 220;
+const FRAME_MS = 620;
+const LIVE_MS = 560;
 
 function pkSignature(room) {
   if (!room) return '';
@@ -45,12 +47,221 @@ export class PkController {
     this.lastHudAt = 0;
     this.pendingInviteCode = '';
     this._lastSig = '';
+    // Live spectator / broadcaster state
+    this.viewers = 0;
+    this.watchTarget = '';
+    this.watchUserPicked = false;
+    this.liveTimer = 0;
+    this.liveBusy = false;
+    this.liveInfo = null;
+    this.liveFrameImage = '';
+    this.liveFrameAt = 0;
+    this.frameBusy = false;
+    this._pendingCapture = false;
+    this.captureRaf = 0;
+    this.leaving = false;
+    this.lastFrameAt = 0;
+    this._frameCanvas = null;
+    this._lastOwn = null;
   }
 
   attachUI(ui) {
     this.ui = ui;
+    if (!this.liveTimer) {
+      this.liveTimer = setInterval(() => {
+        this.pollLive().catch(() => {});
+      }, LIVE_MS);
+    }
   }
 
+  resetLive() {
+    this.stopCaptureLoop();
+    this.viewers = 0;
+    this.watchTarget = '';
+    this.watchUserPicked = false;
+    this.liveInfo = null;
+    this.liveFrameImage = '';
+    this.liveFrameAt = 0;
+    this._pendingCapture = false;
+    this.lastFrameAt = 0;
+  }
+
+  ensureWatchTarget(room = this.room) {
+    const me = this.mySide();
+    const list = (room?.members || []).filter((m) => m.playerId !== me?.playerId);
+    if (!list.length) return '';
+    if (this.watchTarget && list.some((m) => m.playerId === this.watchTarget)) {
+      if (!this.watchUserPicked) {
+        const cur = list.find((m) => m.playerId === this.watchTarget);
+        if (cur?.done) {
+          const active = list.filter((m) => !m.done).sort((a, b) => (b.progress?.meters || 0) - (a.progress?.meters || 0));
+          if (active[0]) {
+            this.watchTarget = active[0].playerId;
+            this.liveFrameImage = '';
+            this.liveFrameAt = 0;
+          }
+        }
+      }
+      return this.watchTarget;
+    }
+    const active = list.filter((m) => !m.done).sort((a, b) => (b.progress?.meters || 0) - (a.progress?.meters || 0));
+    this.watchTarget = (active[0] || list[0]).playerId;
+    this.watchUserPicked = false;
+    return this.watchTarget;
+  }
+
+  watchPlayer(targetId) {
+    if (!this.room || !targetId) return;
+    if (!this.room.members?.some((m) => m.playerId === targetId)) return;
+    this.watchTarget = targetId;
+    this.watchUserPicked = true;
+    this.liveInfo = null;
+    this.liveFrameImage = '';
+    this.liveFrameAt = 0;
+    this.ui?.render();
+    this.kickLive();
+  }
+
+  kickLive() {
+    this.pollLive().catch(() => {});
+  }
+
+  shouldPollLive() {
+    if (this.leaving) return false;
+    const room = this.room;
+    if (!room || room.status !== 'racing') return false;
+    const me = this.mySide();
+    if (!me) return false;
+    if (!this.rivals().length) return false;
+    return this.ui?.view === 'pk' || !!me.done || !!this.activeRun?.finishedRun;
+  }
+
+  async pollLive() {
+    if (!this.shouldPollLive() || this.liveBusy) return;
+    const code = this.room.code;
+    const target = this.ensureWatchTarget();
+    if (!target) return;
+    this.liveBusy = true;
+    try {
+      const res = await this.online.pkLive({ code, playerId: this.store.getPlayerId(), target });
+      if (!this.room || this.room.code !== code) return;
+      if (res?.target) {
+        if (res.target !== this.watchTarget && !this.watchUserPicked) this.watchTarget = res.target;
+        const frame = res.frame || null;
+        if (frame?.image && frame.image !== this.liveFrameImage) {
+          this.liveFrameImage = frame.image;
+          this.liveFrameAt = frame.at || 0;
+        }
+        this.liveInfo = {
+          target: res.target,
+          frame: frame ? { ...frame } : null,
+          viewers: Number(res.viewers) || 0,
+          targetProgress: res.targetProgress || null,
+          status: res.status || this.room.status,
+          online: true,
+          at: res.at || Date.now(),
+        };
+        this.ui?.updatePkLive?.(this.liveInfo, this.room);
+      }
+    } catch {
+      if (this.liveInfo) {
+        this.liveInfo = { ...this.liveInfo, online: false };
+        this.ui?.updatePkLive?.(this.liveInfo, this.room);
+      }
+    } finally {
+      this.liveBusy = false;
+    }
+  }
+
+  captureCanvasFrame() {
+    const src = document.getElementById('world');
+    if (!src || !src.width || !src.height) return null;
+    const scale = Math.min(1, 640 / src.width, 360 / src.height);
+    const w = Math.max(2, Math.round(src.width * scale));
+    const h = Math.max(2, Math.round(src.height * scale));
+    if (!this._frameCanvas) this._frameCanvas = document.createElement('canvas');
+    const c = this._frameCanvas;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    try {
+      const ctx = c.getContext('2d');
+      ctx.drawImage(src, 0, 0, w, h);
+      return { image: c.toDataURL('image/jpeg', 0.55), w, h };
+    } catch {
+      return null;
+    }
+  }
+
+  startCaptureLoop() {
+    if (this.captureRaf) return;
+    const step = () => {
+      this.captureRaf = requestAnimationFrame(step);
+      this.maybeCaptureFrame();
+    };
+    // Register outside any mod/game callback so this loop stays queued just
+    // after the renderer's own rAF (preserves the frame's WebGL pixels).
+    this.captureRaf = requestAnimationFrame(step);
+  }
+
+  stopCaptureLoop() {
+    if (this.captureRaf) cancelAnimationFrame(this.captureRaf);
+    this.captureRaf = 0;
+  }
+
+  maybeCaptureFrame() {
+    if (!this.activeRun || this.activeRun.finishedRun || !this.room) return;
+    const run = this.mm.run;
+    if (!run || run.mode !== 'play' || run.paused) return;
+    const side = this.mySide();
+    if (!side || side.done) return;
+    if (this.frameBusy) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastFrameAt < FRAME_MS) return;
+    const img = this.captureCanvasFrame();
+    if (!img) return;
+    this.lastFrameAt = now;
+    const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
+    this.frameBusy = true;
+    this.online
+      .pkFrame({
+        code: this.activeRun.code,
+        playerId: this.store.getPlayerId(),
+        image: img.image,
+        w: img.w,
+        h: img.h,
+        score: own.score,
+        meters: own.meters,
+        state: runState(run),
+        lane: Number.isFinite(run.lane) ? run.lane : 0,
+        y: Number.isFinite(run.y) ? run.y : 0,
+      })
+      .then((res) => {
+        if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.frameBusy = false;
+      });
+  }
+
+  applyViewerCount(count, own) {
+    const next = Math.max(0, Number(count) || 0);
+    const prev = this.viewers;
+    if (next === prev) return;
+    this.viewers = next;
+    const live = !!(this.activeRun && !this.activeRun.finishedRun);
+    if (this.room && live) {
+      this.ui?.updatePkHud?.(this.room, own || this._lastOwn, next);
+    }
+    if (live && next > prev && next > 0) {
+      this.ui?.toast?.(`有 ${next} 人正在观战你`, 'gold');
+    }
+    if (this.ui?.view === 'pk') this.ui.updatePkProgress?.(this.room);
+  }
+
+  // ── Room state / polling ──────────────────────────────────────────────────
   profile() {
     const char = this.gameplay.activeChar();
     const board = this.gameplay.activeBoard();
@@ -92,7 +303,6 @@ export class PkController {
     }
   }
 
-  // ── Room state / polling ──────────────────────────────────────────────────
   _applyRoom(room, { quiet = false } = {}) {
     const prev = this.room;
     const prevSig = this._lastSig;
@@ -104,6 +314,7 @@ export class PkController {
       this.activeRun = null;
       this.resultShown = false;
       this.spectateOpened = false;
+      this.resetLive();
       this.ui?.hidePkHud();
       if (this.ui?.view === 'pk') this.ui.render();
       return;
@@ -120,6 +331,7 @@ export class PkController {
       this.spectateOpened = false;
       this.activeRun = null;
       this.gameplay.clearPkSeed();
+      this.resetLive();
       this.ui?.hidePkHud();
       const winner = this.room.winner;
       const draw = winner === 'draw';
@@ -162,8 +374,12 @@ export class PkController {
         this.ui.toast?.(`${this.rivals().length === 1 ? '对手' : '玩家'}已就位：${names} · 点击开始 PK`, 'gold');
       }
     }
+    const myViewers = Number(me?.viewers) || 0;
+    if (!finished && this.activeRun && !this.activeRun.finishedRun) this.applyViewerCount(myViewers, this._lastOwn);
+    else if (finished) this.viewers = 0;
     if (this.ui?.view === 'pk') this.ui.updatePkProgress?.(this.room);
-    if (this.activeRun && !this.activeRun.finishedRun && !finished) this.ui?.updatePkHud?.(this.room, null);
+    if (this.activeRun && !this.activeRun.finishedRun && !finished) this.ui?.updatePkHud?.(this.room, this._lastOwn, this.viewers);
+    if (this.room?.status === 'racing' && (this.ui?.view === 'pk' || me?.done)) this.kickLive();
   }
 
   ensurePolling() {
@@ -273,13 +489,15 @@ export class PkController {
   }
 
   async leave() {
+    this.leaving = true;
+    this.stopCaptureLoop();
     this.stopPolling();
     const code = this.room?.code;
     if (code) {
-      // Let any in-flight room poll finish before deleting the room, so the
-      // poll never receives a 404 after leaving.
+      // Let any in-flight room/live poll finish before deleting the room, so
+      // they never receive a 404 after leaving.
       let guard = 0;
-      while (this.polling && guard++ < 100) await new Promise((r) => setTimeout(r, 25));
+      while ((this.polling || this.liveBusy) && guard++ < 120) await new Promise((r) => setTimeout(r, 25));
       try {
         await this.online.pkLeave({ code, playerId: this.store.getPlayerId() });
       } catch {
@@ -292,8 +510,10 @@ export class PkController {
     this.spectateOpened = false;
     this.pendingInviteCode = '';
     this._lastSig = '';
+    this.resetLive();
     this.gameplay.clearPkSeed();
     this.stopPolling();
+    this.leaving = false;
     this.ui?.hidePkHud();
     if (this.ui?.view === 'pk') this.ui.render();
     this.ui?.toast?.('已离开 PK 房间');
@@ -307,6 +527,7 @@ export class PkController {
       this.resultShown = false;
       this.spectateOpened = false;
       this.activeRun = null;
+      this.resetLive();
       this.gameplay.clearPkSeed();
       this.ui?.hidePkHud();
       this._applyRoom(res.room);
@@ -344,6 +565,14 @@ export class PkController {
     this.spectateOpened = false;
     this.lastProgressAt = 0;
     this.lastHudAt = 0;
+    this.lastFrameAt = 0;
+    this.frameBusy = false;
+    setTimeout(() => this.startCaptureLoop(), 0);
+    this.liveInfo = null;
+    this.watchTarget = '';
+    this.watchUserPicked = false;
+    this.liveFrameImage = '';
+    this.liveFrameAt = 0;
     this.gameplay.setPkSeed(this.room.seed, this.room.code);
     this.ui?.close?.();
     const startBtn = this.mm.ui.root.querySelector('[data-do=start]');
@@ -364,13 +593,14 @@ export class PkController {
     if (run.mode !== 'play' || run.paused) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
+    this._lastOwn = own;
     if (now - this.lastHudAt > HUD_MS) {
       this.lastHudAt = now;
       const side = this.mySide();
       if (side && !side.done) {
         side.progress = { ...(side.progress || {}), score: own.score, meters: own.meters, state: runState(run), lane: Number.isFinite(run.lane) ? run.lane : 0, y: Number.isFinite(run.y) ? run.y : 0, at: Date.now() };
       }
-      this.ui?.updatePkHud?.(this.room, own);
+      this.ui?.updatePkHud?.(this.room, own, this.viewers);
     }
     if (now - this.lastProgressAt > PROGRESS_MS) {
       this.lastProgressAt = now;
@@ -396,6 +626,8 @@ export class PkController {
     if (this.activeRun.submitted) return;
     this.activeRun.submitted = true;
     this.activeRun.finishedRun = true;
+    this.stopCaptureLoop();
+    this._pendingCapture = false;
     this.gameplay.clearPkSeed();
     this.ui?.hidePkHud();
     const payload = {

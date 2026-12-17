@@ -187,6 +187,8 @@ export class ModUI {
         this.pk?.rematch();
       } else if (action === 'pk-copy') {
         this.pk?.copyInvite();
+      } else if (action === 'pk-watch') {
+        this.pk?.watchPlayer(actionEl.dataset.target);
       } else if (action === 'upgrade-item') {
         this.upgradeItem(actionEl.dataset.id);
       }
@@ -275,6 +277,7 @@ export class ModUI {
     this.overlay.dataset.view = view;
     if (view === 'pk' && this.pk?.room) this.pk.pollRoom().catch(() => {});
     this.render();
+    if (view === 'pk') this.pk?.kickLive?.();
     this.syncPage();
     this.audio.ui('confirm');
     if (view === 'leaderboard') this.loadLeaderboard();
@@ -457,11 +460,12 @@ export class ModUI {
     const pct = Math.max(0, Math.min(100, Math.round((meters / maxMeters) * 100)));
     const key = side.slot || (isMe ? 'host' : 'guest');
     const state = side.done ? 'done' : progress.state || 'idle';
-    const status = side.done
+    const viewerCount = Number(side.viewers) || 0;
+    const status = `${side.done
       ? `已完成 · ${formatNumber(side.score)} 分 · ${formatNumber(side.meters || 0)} m`
       : meters > 0
         ? `${this.pkStateLabel(state)} · ${formatNumber(meters)} m · ${formatNumber(progress.score || 0)} 分`
-        : '尚未出发';
+        : '尚未出发'}${viewerCount > 0 ? ` · 👁 ${viewerCount} 人观战` : ''}`;
     return `<div class="mod-pk-player ${isMe ? 'is-me' : ''} ${side.done ? 'done' : ''}" data-pk-card="${esc(key)}" data-state="${esc(state)}" style="--pk-accent:${char.accent}">
       <img class="mod-pk-avatar" src="${char.avatar}" alt="">
       <div class="mod-pk-player-main">
@@ -497,6 +501,108 @@ export class ModUI {
       <div class="mod-pk-track-head"><small>${watching ? 'SPECTATE · 观战画面同步' : 'LIVE TRACK · 实时赛道'}</small><span>${watching ? '你已完成 · 正在同步其他玩家的跑酷进度' : '每 1.8 秒同步走位 / 动作 / 进度'}</span></div>
       <div class="mod-pk-lanes">${lanes}</div>
     </div>`;
+  }
+
+  pkLiveHtml(room, me, members) {
+    const pk = this.pk;
+    const rivals = members.filter((m) => m.playerId !== me?.playerId);
+    if (!rivals.length) return '';
+    const targetId = pk?.ensureWatchTarget?.(room) || rivals[0].playerId;
+    const target = members.find((m) => m.playerId === targetId) || rivals[0];
+    const info = pk?.liveInfo && pk.liveInfo.target === targetId ? pk.liveInfo : null;
+    const viewers = Number(info?.viewers ?? target.viewers ?? 0) || 0;
+    const targetMeters = target.done ? target.meters || 0 : target.progress?.meters || 0;
+    const targetScore = target.done ? target.score || 0 : target.progress?.score || 0;
+    const targetState = target.done ? 'done' : target.progress?.state || 'idle';
+    const progressText = target.done
+      ? `已完成 · ${formatNumber(targetScore)} 分 · ${formatNumber(targetMeters)} m`
+      : `${this.pkStateLabel(targetState)} · ${formatNumber(targetMeters)} m · ${formatNumber(targetScore)} 分`;
+    const tabs = rivals
+      .map((m) => {
+        const char = CHARACTER_BY_ID[m.character] || CHARACTER_BY_ID.melody;
+        const state = m.done ? 'done' : m.progress?.state || 'idle';
+        const mText = m.done ? `已完成 · ${formatNumber(m.score)} 分` : `${this.pkStateLabel(state)} · ${formatNumber(m.progress?.meters || 0)} m`;
+        const active = m.playerId === targetId;
+        return `<button type="button" class="mod-pk-live-tab ${active ? 'active' : ''}" data-mod-action="pk-watch" data-target="${esc(m.playerId)}" data-pk-live-tab aria-pressed="${active}" style="--pk-accent:${char.accent}">
+          <img src="${char.avatar}" alt="">
+          <span><b>${esc(m.name)}</b><em>${esc(mText)}</em></span>
+          <i class="mod-pk-live-eye">${Number(m.viewers) > 0 ? `👁 ${m.viewers}` : ''}</i>
+        </button>`;
+      })
+      .join('');
+    const frame = info?.frame?.image ? info.frame.image : '';
+    return `<div class="mod-pk-live" data-pk-live style="--pk-accent:${(CHARACTER_BY_ID[target.character] || CHARACTER_BY_ID.melody).accent}">
+      <div class="mod-pk-live-head">
+        <div class="mod-pk-live-title"><span class="mod-pk-live-dot"></span><small>LIVE · 实时观战直播</small><b data-pk-live-name>${esc(target.name)}</b></div>
+        <span class="mod-pk-live-viewers" data-pk-live-viewers>${viewers} 人正在观战 ${esc(target.name)}</span>
+      </div>
+      <div class="mod-pk-live-tabs" role="tablist" aria-label="切换观战玩家">${tabs}</div>
+      <div class="mod-pk-live-stage" data-pk-live-stage>
+        <img class="mod-pk-live-frame" data-pk-live-frame alt="${esc(target.name)} 的实时跑酷画面" ${frame ? `src="${frame}"` : 'hidden'} ${frame ? `data-src="${frame}"` : ''}>
+        <div class="mod-pk-live-placeholder" data-pk-live-placeholder ${frame ? 'hidden' : ''}>正在接收 ${esc(target.name)} 的实时画面…</div>
+        <div class="mod-pk-live-hud">
+          <span class="mod-pk-live-badge"><i></i>LIVE</span>
+          <b>${esc(target.name)}</b>
+          <span data-pk-live-progress>${esc(progressText)}</span>
+        </div>
+      </div>
+      <div class="mod-pk-live-foot">
+        <span>画面来自对方真实屏幕：人物 / 动作 / 道具 / 得分完整投射（约 1.5 fps）</span>
+        <span>点击上方玩家即可切换直播画面</span>
+      </div>
+    </div>`;
+  }
+
+  updatePkLive(info, room) {
+    if (!info || !info.target || this.view !== 'pk') return;
+    const box = this.overlay.querySelector('[data-pk-live]');
+    if (!box) return;
+    const members = this.pkMembers(room);
+    const target = members.find((m) => m.playerId === info.target);
+    const name = target?.name || info.targetProgress?.name || '玩家';
+    box.querySelectorAll('[data-pk-live-tab]').forEach((el) => {
+      const on = el.dataset.target === info.target;
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) {
+        const eye = el.querySelector('.mod-pk-live-eye');
+        if (eye) eye.textContent = info.viewers > 0 ? `👁 ${info.viewers}` : '';
+      }
+    });
+    const nameEl = box.querySelector('[data-pk-live-name]');
+    if (nameEl) nameEl.textContent = name;
+    const frameImg = box.querySelector('[data-pk-live-frame]');
+    const ph = box.querySelector('[data-pk-live-placeholder]');
+    if (frameImg && ph) {
+      if (info.frame?.image) {
+        if (frameImg.dataset.src !== info.frame.image) {
+          frameImg.src = info.frame.image;
+          frameImg.dataset.src = info.frame.image;
+        }
+        frameImg.dataset.at = String(info.frame.at || '');
+        frameImg.hidden = false;
+        ph.hidden = true;
+        frameImg.classList.toggle('stale', Date.now() - (info.frame.at || 0) > 4500);
+      } else if (!frameImg.dataset.src) {
+        frameImg.hidden = true;
+        ph.hidden = false;
+        ph.textContent = info.online === false ? `观战连接中断，正在重连 ${name}…` : `正在接收 ${name} 的实时画面…`;
+      } else if (info.online === false) {
+        ph.hidden = true;
+      }
+    }
+    const progEl = box.querySelector('[data-pk-live-progress]');
+    if (progEl) {
+      const p = info.targetProgress || {};
+      const done = p.done ?? target?.done;
+      const meters = p.meters ?? (done ? target?.meters : target?.progress?.meters) ?? 0;
+      const score = p.score ?? (done ? target?.score : target?.progress?.score) ?? 0;
+      const state = p.state || (done ? 'done' : target?.progress?.state) || 'idle';
+      progEl.textContent = done ? `已完成 · ${formatNumber(score)} 分 · ${formatNumber(meters)} m` : `${this.pkStateLabel(state)} · ${formatNumber(meters)} m · ${formatNumber(score)} 分`;
+    }
+    const viewEl = box.querySelector('[data-pk-live-viewers]');
+    if (viewEl) viewEl.textContent = `${Number(info.viewers) || 0} 人正在观战 ${name}`;
+    box.classList.toggle('is-offline', info.online === false);
   }
 
   pkResultHtml(room, me) {
@@ -606,7 +712,7 @@ export class ModUI {
         : doneRivals.length
           ? `有 ${doneRivals.length} 名玩家已完成，全力冲刺！`
           : 'PK 竞速中…';
-      banner = `<div class="mod-pk-status racing"><b>${esc(text)}</b><span>实时赛道每 1.8 秒同步走位与动作 · 你的进度每 2.4 秒上报</span></div>`;
+      banner = `<div class="mod-pk-status racing"><b>${esc(text)}</b><span>实时直播画面每 0.6 秒投射 · 可切换查看任意玩家 · 你的进度每 2.4 秒上报</span></div>`;
     }
     const canStart = !finished && members.length >= 2 && !!me && !me.done && !pk?.activeRun;
     const startLabel = pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待其他玩家…' : status === 'racing' ? '加入竞速（同图）' : '开始 PK';
@@ -636,6 +742,7 @@ export class ModUI {
       const opp = members.find((m) => m.playerId !== me?.playerId) || null;
       arena = `${this.pkPlayerCard(me, '你', true, room)}<span class="mod-pk-vs">VS</span>${this.pkPlayerCard(opp, '对手', false, room)}`;
     }
+    const live = status === 'racing' ? this.pkLiveHtml(room, me, members) : '';
     const track = status === 'racing' ? this.pkLiveTrack(room) : '';
     const watchNote = me?.done && !finished ? '<span class="mod-pk-watch-badge">观战中</span>' : '';
     return `<section class="mod-panel mod-panel-pk" role="dialog" aria-modal="true" aria-label="PK 对战">
@@ -646,6 +753,7 @@ export class ModUI {
       </div>
       ${err}
       ${banner}
+      ${live}
       ${track}
       <div class="mod-pk-arena ${multi ? 'multi' : ''}" data-count="${members.length}" style="--pk-cols:${Math.min(4, maxPlayers)}">${arena}</div>
       <div class="mod-pk-actions">${actions.join('')}</div>
@@ -676,18 +784,22 @@ export class ModUI {
       }
       if (laneM) laneM.textContent = formatNumber(m);
       if (card) card.dataset.state = state;
-      if (info) info.textContent = side.done ? `已完成 · ${formatNumber(side.score || 0)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `${this.pkStateLabel(state)} · ${formatNumber(m)} m · ${formatNumber(s)} 分` : '尚未出发';
+      if (info) {
+        const vTxt = Number(side.viewers) > 0 ? ` · 👁 ${side.viewers} 人观战` : '';
+        info.textContent = `${side.done ? `已完成 · ${formatNumber(side.score || 0)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `${this.pkStateLabel(state)} · ${formatNumber(m)} m · ${formatNumber(s)} 分` : '尚未出发'}${vTxt}`;
+      }
       const laneWho = this.overlay.querySelector(`[data-pk-lane="${key}"] .mod-pk-lane-who small`);
       if (laneWho) laneWho.textContent = side.done ? '已完成' : m > 0 || side.progress?.state ? this.pkStateLabel(state) : '待命';
     }
   }
 
-  updatePkHud(room, own) {
+  updatePkHud(room, own, viewers = this.pk?.viewers || 0) {
     if (!this.pkWrap || !room) return;
     const members = this.pkMembers(room);
     const me = this.pkMe(room);
     const rivals = members.filter((m) => m.playerId !== me?.playerId);
     if (!me || !rivals.length) return;
+    const watching = Math.max(0, Number(viewers) || 0);
     const myM = own?.meters ?? me.progress?.meters ?? 0;
     const order = (m) => (m.done ? 1e9 + (m.score || 0) : m.progress?.meters || 0);
     const sorted = [...rivals].sort((a, b) => order(b) - order(a));
@@ -703,7 +815,7 @@ export class ModUI {
     const note = leader?.done && !me.done ? '<span class="mod-pk-hud-note">有人完成</span>' : '';
     this.pkWrap.hidden = false;
     this.pkWrap.dataset.count = String(members.length);
-    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span><span class="mod-pk-hud-me">你 <b>${formatNumber(myM)}m</b></span><span class="mod-pk-hud-vs">VS</span>${hudRivals}${note}`;
+    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span><span class="mod-pk-hud-me">你 <b>${formatNumber(myM)}m</b></span>${watching > 0 ? `<span class="mod-pk-hud-watch">👁 观战 <b>${watching}</b></span>` : ''}<span class="mod-pk-hud-vs">VS</span>${hudRivals}${note}`;
   }
 
   hidePkHud() {

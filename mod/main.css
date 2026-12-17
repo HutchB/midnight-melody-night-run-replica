@@ -3263,3 +3263,283 @@
 .mod-name-onboard .mod-nick-error {
   margin-top: 6px;
 }
+
+/* ── PK live spectator stream ────────────────────────────────────────────── */
+.mod-pk-hud .mod-pk-hud-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(92, 247, 255, 0.14);
+  color: #9df5ff;
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+  flex: none;
+}
+.mod-pk-hud .mod-pk-hud-watch b {
+  color: #fff;
+  font-weight: 850;
+}
+.mod-pk-live {
+  margin: 0 0 12px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(92, 247, 255, 0.26);
+  background: linear-gradient(160deg, rgba(12, 22, 44, 0.9), rgba(8, 6, 24, 0.94));
+  box-shadow: 0 14px 36px rgba(2, 6, 18, 0.45);
+}
+.mod-pk-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 10px 13px 8px;
+}
+.mod-pk-live-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mod-pk-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d6d;
+  box-shadow: 0 0 0 3px rgba(255, 77, 109, 0.18), 0 0 10px rgba(255, 77, 109, 0.8);
+  animation: mod-live-pulse 1.2s ease-in-out infinite;
+  flex: none;
+}
+.mod-pk-live-title small {
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+  color: #8fe7ff;
+}
+.mod-pk-live-title b {
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 42vw;
+}
+.mod-pk-live-viewers {
+  font-size: 11px;
+  color: #ffe2a6;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mod-pk-live-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 11px 9px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.mod-pk-live-tab {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.045);
+  color: #e9e3ff;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.mod-pk-live-tab:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--pk-accent, #8fe7ff) 60%, transparent);
+}
+.mod-pk-live-tab.active {
+  border-color: #5cf7ff;
+  background: linear-gradient(150deg, rgba(92, 247, 255, 0.2), rgba(92, 247, 255, 0.06));
+  box-shadow: 0 0 0 1px rgba(92, 247, 255, 0.22), 0 0 18px rgba(92, 247, 255, 0.16);
+}
+.mod-pk-live-tab img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--pk-accent, #ffcf7a);
+  background: #1b1030;
+  flex: none;
+}
+.mod-pk-live-tab > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.12;
+  text-align: left;
+}
+.mod-pk-live-tab b {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-pk-live-tab em {
+  font-style: normal;
+  font-size: 9px;
+  color: #b7b0d4;
+  white-space: nowrap;
+}
+.mod-pk-live-tab .mod-pk-live-eye {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 750;
+  color: #9df5ff;
+  white-space: nowrap;
+  margin-left: 3px;
+}
+.mod-pk-live-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 340px;
+  background: #05030f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.mod-pk-live-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #05030f;
+}
+.mod-pk-live-frame[hidden] {
+  display: none;
+}
+.mod-pk-live-frame.stale {
+  opacity: 0.72;
+}
+.mod-pk-live-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  text-align: center;
+  color: #b7b0d4;
+  font-size: 12px;
+  background: radial-gradient(circle at 50% 45%, rgba(92, 247, 255, 0.13), transparent 62%), #070414;
+}
+.mod-pk-live-placeholder[hidden] {
+  display: none;
+}
+.mod-pk-live.is-offline .mod-pk-live-frame {
+  opacity: 0.55;
+}
+.mod-pk-live-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 12px 9px;
+  background: linear-gradient(transparent, rgba(5, 3, 15, 0.9));
+  pointer-events: none;
+  font-size: 11px;
+}
+.mod-pk-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #ff4d6d;
+  color: #fff;
+  flex: none;
+}
+.mod-pk-live-badge i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  animation: mod-live-pulse 1.2s ease-in-out infinite;
+}
+.mod-pk-live-hud b {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28vw;
+}
+.mod-pk-live-hud > span:last-child {
+  margin-left: auto;
+  color: #e6efff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mod-pk-live-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 7px 12px 9px;
+  font-size: 10px;
+  color: #a9a3c8;
+}
+@media (max-width: 760px), (max-height: 640px), (pointer: coarse) {
+  .mod-pk-live-stage {
+    max-height: 34vh;
+  }
+  .mod-pk-live-title b {
+    max-width: 34vw;
+  }
+  .mod-pk-live-tab {
+    padding: 4px 8px 4px 4px;
+  }
+  .mod-pk-live-tab img {
+    width: 22px;
+    height: 22px;
+  }
+  .mod-pk-live-tab b {
+    max-width: 72px;
+    font-size: 10px;
+  }
+  .mod-pk-live-hud {
+    padding: 18px 9px 7px;
+    gap: 5px;
+    font-size: 10px;
+  }
+  .mod-pk-live-hud b {
+    max-width: 24vw;
+    font-size: 11px;
+  }
+  .mod-pk-live-hud > span:last-child {
+    font-size: 9.5px;
+  }
+  .mod-pk-live-foot span:last-child {
+    display: none;
+  }
+  .mod-pk-hud .mod-pk-hud-watch {
+    font-size: 8px;
+    padding: 1px 4px;
+  }
+}

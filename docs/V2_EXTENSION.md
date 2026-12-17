@@ -313,3 +313,24 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 ### 12.3 验收
 - `npm run qa:v25`：11/11（路线确定性/不同种子、高级组合 200m 前 0/中期与后期存在、后期基础间距 29.57m < 早期 33.95m、5 档倍率、speed 拦截 20→21.6→23.2、4000m 结算 10000→11200 & +16 星币、1000m 原版不变、7300m ×1.35 & +40）。
 - `npm run qa:v23` 31/31（真实 PK 起跑/结算回归）、`npm run qa:prod` 53/53、`npm run verify` 通过。
+
+
+## 13. v2.6：PK 实时观战直播（2026-12-17）
+
+### 13.1 服务端（`server.mjs`）
+- 房间新增内存字段 `frames: { [playerId]: { image, at, w, h } }`、`watchers: { [viewerId]: { target, at } }`；`PK_WATCH_TTL = 8000`。
+- `POST /api/pk/frame`：成员校验、状态 `ready|racing`、data URL 正则、长度 ≤160000、请求体上限 180KB；写入 `room.frames[playerId]`，并用 `body.meters/score` 顺手更新进度（供观战文字同步）；返回 `{ok, viewers, at}`。
+- `GET /api/pk/live?code=&playerId=&target=`：校验房间/成员；未指定 target 时自动选择进度最高的未完成对手；记录 watcher（target===viewer 时移除）；返回 `{ok,target,at,status,viewers,frame:{image,at,w,h}|null,targetProgress:{slot,playerId,name,character,done,score,meters,state,lane,y,updatedAt}}`。
+- `pkView`：`prunePkWatchers` 后为每个 `members[]` 附加 `viewers`，顶层 `viewers` 为当前查询成员被观战数；`resetLive`/`rematch`/`leave`/`finalize` 清理 frames/watchers；限流 `apiBucket` 为 `/api/pk/frame` 与 `/api/pk/live` 各开 360/10s 桶。
+
+### 13.2 客户端
+- `mod/online.js`：`pkFrame(payload)`、`pkLive({code,playerId,target})`。
+- `mod/pk.js`：
+  - 广播：`startMatch` 启动独立 rAF 采集循环 `startCaptureLoop()`，`maybeCaptureFrame()` 每 `FRAME_MS=620` 用 `captureCanvasFrame()`（离屏 canvas `drawImage(#world)` → `toDataURL('image/jpeg',0.55)`，最大 640×360）上传；循环在点击事件/定时器外注册，保证排在渲染器 rAF 之后，不会采到清空后的黑帧；`onRunFinished`/`leave`/`rematch` 停止。
+  - 观战：`LIVE_MS=560` 定时 `pollLive()`（条件：房间 racing 且有对手，且 `view==='pk'` 或自己已完成/正在观战）；`ensureWatchTarget()` 自动选择活跃对手，`watchPlayer(id)` 手动切换；`liveInfo` 更新 UI；`leaving` 防离开时 404。
+  - 观战人数：`applyViewerCount()` 同时处理 frame POST 响应和 room 轮询的 `members[].viewers`，人数增加时 toast「有 N 人正在观战你」，并更新 HUD 徽标。
+- `mod/ui.js`：`pkLiveHtml()` 渲染 LIVE 大画面 + 切换标签 + 观战人数；`updatePkLive()` 增量更新帧/昵称/进度/人数/占位与离线状态（不整页重渲染）；`updatePkHud(room, own, viewers)` 增加 `👁 观战 N` 徽标；玩家卡片/进度状态追加观战人数；`pk-watch` 点击动作。
+- `mod/main.css`：新增 `.mod-pk-live*` 直播舞台/标签/占位/叠加 HUD/响应式样式与 `.mod-pk-hud-watch` 徽标。
+
+### 13.3 验收
+- `npm run qa:v26` 23/23；`qa:v22` 56/56、`qa:v23` 31/31、`qa:prod` 53/53、verify OK（`app.8de7dd9dfd.js`）。

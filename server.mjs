@@ -596,6 +596,7 @@ const PK_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PK_ROOM_TTL = 30 * 60 * 1000;
 const PK_FINISHED_TTL = 15 * 60 * 1000;
 const PK_SIDE_TIMEOUT = 120000;
+const PK_WATCH_TTL = 8000;
 const PK_SLOTS = ['host', 'guest', 'third', 'fourth'];
 const PK_STATES = new Set(['idle', 'run', 'jump', 'roll', 'board', 'jet', 'stumble', 'crash']);
 
@@ -614,6 +615,21 @@ function cleanRooms() {
     if (now - room.createdAt > ttl) rooms.delete(code);
   }
   pkQuickQueue = pkQuickQueue.filter((code) => rooms.has(code));
+}
+function prunePkWatchers(room, now = Date.now()) {
+  if (!room?.watchers) return;
+  for (const [viewerId, w] of Object.entries(room.watchers)) {
+    if (!w || now - (w.at || 0) > PK_WATCH_TTL) delete room.watchers[viewerId];
+  }
+}
+function pkViewerCount(room, targetId, now = Date.now()) {
+  if (!room) return 0;
+  prunePkWatchers(room, now);
+  let count = 0;
+  for (const [viewerId, w] of Object.entries(room.watchers || {})) {
+    if (viewerId !== targetId && w.target === targetId) count += 1;
+  }
+  return count;
 }
 function pkSide(body, slot = 'host') {
   const playerId = String(body?.playerId || '');
@@ -676,6 +692,7 @@ function nextPkSlot(room) {
 }
 function finalizePkRoom(room, reason) {
   room.status = 'finished';
+  room.watchers = {};
   room.finishedAt = Date.now();
   room.reason = reason;
   room.updatedAt = Date.now();
@@ -712,10 +729,13 @@ function applyPkTimeout(room) {
 }
 function pkView(room, playerId) {
   applyPkTimeout(room);
-  const views = room.members.map(pkSideView);
+  const now = Date.now();
+  prunePkWatchers(room, now);
+  const views = room.members.map((m) => ({ ...pkSideView(m), viewers: pkViewerCount(room, m.playerId, now) }));
   const host = views.find((v) => v.slot === 'host') || null;
   const guest = views.find((v) => v.slot === 'guest') || null;
   const me = pkMember(room, playerId);
+  const myView = views.find((v) => v.playerId === playerId) || null;
   return {
     code: room.code,
     mode: room.mode,
@@ -732,6 +752,7 @@ function pkView(room, playerId) {
     reason: room.reason || null,
     ranking: room.ranking || null,
     you: me?.slot || null,
+    viewers: myView?.viewers || 0,
   };
 }
 function createPkRoom(mode, side, maxPlayers = 2) {
@@ -748,6 +769,8 @@ function createPkRoom(mode, side, maxPlayers = 2) {
     winner: null,
     reason: null,
     ranking: null,
+    frames: {},
+    watchers: {},
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: 0,
@@ -811,7 +834,9 @@ function allowApi(ip, bucket, limit) {
   return b.count <= limit;
 }
 function apiBucket(method, path) {
+  if (path === '/api/pk/live') return ['pklive', 360];
   if (method !== 'POST') return ['read', 300];
+  if (path === '/api/pk/frame') return ['pkframe', 360];
   if (path === '/api/scores' || path === '/api/profile') return ['write', 20];
   if (path === '/api/save') return ['save', 60];
   if (path === '/api/presence') return ['presence', 60];
@@ -1083,6 +1108,92 @@ async function handleApi(req, res, url) {
     json(res, 200, { ok: true, room: pkView(room, playerId) });
     return;
   }
+  if (path === '/api/pk/frame' && req.method === 'POST') {
+    const body = await readBody(req, 180000);
+    const code = String(body.code || '').trim().toUpperCase();
+    const playerId = String(body.playerId || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    const side = pkMember(room, playerId);
+    if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    if (room.status !== 'racing' && room.status !== 'ready') return json(res, 409, { ok: false, error: 'not racing' });
+    const image = typeof body.image === 'string' ? body.image : '';
+    if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) {
+      return json(res, 400, { ok: false, error: 'invalid frame payload' });
+    }
+    if (image.length > 160000) return json(res, 413, { ok: false, error: 'frame too large' });
+    const now = Date.now();
+    if (!side.done) {
+      room.frames = room.frames || {};
+      room.frames[playerId] = {
+        image,
+        at: now,
+        w: intIn(Number(body.w), 1, 4096) || 0,
+        h: intIn(Number(body.h), 1, 4096) || 0,
+      };
+      if (typeof body.meters === 'number' || typeof body.score === 'number') {
+        const p = side.progress || {};
+        const m = intIn(Number(body.meters), 0, 100000);
+        const sc = intIn(Number(body.score), 0, 500000);
+        if (m != null) p.meters = m;
+        if (sc != null) p.score = sc;
+        side.progress = p;
+      }
+      room.updatedAt = now;
+    }
+    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), at: now });
+    return;
+  }
+  if (path === '/api/pk/live' && req.method === 'GET') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const viewerId = url.searchParams.get('playerId') || '';
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(viewerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, viewerId)) return json(res, 403, { ok: false, error: 'not a member' });
+    const now = Date.now();
+    prunePkWatchers(room, now);
+    const wanted = String(url.searchParams.get('target') || '');
+    const others = room.members.filter((m) => m.playerId !== viewerId);
+    let target = wanted && pkMember(room, wanted) ? wanted : '';
+    if (!target) {
+      const active = [...others].filter((m) => !m.done).sort((a, b) => (b.progress?.meters || 0) - (a.progress?.meters || 0));
+      target = (active[0] || others[0] || room.members[0])?.playerId || '';
+    }
+    if (!target) return json(res, 409, { ok: false, error: 'no target' });
+    room.watchers = room.watchers || {};
+    if (target === viewerId) delete room.watchers[viewerId];
+    else room.watchers[viewerId] = { target, at: now };
+    const side = pkMember(room, target);
+    const frame = room.frames?.[target] || null;
+    json(res, 200, {
+      ok: true,
+      target,
+      at: now,
+      status: room.status,
+      viewers: pkViewerCount(room, target, now),
+      frame: frame ? { image: frame.image, at: frame.at, w: frame.w || 0, h: frame.h || 0 } : null,
+      targetProgress: side
+        ? {
+            slot: side.slot,
+            playerId: side.playerId,
+            name: side.name,
+            character: side.character,
+            done: !!side.done,
+            score: side.done ? side.score : side.progress?.score || 0,
+            meters: side.done ? side.meters : side.progress?.meters || 0,
+            state: side.done ? 'done' : side.progress?.state || 'idle',
+            lane: side.progress?.lane || 0,
+            y: side.progress?.y || 0,
+            updatedAt: side.done ? side.scoreAt : side.progress?.at || 0,
+          }
+        : null,
+    });
+    return;
+  }
   if (path === '/api/pk/score' && req.method === 'POST') {
     const body = await readBody(req);
     const code = String(body.code || '').trim().toUpperCase();
@@ -1137,6 +1248,8 @@ async function handleApi(req, res, url) {
     room.reason = null;
     room.ranking = null;
     room.finishedAt = 0;
+    room.frames = {};
+    room.watchers = {};
     room.updatedAt = Date.now();
     json(res, 200, { ok: true, room: pkView(room, playerId) });
     return;
@@ -1159,6 +1272,13 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ok: true, closed: true });
     }
     room.members = room.members.filter((m) => m.playerId !== playerId);
+    if (room.frames) delete room.frames[playerId];
+    if (room.watchers) {
+      delete room.watchers[playerId];
+      for (const [viewerId, w] of Object.entries(room.watchers)) {
+        if (w?.target === playerId) delete room.watchers[viewerId];
+      }
+    }
     if (wasHost && room.members.length) room.members[0].slot = 'host';
     if (room.members.length < 2) {
       room.status = 'waiting';
