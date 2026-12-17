@@ -173,12 +173,12 @@
     {
       "name": "no window.__MM / window.__MOD debug globals in production",
       "pass": true,
-      "detail": "{'mm': 'undefined', 'mod': 'undefined', 'bridgeKeys': [], 'appReady': 'true', 'fab': 5, 'scripts': ['app.8de7dd9dfd.js'], 'sheets': ['app.1fbe33c0a1.css', 'index-C9I0bkVi.css']}"
+      "detail": "{'mm': 'undefined', 'mod': 'undefined', 'bridgeKeys': [], 'appReady': 'true', 'fab': 5, 'scripts': ['app.54ba5c09b0.js'], 'sheets': ['app.d234854e4e.css', 'index-C9I0bkVi.css']}"
     },
     {
       "name": "production loads hashed secure js/css only",
       "pass": true,
-      "detail": "{'scripts': ['app.8de7dd9dfd.js'], 'sheets': ['app.1fbe33c0a1.css', 'index-C9I0bkVi.css']}"
+      "detail": "{'scripts': ['app.54ba5c09b0.js'], 'sheets': ['app.d234854e4e.css', 'index-C9I0bkVi.css']}"
     },
     {
       "name": "no /mod/ or dev bundle requests from production page",
@@ -243,7 +243,7 @@
     {
       "name": "production bundle can submit to shared API",
       "pass": true,
-      "detail": "{'ok': True, 'weekKey': '2026-W51', 'entry': {'name': '生产测试员', 'character': 'redvan', 'board': 'neon', 'flight': 'phoenix', 'score': 2026, 'meters': 260, 'coins': 24, 'bonus': 16, 'date': '12-17', 'week': '2026-W51', 'ts': 1797506030763, 'self': True, 'rank': 1, 'rankAll': 1}, 'rankWeek': 1, 'rankAll': 1, 'totalPlayers': 2}"
+      "detail": "{'ok': True, 'weekKey': '2026-W51', 'entry': {'name': '生产测试员', 'character': 'redvan', 'board': 'neon', 'flight': 'phoenix', 'score': 2026, 'meters': 260, 'coins': 24, 'bonus': 16, 'date': '12-17', 'week': '2026-W51', 'ts': 1797516926661, 'self': True, 'rank': 1, 'rankAll': 1}, 'rankWeek': 1, 'rankAll': 1, 'totalPlayers': 2}"
     },
     {
       "name": "production leaderboard shows shared player entry",

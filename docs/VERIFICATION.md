@@ -522,3 +522,20 @@ npm run verify
 ### 15.3 公网部署（v2.6 实时观战直播，version 10）
 - 从提交 `5d82fac` 快照重新打包（150 文件 / 101,162,665 字节解包，包体 70,431,220 字节），部署 `deploymentId 2133521441751818240`（version 10）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.8de7dd9dfd.js` 与 `assets/app.1fbe33c0a1.css`，JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测创建 PK 房、加入、上报进度、上传帧均 200，`GET /api/pk/live` 返回目标帧且 `viewers:1`；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs` 均 404。
+
+
+## 16. v2.7 验收：观战流畅度优化（2026-12-17）
+
+### 16.1 改动摘要
+- 二进制帧上传 `/api/pk/frame-bin` + 长轮询 `/api/pk/live/frame`（无新帧挂起 1.2s，新帧立即唤醒，元数据随响应头返回）。
+- 主播端只在有观众（viewers>0）时采集/编码/上传；48ms 间隔、448×252 JPEG q0.42、toBlob 异步 + 单帧背压。
+- 观战端 createImageBitmap + Canvas 绘制 + 最新帧去重队列；保留旧接口兼容。
+
+### 16.2 自动化结果
+| 脚本 | 结果 | 覆盖 |
+| --- | --- | --- |
+| `npm run qa:v26` | **31/31** | 二进制帧上传/非法字节/非法 content-type；长轮询 headers + 立即唤醒；legacy 兼容；real canvas 388×252 亮度 52/非黑 93.7%；合成流 2 秒 9–12 帧；切换/被观战提示/计数/rematch，0 错误 |
+| `npm run qa:v23` | 31/31 | 多人 PK/移动端回归 |
+| `npm run qa:prod` | 53/53 | 生产安全构建/UI/榜/开跑回归 |
+| `npm run verify` | OK | `app.54ba5c09b0.js`、资源 130/130、3/3 模型 |
+- 报告：`docs/v26-qa-report.json`。

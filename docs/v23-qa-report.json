@@ -8,7 +8,7 @@
     {
       "name": "4-player room created with maxPlayers=4",
       "pass": true,
-      "detail": "{'code': 'CG3MW', 'max': 4}"
+      "detail": "{'code': '3WBPC', 'max': 4}"
     },
     {
       "name": "2nd player joins 4p room -> ready (2 min)",
@@ -28,12 +28,12 @@
     {
       "name": "progress stores run state / lane / y for spectator sync",
       "pass": true,
-      "detail": "{'guest': {'score': 120, 'meters': 130, 'state': 'roll', 'lane': 1, 'y': 0.2, 'at': 1797505293851}, 'third': {'score': 260, 'meters': 220, 'state': 'jet', 'lane': -1, 'y': 3.4, 'at': 1797505293855}}"
+      "detail": "{'guest': {'score': 120, 'meters': 130, 'state': 'roll', 'lane': 1, 'y': 0.2, 'at': 1797516502286}, 'third': {'score': 260, 'meters': 220, 'state': 'jet', 'lane': -1, 'y': 3.4, 'at': 1797516502301}}"
     },
     {
       "name": "invalid state/lane/y sanitized on progress",
       "pass": true,
-      "detail": "{'score': 1, 'meters': 1, 'state': 'run', 'lane': 0, 'y': 60, 'at': 1797505293859}"
+      "detail": "{'score': 1, 'meters': 1, 'state': 'run', 'lane': 0, 'y': 60, 'at': 1797516502333}"
     },
     {
       "name": "multi PK waits until every member finishes",
@@ -98,17 +98,17 @@
     {
       "name": "UI shows 3/4 players joined with placeholders + 4p ready status",
       "pass": true,
-      "detail": "已就位 3/4 人 · 可开跑或继续等人 路线种子 1Y54KWM · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+      "detail": "已就位 3/4 人 · 可开跑或继续等人 路线种子 WBH8VD · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
     },
     {
       "name": "UI ready shows 4 players + same seed",
       "pass": true,
-      "detail": "4 人已就位 · 同一张地图 路线种子 1Y54KWM · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
+      "detail": "4 人已就位 · 同一张地图 路线种子 WBH8VD · 2 人即可开跑，所有玩家同图竞速，终点分数高者胜"
     },
     {
       "name": "4p HUD lists rivals, stays slim at top",
       "pass": true,
-      "detail": "{'box': {'x': 644.6, 'y': 12, 'width': 150.8, 'height': 22.5}, 'text': 'PK 你 10m VS 小美 0m 阿强 0m 夜莺 0m'}"
+      "detail": "{'box': {'x': 647.5, 'y': 12, 'width': 144.9, 'height': 22.5}, 'text': 'PK 你 0m VS 小美 0m 阿强 0m 夜莺 0m'}"
     },
     {
       "name": "after finishing early, spectator view auto-opens and syncs rivals run states",
@@ -118,7 +118,7 @@
     {
       "name": "4-player result shows full ranking, my row and placement",
       "pass": true,
-      "detail": "MULTI PK RESULT · 按终点分数判定（同分看距离） 第 4 名 1 小美 900 分 · 300 m 2 阿强 800 分 · 280 m 3 夜莺 700 分 · 260 m 4 车手XSXL 你 12 分 · 16 m"
+      "detail": "MULTI PK RESULT · 按终点分数判定（同分看距离） 第 4 名 1 小美 900 分 · 300 m 2 阿强 800 分 · 280 m 3 夜莺 700 分 · 260 m 4 车手CUJG 你 12 分 · 16 m"
     },
     {
       "name": "in-run HUD hidden during spectator/result",
@@ -133,12 +133,12 @@
     {
       "name": "mobile PK HUD is compact sky strip, not covering horizon/road",
       "pass": true,
-      "detail": "{'x': 117.3, 'y': 56, 'width': 155.4, 'height': 20.5}"
+      "detail": "{'x': 120.1, 'y': 56, 'width': 149.8, 'height': 20.5}"
     },
     {
       "name": "mobile toasts moved to bottom-left above ability button",
       "pass": true,
-      "detail": "{'x': 10, 'y': 660.4, 'width': 131.0, 'height': 25.6}"
+      "detail": "{'x': 13.9, 'y': 669.1, 'width': 123.1, 'height': 24.1}"
     },
     {
       "name": "mobile voice caption moved off center road",
@@ -148,7 +148,7 @@
     {
       "name": "mobile toast and voice caption do not overlap",
       "pass": true,
-      "detail": "{'toastBottom': 686.0, 'voiceTop': 701.5}"
+      "detail": "{'toastBottom': 693.2, 'voiceTop': 701.5}"
     },
     {
       "name": "no console/page errors during v2.3 flow",

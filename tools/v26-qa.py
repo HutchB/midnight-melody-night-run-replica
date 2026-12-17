@@ -1,4 +1,4 @@
-import asyncio, base64, json, os, shutil, subprocess, time, urllib.request, urllib.error
+import asyncio, base64, json, os, shutil, subprocess, threading, time, urllib.request, urllib.error
 from playwright.async_api import async_playwright
 
 PORT = 4213
@@ -27,6 +27,27 @@ def api(path, method='GET', body=None, timeout=10):
             return e.code, json.loads(e.read().decode())
         except Exception:
             return e.code, {}
+
+
+def raw_post(path, data, ctype='image/png', timeout=10):
+    req = urllib.request.Request(URL.rstrip('/') + path, data=data, method='POST', headers={'content-type': ctype})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode())
+        except Exception:
+            return e.code, {}
+
+
+def raw_get(path, timeout=10):
+    req = urllib.request.Request(URL.rstrip('/') + path, method='GET')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
 
 
 async def wait_ready(page, timeout=120000):
@@ -98,6 +119,29 @@ async def main():
         st, gv = api(f'/api/pk/room?code={code}&playerId={H["playerId"]}')
         hv = next((m for m in gv.get('room', {}).get('members', []) if m['playerId'] == H['playerId']), {})
         ok('room polling exposes per-member viewer count', hv.get('viewers') == 1 and gv.get('room', {}).get('viewers') == 1, {'member': hv.get('viewers'), 'room': gv.get('room', {}).get('viewers')})
+        png_bytes = base64.b64decode(tiny.split(',', 1)[1])
+        qs = f'code={code}&playerId={H["playerId"]}&w=1&h=1&score=99&meters=77&state=run&lane=1&y=0.2'
+        st, bf = raw_post(f'/api/pk/frame-bin?{qs}', png_bytes, 'image/png')
+        ok('binary frame upload accepted (path + query validation)', st == 200 and bf.get('ok') is True and bf.get('viewers') == 1, bf)
+        st, hdr, body = raw_get(f'/api/pk/live/frame?code={code}&playerId={B["playerId"]}&target={H["playerId"]}&since=0')
+        ok('long-poll stream returns binary jpeg/png + metadata headers', st == 200 and body == png_bytes and int(hdr.get('x-viewers', '0')) >= 1 and hdr.get('x-score') == '99' and hdr.get('x-meters') == '77' and hdr.get('x-target') == H['playerId'] and int(hdr.get('x-frame-at', '0')) > 0, {'status': st, 'bytes': len(body), 'viewers': hdr.get('x-viewers'), 'score': hdr.get('x-score')})
+        st, lb = api(f'/api/pk/live?code={code}&playerId={B["playerId"]}&target={H["playerId"]}')
+        ok('legacy live endpoint still exposes data-url frame from binary store', st == 200 and lb.get('frame', {}).get('image', '').startswith('data:image/png;base64,'), lb.get('frame', {}).get('image', '')[:32])
+        st, badb = raw_post(f'/api/pk/frame-bin?{qs}', b'not-an-image' * 10, 'image/png')
+        ok('binary frame rejects invalid image bytes', st == 400 and badb.get('ok') is False, {'status': st, 'body': badb})
+        st, badt = raw_post(f'/api/pk/frame-bin?{qs}', png_bytes, 'application/json')
+        ok('binary frame rejects invalid content type', st == 400, st)
+        since_now = int(hdr.get('x-frame-at', '0'))
+        result = {}
+        def poller():
+            result['r'] = raw_get(f'/api/pk/live/frame?code={code}&playerId={B["playerId"]}&target={H["playerId"]}&since={since_now}', timeout=5)
+        th = threading.Thread(target=poller)
+        th.start()
+        await asyncio.sleep(0.35)
+        st, bf2 = raw_post(f'/api/pk/frame-bin?{qs}', png_bytes + bytes([0]), 'image/png')
+        th.join(timeout=4)
+        r = result.get('r')
+        ok('long-poll wakes immediately when new frame arrives', bool(r) and r[0] == 200 and r[2] == png_bytes + bytes([0]) and int(r[1].get('x-frame-at', '0')) > since_now, {'status': r[0] if r else None, 'woke': bool(r)})
         st, rm = api('/api/pk/rematch', 'POST', {'code': code, 'playerId': H['playerId']})
         st, lv4 = api(f'/api/pk/live?code={code}&playerId={B["playerId"]}&target={H["playerId"]}')
         ok('rematch clears stored frames', st == 200 and lv4.get('frame') is None, {'frame': bool(lv4.get('frame'))})
@@ -142,6 +186,7 @@ async def main():
             await pageA.click('[data-mod-action=pk-start]')
             await pageA.wait_for_function("window.__MM.run.mode==='play'", timeout=90000)
             await pageA.wait_for_selector('#mod-pk-hud', state='visible', timeout=10000)
+            await pageA.evaluate("(() => { const r = window.__MM.run; r.invincible = 1e9; r.stumble = 0; })()")
             ok('2 browser pages + 2 API players enter a 4p race', await pageA.evaluate("window.__MOD.pk.room.members.length") == 4)
 
             # API racers progress so spectator default/target switching has data
@@ -159,46 +204,74 @@ async def main():
             tab_count = await pageB.locator('[data-pk-live-tab]').count()
             ok('spectator panel shows live stage with switchable player tabs', tab_count == 3 and await pageB.locator('[data-pk-live-stage]').count() == 1, tab_count)
             await pageB.locator(f'[data-pk-live-tab][data-target="{pidA}"]').click(force=True)
-            await pageB.wait_for_function(f"() => {{ const img=document.querySelector('[data-pk-live-frame]'); return img && !img.hidden && (img.getAttribute('src')||'').startsWith('data:image/jpeg;base64,'); }}", timeout=20000)
-            await pageB.wait_for_function("() => { const img=document.querySelector('[data-pk-live-frame]'); const i=document.querySelector('[data-pk-live-name]'); return img && img.complete && img.naturalWidth>0 && i && i.textContent.includes(%s); }" % json.dumps(nameA), timeout=12000)
+
+            await pageB.wait_for_function("() => { const c=document.querySelector('[data-pk-live-frame]'); const i=document.querySelector('[data-pk-live-name]'); return c && !c.hidden && c.width>100 && c.height>60 && c.dataset.hasFrame==='1' && i && i.textContent.includes(%s); }" % json.dumps(nameA), timeout=30000)
             fb = await pageB.evaluate("""() => {
-              const img = document.querySelector('[data-pk-live-frame]');
+              const cv = document.querySelector('[data-pk-live-frame]');
               const c = document.createElement('canvas'); c.width = 160; c.height = 90;
-              const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+              const ctx = c.getContext('2d'); ctx.drawImage(cv, 0, 0, c.width, c.height);
               const d = ctx.getImageData(0, 0, c.width, c.height).data; let sum = 0, nonblack = 0;
               for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i+1] + d[i+2]) / 3; sum += v; if (v > 8) nonblack++; }
-              return { nw: img.naturalWidth, nh: img.naturalHeight, avg: sum / (d.length / 4), nonblack: nonblack / (d.length / 4), srcLen: img.src.length };
+              return { cw: cv.width, ch: cv.height, avg: sum / (d.length / 4), nonblack: nonblack / (d.length / 4) };
             }""")
-            ok('live frame renders real non-blank gameplay pixels', fb['nw'] > 100 and fb['avg'] > 8 and fb['nonblack'] > 0.25, fb)
+            ok('live canvas renders real non-blank gameplay pixels', fb['cw'] > 100 and fb['ch'] > 60 and fb['avg'] > 8 and fb['nonblack'] > 0.25, fb)
             live_txt = await pageB.locator('.mod-pk-live').inner_text()
             ok('spectator view shows target name, progress and viewer count', nameA in live_txt and '1 人正在观战' in live_txt, live_txt.replace(chr(10), ' ')[:140])
             await pageB.screenshot(path=f'{OUT}/01-spectator-live.png')
 
-            # watched racer (page A, active front page) sees watching count on HUD + toast
-            await pageA.bring_to_front()
-            try:
-                await pageA.wait_for_function("() => (window.__MOD.pk.viewers >= 1) && document.querySelector('#mod-pk-hud')?.innerText.includes('观战')", timeout=20000)
-                host_seen = True
-            except Exception:
-                host_seen = False
-            hud_txt = await pageA.locator('#mod-pk-hud').inner_text()
-            viewers_state = await pageA.evaluate("window.__MOD.pk.viewers")
-            ok('watched racer is told how many people watch them', host_seen and viewers_state >= 1 and '观战' in hud_txt, {'hud': hud_txt.replace(chr(10), ' '), 'viewers': viewers_state})
-            toast_seen = await pageA.evaluate("document.querySelector('#mod-toasts')?.innerText.includes('人正在观战你')")
-            ok('watched racer receives a spectator toast', bool(toast_seen))
-
-            # Switch to API player C (no frame yet) then back to A
+            # Switch to API player C (no frame yet) then feed synthetic frames at ~20 fps
             c_tab = pageB.locator(f'[data-pk-live-tab][data-target="{C2["playerId"]}"]')
             await c_tab.click()
             await pageB.wait_for_function(f"document.querySelector('[data-pk-live-tab].active')?.dataset.target==='{C2['playerId']}' && document.querySelector('[data-pk-live-placeholder]') && !document.querySelector('[data-pk-live-placeholder]').hidden && document.querySelector('[data-pk-live-placeholder]').innerText.includes('选手丙')", timeout=10000)
             c_active = await pageB.locator('[data-pk-live-tab].active').get_attribute('data-target')
             ok('spectator can switch to another racer (placeholder while awaiting frame)', c_active == C2['playerId'] and '选手丙' in await pageB.locator('[data-pk-live-placeholder]').inner_text(), {'active': c_active, 'ph': await pageB.locator('[data-pk-live-placeholder]').inner_text()})
+
+            await pageA.bring_to_front()
+            try:
+                await pageA.wait_for_function("window.__MOD.pk.viewers === 0", timeout=10000)
+                viewers_zero = True
+            except Exception:
+                viewers_zero = False
+            ok('watcher count drops when spectator switches away', viewers_zero)
+
+            frame_bytes = base64.b64decode(got_frame[1]['frame']['image'].split(',', 1)[1])
+            stop_flag = {'stop': False}
+            sent = {'n': 0}
+            def feeder():
+                while not stop_flag['stop']:
+                    raw_post(f'/api/pk/frame-bin?code={code2}&playerId={C2["playerId"]}&w=415&h=270&score=1500&meters=600&state=run&lane=0&y=0', frame_bytes, 'image/jpeg', timeout=5)
+                    sent['n'] += 1
+                    time.sleep(0.045)
+            th = threading.Thread(target=feeder)
+            th.start()
+            await pageB.wait_for_function("() => { const c=document.querySelector('[data-pk-live-frame]'); const n=document.querySelector('[data-pk-live-name]'); return c && !c.hidden && c.dataset.hasFrame==='1' && c.width>100 && n && n.textContent.includes('选手丙'); }", timeout=12000)
+            f0 = await pageB.evaluate("window.__MOD.pk.liveFramesReceived")
+            await asyncio.sleep(2.0)
+            f1 = await pageB.evaluate("window.__MOD.pk.liveFramesReceived")
+            stop_flag['stop'] = True
+            th.join(timeout=4)
+            ok('live stream sustains smooth frame cadence (long-poll + binary frames)', (f1 - f0) >= 6, {'framesIn2s': f1 - f0, 'fps': round((f1 - f0) / 2.0, 1), 'sent': sent['n']})
+
             await pageB.click(f'[data-pk-live-tab][data-target="{pidA}"]')
-            await pageB.wait_for_function(f"() => {{ const t=document.querySelector('[data-pk-live-tab].active'); const img=document.querySelector('[data-pk-live-frame]'); return t && t.dataset.target==='{pidA}' && img && !img.hidden && (img.getAttribute('src')||'').startsWith('data:image/jpeg'); }}", timeout=15000)
+            await pageB.wait_for_function(f"() => {{ const t=document.querySelector('[data-pk-live-tab].active'); const c=document.querySelector('[data-pk-live-frame]'); return t && t.dataset.target==='{pidA}' && c && !c.hidden && c.dataset.hasFrame==='1' && c.width>100; }}", timeout=20000)
             ok('switching back restores live frame of original player', True)
             await pageB.screenshot(path=f'{OUT}/02-spectator-live-switch.png')
 
-            # server watcher count reflects pageB watching A only (API C? no watchers via API now)
+            # watched racer (page A) sees count rise 0 -> 1 with HUD chip + toast
+            await pageA.bring_to_front()
+            try:
+                await pageA.wait_for_function("() => window.__MOD.pk.viewers >= 1 && document.querySelector('#mod-pk-hud')?.innerText.includes('观战') && document.querySelector('#mod-toasts')?.innerText.includes('人正在观战你')", timeout=12000)
+                host_seen = True
+                toast_seen = True
+            except Exception:
+                host_seen = False
+                toast_seen = False
+            hud_txt = await pageA.locator('#mod-pk-hud').inner_text()
+            viewers_state = await pageA.evaluate("window.__MOD.pk.viewers")
+            ok('watched racer is told how many people watch them', host_seen and viewers_state >= 1 and '观战' in hud_txt, {'hud': hud_txt.replace(chr(10), ' '), 'viewers': viewers_state})
+            ok('watched racer receives a spectator toast', bool(toast_seen))
+
+            # server watcher count reflects pageB watching A only
             api_live = api(f'/api/pk/live?code={code2}&playerId={pidB}&target={pidA}')[1]
             ok('live API reports 1 viewer for watched racer', api_live.get('viewers') == 1, {'viewers': api_live.get('viewers')})
 

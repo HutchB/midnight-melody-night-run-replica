@@ -538,8 +538,8 @@ export class ModUI {
       </div>
       <div class="mod-pk-live-tabs" role="tablist" aria-label="切换观战玩家">${tabs}</div>
       <div class="mod-pk-live-stage" data-pk-live-stage>
-        <img class="mod-pk-live-frame" data-pk-live-frame alt="${esc(target.name)} 的实时跑酷画面" ${frame ? `src="${frame}"` : 'hidden'} ${frame ? `data-src="${frame}"` : ''}>
-        <div class="mod-pk-live-placeholder" data-pk-live-placeholder ${frame ? 'hidden' : ''}>正在接收 ${esc(target.name)} 的实时画面…</div>
+        <canvas class="mod-pk-live-frame" data-pk-live-frame aria-label="${esc(target.name)} 的实时跑酷画面" hidden></canvas>
+        <div class="mod-pk-live-placeholder" data-pk-live-placeholder>正在接收 ${esc(target.name)} 的实时画面…</div>
         <div class="mod-pk-live-hud">
           <span class="mod-pk-live-badge"><i></i>LIVE</span>
           <b>${esc(target.name)}</b>
@@ -571,24 +571,38 @@ export class ModUI {
     });
     const nameEl = box.querySelector('[data-pk-live-name]');
     if (nameEl) nameEl.textContent = name;
-    const frameImg = box.querySelector('[data-pk-live-frame]');
+    const frameBox = box.querySelector('[data-pk-live-frame]');
     const ph = box.querySelector('[data-pk-live-placeholder]');
-    if (frameImg && ph) {
-      if (info.frame?.image) {
-        if (frameImg.dataset.src !== info.frame.image) {
-          frameImg.src = info.frame.image;
-          frameImg.dataset.src = info.frame.image;
-        }
-        frameImg.dataset.at = String(info.frame.at || '');
-        frameImg.hidden = false;
+    if (frameBox && ph) {
+      const hasFrame = !frameBox.hidden && frameBox.dataset.hasFrame === '1';
+      if (info.frame?.image && info.frame.image !== frameBox.dataset.src) {
+        // Legacy data-URL frame fallback (kept for API compatibility).
+        const img = new Image();
+        img.onload = () => {
+          if (frameBox.width !== img.naturalWidth || frameBox.height !== img.naturalHeight) {
+            frameBox.width = img.naturalWidth;
+            frameBox.height = img.naturalHeight;
+          }
+          try {
+            frameBox.getContext('2d').drawImage(img, 0, 0);
+            frameBox.hidden = false;
+            frameBox.dataset.hasFrame = '1';
+            ph.hidden = true;
+          } catch {
+            /* ignore */
+          }
+        };
+        img.src = info.frame.image;
+        frameBox.dataset.src = info.frame.image;
+      } else if (info.frame?.blob || hasFrame) {
+        frameBox.hidden = false;
         ph.hidden = true;
-        frameImg.classList.toggle('stale', Date.now() - (info.frame.at || 0) > 4500);
-      } else if (!frameImg.dataset.src) {
-        frameImg.hidden = true;
+        if (info.online === false) frameBox.classList.add('stale');
+        else frameBox.classList.remove('stale');
+      } else {
+        frameBox.hidden = true;
         ph.hidden = false;
         ph.textContent = info.online === false ? `观战连接中断，正在重连 ${name}…` : `正在接收 ${name} 的实时画面…`;
-      } else if (info.online === false) {
-        ph.hidden = true;
       }
     }
     const progEl = box.querySelector('[data-pk-live-progress]');
@@ -603,6 +617,69 @@ export class ModUI {
     const viewEl = box.querySelector('[data-pk-live-viewers]');
     if (viewEl) viewEl.textContent = `${Number(info.viewers) || 0} 人正在观战 ${name}`;
     box.classList.toggle('is-offline', info.online === false);
+  }
+
+  async paintPkLiveBlob(blob, info, room) {
+    this._pendingLiveBlob = blob;
+    this._pendingLiveInfo = info || this.pk?.liveInfo;
+    if (this._paintingLive) return;
+    this._paintingLive = true;
+    try {
+      while (this._pendingLiveBlob) {
+        const b = this._pendingLiveBlob;
+        const inf = this._pendingLiveInfo;
+        this._pendingLiveBlob = null;
+        if (this.view !== 'pk') continue;
+        if (inf?.target && this.pk?.watchTarget && inf.target !== this.pk.watchTarget) continue;
+        const box = this.overlay.querySelector('[data-pk-live]');
+        if (!box) continue;
+        const canvas = box.querySelector('[data-pk-live-frame]');
+        const ph = box.querySelector('[data-pk-live-placeholder]');
+        if (!canvas) continue;
+        let source = null;
+        let isBitmap = false;
+        try {
+          if (window.createImageBitmap) {
+            source = await createImageBitmap(b);
+            isBitmap = true;
+          } else {
+            const url = URL.createObjectURL(b);
+            const img = new Image();
+            img.src = url;
+            await new Promise((resolve, reject) => {
+              img.onload = resolve;
+              img.onerror = reject;
+            });
+            URL.revokeObjectURL(url);
+            source = img;
+          }
+          const sw = source.naturalWidth || source.width || 1;
+          const sh = source.naturalHeight || source.height || 1;
+          if (canvas.width !== sw || canvas.height !== sh) {
+            canvas.width = sw;
+            canvas.height = sh;
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(source, 0, 0, sw, sh);
+          canvas.hidden = false;
+          canvas.dataset.hasFrame = '1';
+          canvas.classList.remove('stale');
+          if (ph) ph.hidden = true;
+        } catch {
+          /* decode failure: wait for next frame */
+        } finally {
+          if (isBitmap && source?.close) {
+            try {
+              source.close();
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      }
+    } finally {
+      this._paintingLive = false;
+    }
   }
 
   pkResultHtml(room, me) {

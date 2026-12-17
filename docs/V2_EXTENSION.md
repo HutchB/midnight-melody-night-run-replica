@@ -21,7 +21,7 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 | 大王 Melody | 均衡·花意 | 洋紫荆 +20 星币/朵（+5） | 钢琴+玻璃风铃+玫瑰和弦 | 玫瑰花瓣；粉金 |
 | 月白 | 飞行·驭风 | 飞行基础 +1.8s；高空吸附 +25% | 木琴+云铃 | 月光星屑；冰蓝 |
 | 丸仔 | 生存·铁壁 | 滑板护盾 +4s；冷却 −2s | 鼓点+木鱼+铁轨 | 蒸汽；暖橙 |
-| 茶茶 | 经济·茶记 | 每 10 币 +1；宝箱 +15%；多 1 杯彩蛋；彩蛋 ×1.5 | 拨弦+杯碟+收银铃 | 柠檬/茶叶；奶油绿 |
+| 茶茶 | 经济·茶记 | 每 10 币 +1；宝箱 +15%；彩蛋 ×1.5 | 拨弦+杯碟+收银铃 | 柠檬/茶叶；奶油绿 |
 | 红Van | 冲刺·双倍 | 双倍积分 +4s | 电子拨弦+引擎 | 速度线；红黄 |
 | 星仔 | 收集·磁铁 | 磁铁 +3s；高空吸附 +15% | 玻璃铃+星河 | 星河光点；紫青 |
 | 蛋挞 | 烘焙·宝箱 | 宝箱金币 +20% | 木琴+烤箱叮 | 金酥碎屑；焦糖金 |
@@ -334,3 +334,26 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 
 ### 13.3 验收
 - `npm run qa:v26` 23/23；`qa:v22` 56/56、`qa:v23` 31/31、`qa:prod` 53/53、verify OK（`app.8de7dd9dfd.js`）。
+
+
+## 14. v2.7：观战直播流畅度优化（二进制长轮询 + 按需采集）
+
+### 14.1 服务端
+- `POST /api/pk/frame-bin`：原始图片字节上传；查询参数带 `w/h/score/meters/state/lane/y`；校验成员/状态、mime、图片魔数与 ≤80KB；写入 `room.frames[playerId] = {buf,mime,at,w,h}` 并更新进度；调用 `flushPkLiveWaiters` 唤醒等待者；返回 `{ok,viewers,at}`。
+- `GET /api/pk/live/frame?code=&playerId=&target=&since=`：设置 watcher；有 `frame.at > since` 立即以二进制图片 + 元数据响应头返回；否则加入 `room.liveWaiters` 挂起，新帧到达由 `flushPkLiveWaiters` 立刻返回 200，超时 1.2s 返回 204 + 元数据头。`req.on('close')`/`res.on('close')` 清理 waiter；`finalizePkRoom`/`rematch`/`leave` 关闭等待者；`cleanRooms` 删除房间。
+- 元数据头：`x-target, x-frame-at, x-viewers, x-room-status, x-score, x-meters, x-state, x-done, x-lane, x-y, x-frame-w, x-frame-h` + `access-control-expose-headers`。
+- 旧 `POST /api/pk/frame` 现在同时保存原始 `buf` 与 data URL；旧 `GET /api/pk/live` 通过 `pkFrameDataUrl` 返回 data URL（兼容 v2.6 测试与旧客户端）。
+- 限流：`/api/pk/live`、`/api/pk/live/frame` → `pklive 1200/10s`；`/api/pk/frame`、`/api/pk/frame-bin` → `pkframe 1200/10s`。
+
+### 14.2 客户端
+- `mod/online.js`：新增 `pkFrameBinary(payload, blob)` 与 `pkLiveStream({code,playerId,target,since}, signal)`（返回原生 fetch Response）。
+- `mod/pk.js`：
+  - 采集：`FRAME_MS=48`、输出上限 448×252、JPEG 质量 0.42、`toBlob` 异步编码；`maybeCaptureFrame()` 在 `!this.viewers` 时直接返回（零开销）；`frameBusy` 背压跳帧；`sendBlob` 用二进制上传，响应更新 `applyViewerCount`；`stopCaptureLoop` 在结束/离开/重开调用。
+  - 观看：`startLiveStream()` 用 `AbortController` 维护每目标一条长轮询循环；每轮根据元数据头构建 `liveInfo`，200 时 `await resp.blob()` 增量更新 `liveFrameAt/liveFramesReceived` 并调用 `ui.paintPkLiveBlob` + `ui.updatePkLive`；204 只更新元数据/人数；切目标 abort 旧流、新流 `since=0` 立即取最新帧；`stopLiveStream()` 清理；`watchPlayer` 重启流；`kickLive` 幂等。
+  - 观战人数：`applyViewerCount` 同时由二进制帧响应与房间轮询驱动，人数增加弹 toast「有 N 人正在观战你」。
+- `mod/ui.js`：
+  - `<canvas data-pk-live-frame>` 替代 `<img>`；新增 `paintPkLiveBlob(blob, info, room)`：使用 `createImageBitmap` 解码（降级为 Image/ObjectURL），单消费循环只保留最新待绘帧（`_pendingLiveBlob`），尺寸随源图自适应；`updatePkLive` 处理占位/离线/旧 data-URL 兼容分支。
+- `mod/main.css`：`.mod-pk-live-frame` 改为 `width/height:auto; max-width/max-height:100%` 以保持源画幅比例并居中显示在 16:9 舞台内。
+
+### 14.3 验收
+- `npm run qa:v26` 31/31；`qa:v23` 31/31；`qa:prod` 53/53；verify OK（`app.54ba5c09b0.js`）。

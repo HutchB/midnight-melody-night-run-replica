@@ -597,6 +597,7 @@ const PK_ROOM_TTL = 30 * 60 * 1000;
 const PK_FINISHED_TTL = 15 * 60 * 1000;
 const PK_SIDE_TIMEOUT = 120000;
 const PK_WATCH_TTL = 8000;
+const PK_LIVE_WAIT_MS = 1200;
 const PK_SLOTS = ['host', 'guest', 'third', 'fourth'];
 const PK_STATES = new Set(['idle', 'run', 'jump', 'roll', 'board', 'jet', 'stumble', 'crash']);
 
@@ -630,6 +631,74 @@ function pkViewerCount(room, targetId, now = Date.now()) {
     if (viewerId !== targetId && w.target === targetId) count += 1;
   }
   return count;
+}
+function pkFrameDataUrl(frame) {
+  if (!frame) return null;
+  if (frame.image) return frame.image;
+  if (frame.buf) return `data:${frame.mime || 'image/jpeg'};base64,${frame.buf.toString('base64')}`;
+  return null;
+}
+function pkLiveHeaders(room, targetId, now = Date.now()) {
+  const side = pkMember(room, targetId);
+  const frame = room.frames?.[targetId] || null;
+  const done = !!side?.done;
+  const score = done ? side.score || 0 : side?.progress?.score || 0;
+  const meters = done ? side.meters || 0 : side?.progress?.meters || 0;
+  const state = done ? 'done' : side?.progress?.state || 'idle';
+  return {
+    'cache-control': 'no-store',
+    'access-control-expose-headers': 'x-frame-at,x-target,x-viewers,x-room-status,x-score,x-meters,x-state,x-done,x-lane,x-y,x-frame-w,x-frame-h',
+    'x-target': targetId,
+    'x-frame-at': String(frame?.at || 0),
+    'x-viewers': String(pkViewerCount(room, targetId, now)),
+    'x-room-status': room.status,
+    'x-score': String(score),
+    'x-meters': String(meters),
+    'x-state': String(state),
+    'x-done': done ? '1' : '0',
+    'x-lane': String(side?.progress?.lane || 0),
+    'x-y': String(side?.progress?.y || 0),
+    'x-frame-w': String(frame?.w || 0),
+    'x-frame-h': String(frame?.h || 0),
+  };
+}
+function pkSendLiveResponse(res, room, targetId, frame, now = Date.now()) {
+  if (!res || res.writableEnded) return;
+  const headers = { ...pkLiveHeaders(room, targetId, now), ...SECURITY_HEADERS };
+  if (!frame) {
+    res.writeHead(204, headers);
+    res.end();
+    return;
+  }
+  headers['content-type'] = frame.mime || 'image/jpeg';
+  headers['content-length'] = String(frame.buf ? frame.buf.length : Buffer.byteLength(frame.image || ''));
+  headers['x-frame-at'] = String(frame.at || 0);
+  res.writeHead(200, headers);
+  res.end(frame.buf || Buffer.from(String(frame.image || '')));
+}
+function removePkLiveWaiter(room, waiter) {
+  if (!room?.liveWaiters || !waiter) return;
+  const i = room.liveWaiters.indexOf(waiter);
+  if (i >= 0) room.liveWaiters.splice(i, 1);
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+}
+function flushPkLiveWaiters(room, targetId = '', now = Date.now()) {
+  if (!room?.liveWaiters?.length) return;
+  for (const w of [...room.liveWaiters]) {
+    if (targetId && w.target !== targetId) continue;
+    const frame = room.frames?.[w.target];
+    if (!frame || !(frame.at > (w.since || 0))) continue;
+    removePkLiveWaiter(room, w);
+    pkSendLiveResponse(w.res, room, w.target, frame, now);
+  }
+}
+function closePkLiveWaiters(room) {
+  if (!room?.liveWaiters?.length) return;
+  for (const w of [...room.liveWaiters]) {
+    removePkLiveWaiter(room, w);
+    pkSendLiveResponse(w.res, room, w.target, null, Date.now());
+  }
 }
 function pkSide(body, slot = 'host') {
   const playerId = String(body?.playerId || '');
@@ -693,6 +762,7 @@ function nextPkSlot(room) {
 function finalizePkRoom(room, reason) {
   room.status = 'finished';
   room.watchers = {};
+  closePkLiveWaiters(room);
   room.finishedAt = Date.now();
   room.reason = reason;
   room.updatedAt = Date.now();
@@ -771,6 +841,7 @@ function createPkRoom(mode, side, maxPlayers = 2) {
     ranking: null,
     frames: {},
     watchers: {},
+    liveWaiters: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: 0,
@@ -833,10 +904,27 @@ function allowApi(ip, bucket, limit) {
   }
   return b.count <= limit;
 }
+function readRawBody(req, limit = 90000) {
+  return new Promise((resolveBody, rejectBody) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        rejectBody(Object.assign(new Error('body too large'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolveBody(Buffer.concat(chunks)));
+    req.on('error', () => rejectBody(Object.assign(new Error('body read failed'), { status: 400 })));
+  });
+}
 function apiBucket(method, path) {
-  if (path === '/api/pk/live') return ['pklive', 360];
+  if (path === '/api/pk/live' || path === '/api/pk/live/frame') return ['pklive', 1200];
   if (method !== 'POST') return ['read', 300];
-  if (path === '/api/pk/frame') return ['pkframe', 360];
+  if (path === '/api/pk/frame' || path === '/api/pk/frame-bin') return ['pkframe', 1200];
   if (path === '/api/scores' || path === '/api/profile') return ['write', 20];
   if (path === '/api/save') return ['save', 60];
   if (path === '/api/presence') return ['presence', 60];
@@ -1127,8 +1215,13 @@ async function handleApi(req, res, url) {
     const now = Date.now();
     if (!side.done) {
       room.frames = room.frames || {};
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,(.*)$/.exec(image);
+      const buf = m ? Buffer.from(m[2], 'base64') : Buffer.alloc(0);
+      if (buf.length > 120000) return json(res, 413, { ok: false, error: 'frame too large' });
       room.frames[playerId] = {
         image,
+        buf,
+        mime: m ? m[1] : 'image/jpeg',
         at: now,
         w: intIn(Number(body.w), 1, 4096) || 0,
         h: intIn(Number(body.h), 1, 4096) || 0,
@@ -1142,8 +1235,91 @@ async function handleApi(req, res, url) {
         side.progress = p;
       }
       room.updatedAt = now;
+      flushPkLiveWaiters(room, playerId, now);
     }
     json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), at: now });
+    return;
+  }
+  if (path === '/api/pk/frame-bin' && req.method === 'POST') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const playerId = String(url.searchParams.get('playerId') || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    const side = pkMember(room, playerId);
+    if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    if (room.status !== 'racing' && room.status !== 'ready') return json(res, 409, { ok: false, error: 'not racing' });
+    const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return json(res, 400, { ok: false, error: 'invalid frame type' });
+    const buf = await readRawBody(req, 90000);
+    if (!buf || buf.length < 64) return json(res, 400, { ok: false, error: 'empty frame' });
+    if (buf.length > 80000) return json(res, 413, { ok: false, error: 'frame too large' });
+    const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isWebp = buf.length > 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+    if (!(isJpeg || isPng || isWebp)) return json(res, 400, { ok: false, error: 'invalid image bytes' });
+    const now = Date.now();
+    if (!side.done) {
+      room.frames = room.frames || {};
+      room.frames[playerId] = {
+        buf,
+        mime,
+        at: now,
+        w: intIn(Number(url.searchParams.get('w')), 1, 4096) || 0,
+        h: intIn(Number(url.searchParams.get('h')), 1, 4096) || 0,
+      };
+      const p = side.progress || { score: 0, meters: 0, state: 'idle', lane: 0, y: 0, at: 0 };
+      const m = intIn(Number(url.searchParams.get('meters')), 0, 100000);
+      const sc = intIn(Number(url.searchParams.get('score')), 0, 500000);
+      if (m != null) p.meters = m;
+      if (sc != null) p.score = sc;
+      side.progress = p;
+      room.updatedAt = now;
+      flushPkLiveWaiters(room, playerId, now);
+    }
+    json(res, 200, { ok: true, viewers: pkViewerCount(room, playerId, now), at: now });
+    return;
+  }
+  if (path === '/api/pk/live/frame' && req.method === 'GET') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const viewerId = url.searchParams.get('playerId') || '';
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(viewerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, viewerId)) return json(res, 403, { ok: false, error: 'not a member' });
+    const now = Date.now();
+    prunePkWatchers(room, now);
+    const wanted = String(url.searchParams.get('target') || '');
+    const others = room.members.filter((m) => m.playerId !== viewerId);
+    let target = wanted && pkMember(room, wanted) ? wanted : '';
+    if (!target) {
+      const active = [...others].filter((m) => !m.done).sort((a, b) => (b.progress?.meters || 0) - (a.progress?.meters || 0));
+      target = (active[0] || others[0] || room.members[0])?.playerId || '';
+    }
+    if (!target) return json(res, 409, { ok: false, error: 'no target' });
+    room.watchers = room.watchers || {};
+    if (target === viewerId) delete room.watchers[viewerId];
+    else room.watchers[viewerId] = { target, at: now };
+    const since = Number(url.searchParams.get('since')) || 0;
+    const frame = room.frames?.[target] || null;
+    if (frame && frame.at > since) {
+      pkSendLiveResponse(res, room, target, frame, now);
+      return;
+    }
+    room.liveWaiters = room.liveWaiters || [];
+    const waiter = { target, since, viewerId, res, timer: 0 };
+    room.liveWaiters.push(waiter);
+    const cleanup = () => removePkLiveWaiter(room, waiter);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    waiter.timer = setTimeout(() => {
+      if (!room.liveWaiters?.includes(waiter)) return;
+      removePkLiveWaiter(room, waiter);
+      const f = room.frames?.[target] || null;
+      pkSendLiveResponse(res, room, target, f && f.at > since ? f : null, Date.now());
+    }, PK_LIVE_WAIT_MS);
     return;
   }
   if (path === '/api/pk/live' && req.method === 'GET') {
@@ -1169,13 +1345,14 @@ async function handleApi(req, res, url) {
     else room.watchers[viewerId] = { target, at: now };
     const side = pkMember(room, target);
     const frame = room.frames?.[target] || null;
+    const frameUrl = pkFrameDataUrl(frame);
     json(res, 200, {
       ok: true,
       target,
       at: now,
       status: room.status,
       viewers: pkViewerCount(room, target, now),
-      frame: frame ? { image: frame.image, at: frame.at, w: frame.w || 0, h: frame.h || 0 } : null,
+      frame: frame && frameUrl ? { image: frameUrl, at: frame.at, w: frame.w || 0, h: frame.h || 0 } : null,
       targetProgress: side
         ? {
             slot: side.slot,
@@ -1250,6 +1427,7 @@ async function handleApi(req, res, url) {
     room.finishedAt = 0;
     room.frames = {};
     room.watchers = {};
+    closePkLiveWaiters(room);
     room.updatedAt = Date.now();
     json(res, 200, { ok: true, room: pkView(room, playerId) });
     return;
@@ -1277,6 +1455,14 @@ async function handleApi(req, res, url) {
       delete room.watchers[playerId];
       for (const [viewerId, w] of Object.entries(room.watchers)) {
         if (w?.target === playerId) delete room.watchers[viewerId];
+      }
+    }
+    if (room.liveWaiters?.length) {
+      for (const w of [...room.liveWaiters]) {
+        if (w.target === playerId || w.viewerId === playerId) {
+          removePkLiveWaiter(room, w);
+          pkSendLiveResponse(w.res, room, w.target, null, Date.now());
+        }
       }
     }
     if (wasHost && room.members.length) room.members[0].slot = 'host';

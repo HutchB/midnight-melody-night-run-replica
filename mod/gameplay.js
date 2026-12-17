@@ -376,6 +376,8 @@ export class GameplayExtension {
       eggMult: c.eggMult || 1,
       stumbleGuard: c.stumbleGuard || 1,
       beatBonus: c.beatBonus || 0,
+      startMagnet: c.startMagnet || 0,
+      eggShield: c.eggShield || 0,
       coinRates: [
         ...(c.coinRate ? [{ key: 'char', n: c.coinRate }] : []),
         ...(b.coinRate ? [{ key: 'board', n: b.coinRate }] : []),
@@ -495,6 +497,14 @@ export class GameplayExtension {
           } catch (err) {
             console.warn('[mod] start board failed', err);
           }
+        }
+        if (this.combined().startMagnet) {
+          // 豆包「贴心外送」：开局自动获得磁铁。引擎在 intro 只接受 board
+          // 动作，这里直接写入 power（基础 12s，与 Ze.magnet 一致，另加角色
+          // magnetBonus 2s → 开场 14s）。
+          const startEff = this.combined();
+          run.power = run.power || { magnet: 0, shoes: 0, double: 0, jet: 0 };
+          run.power.magnet = (run.power.magnet || 0) + 12 + (startEff.magnetBonus || 0);
         }
       } else if (mode === 'menu') {
         this.eggs = [];
@@ -976,6 +986,12 @@ export class GameplayExtension {
     this.runBonus.eggBonus += type.coins;
     this.runBonus.eggsTaken.push(egg.type);
     this.store.addEgg(egg.type, 1);
+    const eggShield = this.combined().eggShield || 0;
+    if (eggShield > 0) {
+      // 豆奶「白饭护膜」：每杯彩蛋饮料额外展开 2 秒护盾。
+      const { run } = this.mm;
+      run.shield = Math.min(26, (run.shield || 0) + eggShield);
+    }
     this.audio.special?.('egg', egg.type);
     this.hooks.onEgg?.(egg, type.coins, type, this.mm.run);
   }

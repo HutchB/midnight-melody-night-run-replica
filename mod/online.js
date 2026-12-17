@@ -166,4 +166,52 @@ export class LeaderboardClient {
     if (target) q.set('target', target);
     return this.request(`/pk/live?${q.toString()}`, { method: 'GET' }, 6000);
   }
+
+  // Efficient binary live frames (active racer upload) and long-poll stream.
+  async pkFrameBinary({ code, playerId, w, h, score, meters, state, lane, y }, blob, signal) {
+    const q = new URLSearchParams({
+      code,
+      playerId,
+      w: String(w || 0),
+      h: String(h || 0),
+      score: String(score || 0),
+      meters: String(meters || 0),
+      state: String(state || 'run'),
+      lane: String(lane || 0),
+      y: String(y || 0),
+    });
+    try {
+      const res = await fetch(`${this.base}/pk/frame-bin?${q.toString()}`, {
+        method: 'POST',
+        headers: { 'content-type': blob?.type || 'image/jpeg' },
+        body: blob,
+        signal,
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data || data.ok === false) {
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      this.online = true;
+      this.lastError = '';
+      return data;
+    } catch (err) {
+      this.lastError = err?.name === 'AbortError' ? '连接超时' : err?.message || '网络错误';
+      throw err;
+    }
+  }
+
+  async pkLiveStream({ code, playerId, target, since }, signal) {
+    const q = new URLSearchParams({ code, playerId });
+    if (target) q.set('target', target);
+    if (since) q.set('since', String(since));
+    return fetch(`${this.base}/pk/live/frame?${q.toString()}`, { method: 'GET', cache: 'no-store', signal });
+  }
 }

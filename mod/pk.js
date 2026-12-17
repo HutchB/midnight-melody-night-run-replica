@@ -5,8 +5,8 @@
 const POLL_MS = 1800;
 const PROGRESS_MS = 2400;
 const HUD_MS = 220;
-const FRAME_MS = 620;
-const LIVE_MS = 560;
+const FRAME_MS = 48;
+const LIVE_RETRY_MS = 800;
 
 function pkSignature(room) {
   if (!room) return '';
@@ -53,6 +53,10 @@ export class PkController {
     this.watchUserPicked = false;
     this.liveTimer = 0;
     this.liveBusy = false;
+    this.liveStreaming = false;
+    this.liveAbort = null;
+    this.liveStreamTarget = '';
+    this.liveFramesReceived = 0;
     this.liveInfo = null;
     this.liveFrameImage = '';
     this.liveFrameAt = 0;
@@ -69,12 +73,28 @@ export class PkController {
     this.ui = ui;
     if (!this.liveTimer) {
       this.liveTimer = setInterval(() => {
-        this.pollLive().catch(() => {});
-      }, LIVE_MS);
+        if (this.shouldPollLive()) this.kickLive();
+        else if (this.liveStreaming) this.stopLiveStream();
+      }, 900);
+    }
+  }
+
+  stopLiveStream() {
+    const ac = this.liveAbort;
+    this.liveAbort = null;
+    this.liveStreaming = false;
+    this.liveStreamTarget = '';
+    if (ac) {
+      try {
+        ac.abort();
+      } catch {
+        /* ignore */
+      }
     }
   }
 
   resetLive() {
+    this.stopLiveStream();
     this.stopCaptureLoop();
     this.viewers = 0;
     this.watchTarget = '';
@@ -118,12 +138,15 @@ export class PkController {
     this.liveInfo = null;
     this.liveFrameImage = '';
     this.liveFrameAt = 0;
+    this.stopLiveStream();
+    this.liveFramesReceived = 0;
     this.ui?.render();
     this.kickLive();
   }
 
   kickLive() {
-    this.pollLive().catch(() => {});
+    if (!this.shouldPollLive() || this.liveStreaming) return;
+    this.startLiveStream().catch(() => {});
   }
 
   shouldPollLive() {
@@ -136,40 +159,117 @@ export class PkController {
     return this.ui?.view === 'pk' || !!me.done || !!this.activeRun?.finishedRun;
   }
 
-  async pollLive() {
-    if (!this.shouldPollLive() || this.liveBusy) return;
-    const code = this.room.code;
-    const target = this.ensureWatchTarget();
-    if (!target) return;
-    this.liveBusy = true;
+  parseLiveProgress(headers, targetId) {
+    const member = this.room?.members?.find((m) => m.playerId === targetId);
+    const done = headers.get('x-done') === '1';
+    const num = (key, fallback) => {
+      const raw = headers.get(key);
+      if (raw == null || raw === '') return fallback;
+      const v = Number(raw);
+      return Number.isFinite(v) ? v : fallback;
+    };
+    return {
+      slot: member?.slot,
+      playerId: targetId,
+      name: member?.name || '',
+      character: member?.character || 'melody',
+      done,
+      score: num('x-score', done ? member?.score || 0 : member?.progress?.score || 0),
+      meters: num('x-meters', done ? member?.meters || 0 : member?.progress?.meters || 0),
+      state: headers.get('x-state') || (done ? 'done' : 'idle'),
+      lane: num('x-lane', 0),
+      y: num('x-y', 0),
+      updatedAt: Date.now(),
+    };
+  }
+
+  async startLiveStream() {
+    if (this.liveStreaming) return;
+    if (!this.shouldPollLive()) return;
+    const code = this.room?.code;
+    let target = this.ensureWatchTarget();
+    if (!code || !target) return;
+    this.liveStreaming = true;
+    this.liveStreamTarget = target;
+    const ac = new AbortController();
+    this.liveAbort = ac;
+    let since = this.liveFrameAt || 0;
+    this.liveFramesReceived = 0;
     try {
-      const res = await this.online.pkLive({ code, playerId: this.store.getPlayerId(), target });
-      if (!this.room || this.room.code !== code) return;
-      if (res?.target) {
-        if (res.target !== this.watchTarget && !this.watchUserPicked) this.watchTarget = res.target;
-        const frame = res.frame || null;
-        if (frame?.image && frame.image !== this.liveFrameImage) {
-          this.liveFrameImage = frame.image;
-          this.liveFrameAt = frame.at || 0;
+      while (!ac.signal.aborted && this.room?.code === code && this.shouldPollLive()) {
+        const want = this.ensureWatchTarget();
+        if (want && want !== this.liveStreamTarget) {
+          this.liveStreamTarget = want;
+          target = want;
+          since = 0;
+          this.liveFrameAt = 0;
+          this.liveFrameImage = '';
+          this.liveFramesReceived = 0;
         }
-        this.liveInfo = {
-          target: res.target,
-          frame: frame ? { ...frame } : null,
-          viewers: Number(res.viewers) || 0,
-          targetProgress: res.targetProgress || null,
-          status: res.status || this.room.status,
-          online: true,
-          at: res.at || Date.now(),
-        };
-        this.ui?.updatePkLive?.(this.liveInfo, this.room);
-      }
-    } catch {
-      if (this.liveInfo) {
-        this.liveInfo = { ...this.liveInfo, online: false };
-        this.ui?.updatePkLive?.(this.liveInfo, this.room);
+        const tgt = this.liveStreamTarget;
+        let resp;
+        try {
+          resp = await this.online.pkLiveStream({ code, playerId: this.store.getPlayerId(), target: tgt, since }, ac.signal);
+        } catch {
+          if (ac.signal.aborted) break;
+          this.liveInfo = { ...(this.liveInfo || {}), target: tgt, online: false };
+          this.ui?.updatePkLive?.(this.liveInfo, this.room);
+          await new Promise((r) => setTimeout(r, LIVE_RETRY_MS));
+          continue;
+        }
+        if (ac.signal.aborted) break;
+        if (resp.status === 200) {
+          const frameAt = Number(resp.headers.get('x-frame-at')) || Date.now();
+          const viewers = Number(resp.headers.get('x-viewers')) || 0;
+          const progress = this.parseLiveProgress(resp.headers, tgt);
+          const status = resp.headers.get('x-room-status') || this.room.status;
+          const fw = Number(resp.headers.get('x-frame-w')) || 0;
+          const fh = Number(resp.headers.get('x-frame-h')) || 0;
+          const blob = await resp.blob();
+          if (ac.signal.aborted) break;
+          if (this.liveStreamTarget !== tgt) continue;
+          since = frameAt;
+          this.liveFrameAt = frameAt;
+          this.liveFramesReceived += 1;
+          const info = {
+            target: tgt,
+            frame: { at: frameAt, w: fw, h: fh, blob },
+            viewers,
+            targetProgress: progress,
+            status,
+            online: true,
+            at: Date.now(),
+          };
+          this.liveInfo = info;
+          this.ui?.paintPkLiveBlob?.(blob, info, this.room);
+          this.ui?.updatePkLive?.(info, this.room);
+        } else if (resp.status === 204) {
+          const viewers = Number(resp.headers.get('x-viewers')) || 0;
+          const progress = this.parseLiveProgress(resp.headers, tgt);
+          const status = resp.headers.get('x-room-status') || this.room.status;
+          if (this.liveStreamTarget === tgt) {
+            this.liveInfo = {
+              ...(this.liveInfo || {}),
+              target: tgt,
+              frame: this.liveInfo?.frame || null,
+              viewers,
+              targetProgress: progress,
+              status,
+              online: true,
+              at: Date.now(),
+            };
+            this.ui?.updatePkLive?.(this.liveInfo, this.room);
+          }
+        } else {
+          await new Promise((r) => setTimeout(r, LIVE_RETRY_MS));
+        }
       }
     } finally {
-      this.liveBusy = false;
+      if (this.liveAbort === ac) {
+        this.liveAbort = null;
+        this.liveStreaming = false;
+        this.liveStreamTarget = '';
+      }
     }
   }
 
@@ -216,34 +316,76 @@ export class PkController {
     if (!run || run.mode !== 'play' || run.paused) return;
     const side = this.mySide();
     if (!side || side.done) return;
+    // Efficiency: do zero frame capture work when nobody is watching.
+    if (!this.viewers) return;
     if (this.frameBusy) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.lastFrameAt < FRAME_MS) return;
-    const img = this.captureCanvasFrame();
-    if (!img) return;
+    const src = document.getElementById('world');
+    if (!src || !src.width || !src.height) return;
+    const scale = Math.min(1, 448 / src.width, 252 / src.height);
+    const w = Math.max(2, Math.round(src.width * scale));
+    const h = Math.max(2, Math.round(src.height * scale));
+    if (!this._frameCanvas) this._frameCanvas = document.createElement('canvas');
+    const c = this._frameCanvas;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    let ctx;
+    try {
+      ctx = c.getContext('2d');
+      ctx.drawImage(src, 0, 0, w, h);
+    } catch {
+      return;
+    }
     this.lastFrameAt = now;
-    const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
     this.frameBusy = true;
-    this.online
-      .pkFrame({
-        code: this.activeRun.code,
-        playerId: this.store.getPlayerId(),
-        image: img.image,
-        w: img.w,
-        h: img.h,
-        score: own.score,
-        meters: own.meters,
-        state: runState(run),
-        lane: Number.isFinite(run.lane) ? run.lane : 0,
-        y: Number.isFinite(run.y) ? run.y : 0,
-      })
-      .then((res) => {
-        if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
-      })
-      .catch(() => {})
-      .finally(() => {
-        this.frameBusy = false;
-      });
+    const code = this.activeRun.code;
+    const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
+    const payload = {
+      code,
+      playerId: this.store.getPlayerId(),
+      w,
+      h,
+      score: own.score,
+      meters: own.meters,
+      state: runState(run),
+      lane: Number.isFinite(run.lane) ? run.lane : 0,
+      y: Number.isFinite(run.y) ? run.y : 0,
+    };
+    const done = () => {
+      this.frameBusy = false;
+    };
+    const sendBlob = (blob) => {
+      if (!blob || !this.activeRun || this.activeRun.finishedRun || !this.room || this.activeRun.code !== code) {
+        done();
+        return;
+      }
+      this.online
+        .pkFrameBinary(payload, blob)
+        .then((res) => {
+          if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
+        })
+        .catch(() => {})
+        .finally(done);
+    };
+    try {
+      if (c.toBlob) {
+        c.toBlob(sendBlob, 'image/jpeg', 0.42);
+      } else {
+        const image = c.toDataURL('image/jpeg', 0.42);
+        this.online
+          .pkFrame({ ...payload, image })
+          .then((res) => {
+            if (typeof res?.viewers === 'number') this.applyViewerCount(res.viewers, own);
+          })
+          .catch(() => {})
+          .finally(done);
+      }
+    } catch {
+      done();
+    }
   }
 
   applyViewerCount(count, own) {
