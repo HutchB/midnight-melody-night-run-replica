@@ -148,6 +148,33 @@ export class ModStore {
     return this.meta.playerId;
   }
 
+  // v2.8: 找回云端身份 —— 丢弃本地缓存（localStorage 仅是缓存），换上服务器
+  // 返回的 playerId；重载后 SaveSync.hydrate() 会从服务器拉回完整存档。
+  applyIdentity(playerId, name = '') {
+    const cleanId = String(playerId || '');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(cleanId)) return false;
+    const fresh = defaultMeta();
+    fresh.playerId = cleanId;
+    const nick = this.normalizeNickname(name) || this.normalizeNickname(this.meta.nickname);
+    if (nick) {
+      fresh.nickname = nick;
+      fresh.nicknameChosen = true;
+    }
+    // 恢复码不变，保留缓存以便面板立即显示（服务器仍是权威来源）。
+    if (this.meta.recoverCode) fresh.recoverCode = this.meta.recoverCode;
+    fresh.createdAt = Date.now();
+    try {
+      localStorage.removeItem(CORE_SAVE_KEY);
+    } catch {
+      /* ignore */
+    }
+    writeJson(META_KEY, fresh);
+    this.meta = fresh;
+    this.localBoard = defaultLocalBoard();
+    this.saveLocalBoard();
+    return true;
+  }
+
   getCharacter() {
     return this.meta.character || DEFAULT_CHARACTER;
   }

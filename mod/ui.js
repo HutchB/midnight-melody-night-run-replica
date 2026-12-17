@@ -70,6 +70,10 @@ export class ModUI {
     this.recoverDraft = '';
     this.recoverError = '';
     this._recoverBusy = false;
+    this.recoverEditOpen = false;
+    this.recoverEditDraft = '';
+    this.recoverEditError = '';
+    this._recoverEditBusy = false;
     this._boardToken = 0;
     this.sync = null;
     this.presence = null;
@@ -177,6 +181,13 @@ export class ModUI {
         this.render();
       } else if (action === 'recover-save') {
         this.applyRecoverCode();
+      } else if (action === 'recover-edit') {
+        this.recoverEditOpen = !this.recoverEditOpen;
+        this.recoverEditError = '';
+        this.audio.ui('confirm');
+        this.render();
+      } else if (action === 'recover-save-code') {
+        this.applySetRecoverCode();
       } else if (action === 'refresh-board') {
         this.loadLeaderboard();
       } else if (action === 'voice-preview') {
@@ -234,6 +245,9 @@ export class ModUI {
       } else if (e.key === 'Enter' && e.target.id === 'mod-recover-code') {
         e.preventDefault();
         this.applyRecoverCode();
+      } else if (e.key === 'Enter' && e.target.id === 'mod-recover-new') {
+        e.preventDefault();
+        this.applySetRecoverCode();
       }
     });
     window.addEventListener(
@@ -302,7 +316,10 @@ export class ModUI {
       }
     } catch (err) {
       const taken = err?.status === 409 || err?.data?.code === 'name_taken';
-      if (taken) this.nickError = '该昵称已被占用，请换一个';
+      if (taken) {
+        this.nickError = '该昵称已被占用：若是自己之前用过的昵称，输入存档恢复码即可找回原进度；否则请换一个';
+        this.recoverOpen = true;
+      }
       else if (err?.status === 400) this.nickError = err?.message || '名字需要 1–12 个字';
       else if (err?.status) this.nickError = err?.message || '改名失败，请重试';
       else this.nickError = '网络异常，无法验证昵称是否重复，请稍后重试';
@@ -339,6 +356,39 @@ export class ModUI {
     } catch (err) {
       this.recoverError = err?.message || '恢复失败，请稍后重试';
       this._recoverBusy = false;
+      this.audio.ui('locked');
+      this.render();
+    }
+  }
+
+  // v2.8: 把随机恢复码改成自己记得住的 4–8 位数字。
+  async applySetRecoverCode() {
+    if (this._recoverEditBusy) return;
+    const input = this.overlay.querySelector('#mod-recover-new');
+    if (input) this.recoverEditDraft = input.value;
+    const code = String(this.recoverEditDraft || '').replace(/\D/g, '');
+    if (code.length < 4 || code.length > 8) {
+      this.recoverEditError = '恢复码需要 4–8 位数字';
+      this.audio.ui('locked');
+      this.render();
+      return;
+    }
+    this._recoverEditBusy = true;
+    this.recoverEditError = '';
+    this.render();
+    try {
+      const res = await this.online.setRecoverCode(code);
+      this.store.meta.recoverCode = res?.recoverCode || code;
+      this.store.saveMeta();
+      this._recoverEditBusy = false;
+      this.recoverEditOpen = false;
+      this.recoverEditDraft = '';
+      this.audio.ui('confirm');
+      this.toast('存档恢复码已更新，请记住新的数字', 'gold');
+      this.render();
+    } catch (err) {
+      this.recoverEditError = err?.message || '保存失败，请稍后重试';
+      this._recoverEditBusy = false;
       this.audio.ui('locked');
       this.render();
     }
@@ -1682,13 +1732,23 @@ export class ModUI {
     const recoverCode = esc(this.store.meta.recoverCode || '');
     const recoverRow = this.recoverOpen
       ? `<div class="mod-recover-row">
-           <input id="mod-recover-code" maxlength="8" value="${esc(this.recoverDraft || '')}" placeholder="输入 6 位存档恢复码" autocomplete="off" spellcheck="false" inputmode="numeric">
+           <input id="mod-recover-code" maxlength="8" value="${esc(this.recoverDraft || '')}" placeholder="输入存档恢复码（4–8 位数字）" autocomplete="off" spellcheck="false" inputmode="numeric">
            <button type="button" data-mod-action="recover-save" ${this._recoverBusy ? 'disabled' : ''}>${this._recoverBusy ? '找回中…' : '找回进度'}</button>
            ${this.recoverError ? `<div class="mod-nick-error" role="alert">${esc(this.recoverError)}</div>` : ''}
          </div>`
       : '';
+    const editRow = this.recoverEditOpen
+      ? `<div class="mod-recover-row">
+           <input id="mod-recover-new" maxlength="8" value="${esc(this.recoverEditDraft || '')}" placeholder="设置新的恢复码（4–8 位数字，自己记得住）" autocomplete="off" spellcheck="false" inputmode="numeric">
+           <button type="button" data-mod-action="recover-save-code" ${this._recoverEditBusy ? 'disabled' : ''}>${this._recoverEditBusy ? '保存中…' : '保存恢复码'}</button>
+           ${this.recoverEditError ? `<div class="mod-nick-error" role="alert">${esc(this.recoverEditError)}</div>` : ''}
+         </div>`
+      : '';
+    const editBtn = chosen
+      ? `<button type="button" class="mod-ghost-btn" data-mod-action="recover-edit">${this.recoverEditOpen ? '收起' : '自定义'}</button>${editRow}`
+      : '';
     const recoverBlock = `<div class="mod-recover"><span class="mod-recover-code">存档恢复码 <b>${recoverCode || '------'}</b><em>换浏览器 / 设备时凭它找回全部进度与成绩</em></span>
-         <button type="button" class="mod-ghost-btn" data-mod-action="recover-toggle">${this.recoverOpen ? '收起' : '↩ 用存档码找回进度'}</button>${recoverRow}</div>`;
+         <button type="button" class="mod-ghost-btn" data-mod-action="recover-toggle">${this.recoverOpen ? '收起' : '↩ 用存档码找回进度'}</button>${recoverRow}${editBtn}</div>`;
     const nickBlock = chosen
       ? `<div class="mod-nick-row"><span class="mod-nick-name">榜单昵称 <b>${esc(this.store.getDisplayName())}</b></span>
            <label class="mod-nick"><input id="mod-nickname" maxlength="12" value="${nick}" placeholder="改个名字" autocomplete="off" spellcheck="false"><button type="button" data-mod-action="save-nick">改昵称</button></label>${nickError}</div>${recoverBlock}`

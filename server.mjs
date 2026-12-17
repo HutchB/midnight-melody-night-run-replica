@@ -568,6 +568,24 @@ function sanitizeMetaSave(raw) {
   if (src.lastResult === null || isPlainObject(src.lastResult)) out.lastResult = src.lastResult;
   if (typeof src.doubleTapHint === 'boolean') out.doubleTapHint = src.doubleTapHint;
   if (typeof src.createdAt === 'number' && Number.isFinite(src.createdAt)) out.createdAt = src.createdAt;
+  // v2.8: offline score queue travels with the cloud save so a player can
+  // switch browsers/devices before the queued runs are flushed.
+  if (Array.isArray(src.pendingScores)) {
+    out.pendingScores = src.pendingScores
+      .filter((p) => isPlainObject(p) && typeof p.runId === 'string' && p.runId.length <= 64)
+      .slice(0, 20)
+      .map((p) => ({
+        runId: p.runId,
+        name: typeof p.name === 'string' ? p.name.slice(0, 40) : '',
+        character: typeof p.character === 'string' && TOKEN_RE.test(p.character) ? p.character : 'melody',
+        board: typeof p.board === 'string' && TOKEN_RE.test(p.board) ? p.board : 'core0',
+        flight: typeof p.flight === 'string' && TOKEN_RE.test(p.flight) ? p.flight : 'core0',
+        score: Number.isFinite(p.score) ? p.score : 0,
+        meters: Number.isFinite(p.meters) ? p.meters : 0,
+        coins: Number.isFinite(p.coins) ? p.coins : 0,
+        bonus: Number.isFinite(p.bonus) ? p.bonus : 0,
+      }));
+  }
   return out;
 }
 
@@ -1127,7 +1145,7 @@ function apiBucket(method, path) {
   if (method !== 'POST') return ['read', 300];
   if (path === '/api/pk/frame' || path === '/api/pk/frame-bin') return ['pkframe', 1200];
   if (path === '/api/scores' || path === '/api/profile') return ['write', 20];
-  if (path === '/api/recover') return ['recover', 10];
+  if (path.startsWith('/api/recover')) return ['recover', 20];
   if (path === '/api/save') return ['save', 60];
   if (path === '/api/presence') return ['presence', 60];
   if (path.startsWith('/api/pk/')) return ['pk', 120];
@@ -1926,10 +1944,23 @@ async function handleApi(req, res, url) {
   if (path === '/api/recover' && req.method === 'POST') {
     const body = await readBody(req);
     const code = String(body.code || '').replace(/\D/g, '');
-    if (code.length !== 6) return json(res, 400, { ok: false, error: '请输入 6 位数字存档恢复码' });
+    if (code.length < 4 || code.length > 8) return json(res, 400, { ok: false, error: '请输入 4–8 位数字存档恢复码' });
     const row = get('SELECT id, name FROM players WHERE recover_code = ?', code);
     if (!row) return json(res, 404, { ok: false, error: '恢复码不存在，请核对后重试' });
     json(res, 200, { ok: true, playerId: row.id, name: row.name });
+    return;
+  }
+  if (path === '/api/recover/set' && req.method === 'POST') {
+    const body = await readBody(req);
+    const playerId = String(body.playerId || '');
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const code = String(body.code || '').replace(/\D/g, '');
+    if (code.length < 4 || code.length > 8) return json(res, 400, { ok: false, error: '恢复码需要 4–8 位数字' });
+    if (!get('SELECT id FROM players WHERE id = ?', playerId)) return json(res, 404, { ok: false, error: '玩家不存在，请先起名' });
+    const owner = get('SELECT id FROM players WHERE recover_code = ?', code);
+    if (owner && owner.id !== playerId) return json(res, 409, { ok: false, error: '该恢复码已被占用，请换一组数字' });
+    run('UPDATE players SET recover_code = ?, updated_at = ? WHERE id = ?', code, Date.now(), playerId);
+    json(res, 200, { ok: true, recoverCode: code });
     return;
   }
   if (path === '/api/scores' && req.method === 'POST') {

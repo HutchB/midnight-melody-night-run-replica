@@ -18,12 +18,32 @@
     {
       "name": "API sanitizes nickname",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'player-api-test-1', 'name': 'b坏人/b'}"
+      "detail": "{'ok': True, 'playerId': 'player-api-test-1', 'name': 'b坏人/b', 'recoverCode': '494305'}"
     },
     {
       "name": "API rejects empty nickname",
       "pass": true,
       "detail": "400"
+    },
+    {
+      "name": "API profile issues 6-digit recover code",
+      "pass": true,
+      "detail": "440019"
+    },
+    {
+      "name": "API /me returns matching recover code",
+      "pass": true,
+      "detail": "440019"
+    },
+    {
+      "name": "API recover rejects unknown code",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "API recover returns original playerId",
+      "pass": true,
+      "detail": "{'ok': True, 'playerId': 'player-api-recover-1', 'name': '恢复码测试'}"
     },
     {
       "name": "roster has 13 characters in UI",
@@ -153,7 +173,7 @@
     {
       "name": "蛋挞 box boost +20% + egg bonus",
       "pass": true,
-      "detail": "{'flower': 0, 'box': 14, 'egg': 20, 'settle': 0, 'difficulty': 0, 'total': 34, 'coinExtra': 0}"
+      "detail": "{'flower': 0, 'box': 8, 'egg': 20, 'settle': 0, 'difficulty': 0, 'total': 28, 'coinExtra': 0}"
     },
     {
       "name": "糖水 egg x1.25",
@@ -183,12 +203,12 @@
     {
       "name": "double-tap triggers vinyl shield",
       "pass": true,
-      "detail": "{'shield': 18, 'ready': False}"
+      "detail": "{'shield': 17.900000000000006, 'ready': False}"
     },
     {
       "name": "settled run submitted to shared server",
       "pass": true,
-      "detail": "{'runs': 5, 'name': '车手JBXW'}"
+      "detail": "{'runs': 5, 'name': '车手BVMA'}"
     },
     {
       "name": "egg bonus counted in submitted bonus",
@@ -218,22 +238,22 @@
     {
       "name": "Player B has a distinct identity",
       "pass": true,
-      "detail": "('p-mxrmueo5-fvyhjbxw', 'p-mxrmx8tj-i5na6con')"
+      "detail": "('p-mxrrg3eu-qcw7bvma', 'p-mxrrj10e-4ijqwa8s')"
     },
     {
       "name": "Player B sees Player A on the shared board",
       "pass": true,
-      "detail": "1 | 车手6CON | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+      "detail": "1 | 车手WA8S | 我 | 月白 | 4,321 | 420 m | 12-18 | 2 | 阿明 | 本周 | 蛋挞 | 600 | 220 m | 12-18"
     },
     {
       "name": "Player B ranks #1 with higher score, 阿明 #2",
       "pass": true,
-      "detail": "['1 小美 我 月白 4,321 420 m 12-17', '2 阿明 本周 蛋挞 600 220 m 12-17']"
+      "detail": "['1 小美 我 月白 4,321 420 m 12-18', '2 阿明 本周 蛋挞 600 220 m 12-18']"
     },
     {
       "name": "Player A sees 小美 #1 and self 阿明 #2 on refresh",
       "pass": true,
-      "detail": "['1 小美 本周 月白 4,321 420 m 12-17', '2 阿明 我 蛋挞 600 220 m 12-17']"
+      "detail": "['1 小美 本周 月白 4,321 420 m 12-18', '2 阿明 我 蛋挞 600 220 m 12-18']"
     },
     {
       "name": "本周榜 shows both players",
@@ -243,7 +263,7 @@
     {
       "name": "我的记录 shows personal archive only (no 小美)",
       "pass": true,
-      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 当前在线 | 2 | 过去 75"
+      "detail": "NIGHT RUN CLUB · GLOBAL RANKING | 全服排行榜 | ALL PLAYERS · ONE CITY |  | 全服玩家共享同一张榜：起个自己的名字，成绩自动上传。全服总榜、本周榜、我的记录与角色杯都在这里。 |  | 当前在线 | 1 | 过去 75"
     },
     {
       "name": "角色杯 has 14 character filter chips",
@@ -253,12 +273,12 @@
     {
       "name": "renaming updates name across shared board",
       "pass": true,
-      "detail": "1 | 小美 | 我 | 月白 | 4,321 | 420 m | 12-17 | 2 | 阿明哥 | 本周 | 蛋挞 | 600 | 220 m | 12-17"
+      "detail": "1 | 小美 | 我 | 月白 | 4,321 | 420 m | 12-18 | 2 | 阿明哥 | 本周 | 蛋挞 | 600 | 220 m | 12-18"
     },
     {
       "name": "豆包开场磁铁 14s 生效",
       "pass": true,
-      "detail": "{'magnet': 13.958333333333336, 'mode': 'play'}"
+      "detail": "{'magnet': 13.991666666666667, 'mode': 'play'}"
     },
     {
       "name": "no external requests",

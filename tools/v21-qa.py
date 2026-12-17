@@ -67,6 +67,14 @@ async def main():
         ok('API sanitizes nickname', st == 200 and r.get('name') == 'b坏人/b', r)
         st, _ = api('/api/profile', 'POST', {'playerId': 'player-api-test-1', 'name': '   '})
         ok('API rejects empty nickname', st == 400, st)
+        stc, rc = api('/api/profile', 'POST', {'playerId': 'player-api-recover-1', 'name': '恢复码测试'})
+        ok('API profile issues 6-digit recover code', stc == 200 and len(rc.get('recoverCode', '')) == 6 and rc['recoverCode'].isdigit(), rc.get('recoverCode'))
+        stv, mv = api('/api/me?playerId=player-api-recover-1')
+        ok('API /me returns matching recover code', stv == 200 and mv.get('recoverCode') == rc.get('recoverCode'), mv.get('recoverCode'))
+        stb, _ = api('/api/recover', 'POST', {'code': '000000'} if rc.get('recoverCode') != '000000' else {'code': '111111'})
+        ok('API recover rejects unknown code', stb == 404, stb)
+        str_, rr = api('/api/recover', 'POST', {'code': rc.get('recoverCode')})
+        ok('API recover returns original playerId', str_ == 200 and rr.get('playerId') == 'player-api-recover-1', rr)
 
         async with async_playwright() as p:
             async def launch():

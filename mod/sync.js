@@ -34,6 +34,7 @@ function stableStringify(value) {
 const META_SYNC_KEYS = [
   'version', 'playerId', 'nickname', 'nicknameChosen', 'character', 'theme', 'boardId', 'flightId',
   'ownedBoards', 'ownedFlights', 'mastery', 'eggStats', 'upgrades', 'lastResult', 'doubleTapHint', 'createdAt',
+  'pendingScores',
 ];
 
 function cleanLocalMeta(meta) {
@@ -106,11 +107,21 @@ export class SaveSync {
     );
     if (Object.keys(serverCore).length) writeJson(CORE_SAVE_KEY, serverCore);
     const localMeta = readJson(META_KEY) || { ...this.store.meta };
+    const mergePending = (a, b) => {
+      const out = [];
+      const seen = new Set();
+      for (const p of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+        if (!p || !p.runId || seen.has(p.runId)) continue;
+        seen.add(p.runId);
+        out.push(p);
+      }
+      return out.slice(-20);
+    };
     const nextMeta = {
       ...localMeta,
       ...cleanLocalMeta(serverMeta),
       playerId: localMeta.playerId || serverMeta.playerId || this.store.getPlayerId(),
-      pendingScores: Array.isArray(localMeta.pendingScores) ? localMeta.pendingScores : [],
+      pendingScores: mergePending(localMeta.pendingScores, serverMeta.pendingScores),
       saveRev: rev,
     };
     writeJson(META_KEY, nextMeta);

@@ -73,6 +73,13 @@ export class LeaderboardClient {
     });
   }
 
+  async setRecoverCode(code) {
+    return this.request('/recover/set', {
+      method: 'POST',
+      body: JSON.stringify({ playerId: this.store.getPlayerId(), code }),
+    });
+  }
+
   async submitRun(payload) {
     const body = {
       playerId: this.store.getPlayerId(),
