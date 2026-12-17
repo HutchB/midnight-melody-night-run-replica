@@ -493,3 +493,9 @@ npm run verify
 | `npm run qa:v23` | 31/31 | 真实 PK 起跑同种子/进度/结算/观战/移动端回归 |
 | `npm run qa:prod` | 53/53 | 生产安全构建与完整 UI/榜/开跑回归，0 错误 |
 - 报告：`docs/v25-qa-report.json`。
+
+
+### 14.3 公网部署（v2.5 难度优化，version 9）
+- 从提交 `60cac72` 快照重新打包（150 文件 / 101,132,206 字节解包，包体 70,423,231 字节），部署 `deploymentId 2133507720485781504`（version 9）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- `zcode-site check` 返回 live/200；线上 `/` 200 引用 `assets/app.b196d58677.js` / `assets/app.8890e853b5.css`，JS 753,466 字节可访问，`/api/health` 200（sqlite），封禁路径 404。
+- 回归汇总：verify OK（app.b196d58677.js）；`qa:v25` 11/11；`qa:v23` 31/31；`qa:v22` 56/56；`qa:prod` 53/53。
