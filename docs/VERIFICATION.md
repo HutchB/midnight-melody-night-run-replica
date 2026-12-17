@@ -569,3 +569,23 @@ npm run verify
 ### 17.3 公网部署（v2.8 WebRTC 低延时直播 / 全屏 / 提示上移，version 12）
 - 从提交 `6c27bdc` 快照重新打包（150 文件 / 107,597,844 字节解包，包体 75,402,499 字节），部署 `deploymentId 2133590722099273728`（version 12）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - 线上验证：`/` 200 引用 `assets/app.6a46a2c09c.js`（821,131 字节）与 `assets/app.88186c4cbd.css`（65,918 字节），JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/room` 建房 200、`POST /api/pk/leave` 200，`POST /api/pk/rtc`、`POST /api/pk/watch`、`GET /api/pk/rtc` 校验 400（端点已上线且拒绝非法参数）；封禁路径 `/qa.html`、`/mod/main.js`、`/server.mjs`、`/assets/index-Dee0T0XJ.v2.js` 均 404。
+
+## 18. v2.9 验收：随机匹配广播邀请与房间自动恢复（2026-12-18）
+
+### 18.1 改动摘要
+- 随机匹配广播：`/api/pk/invites` 推送等待中的快速房邀请给所有在线玩家（`/api/presence` 心跳名单），客户端全局轮询并弹出带邀请者信息与「接受 / 拒绝」按钮的横幅；接受后直接成为快速房 guest 并进入 ready 房间，拒绝仅对本人隐藏并回显拒绝人数；邀请 45s 有效、等待中每 16s 自动续期，接受/取消/过期后所有端横幅收敛。
+- 房间恢复：新增 `GET /api/pk/current`；客户端用 `localStorage['mm_pk_room_v1']` 缓存房间码并在启动时通过服务器当前房间 + 本地码双通道恢复，自动打开 PK 房间面板显示房间与「离开房间 / 取消房间」按钮；离开后清理房间与本地缓存，随机匹配/创建/加入不再被 `already in a pk room` 卡住；房间冲突 409 携带当前房间视图自动恢复。
+
+### 18.2 自动化结果
+| 脚本 | 结果 | 覆盖 |
+| --- | --- | --- |
+| `npm run qa:v29` | **37/37** | API：广播邀请长轮询立即唤醒、多人在线同时收到、拒绝仅隐藏本人且邀请者看到拒绝人数、接受进入 ready 房间、重复接受 409/非法 id 400、刷新邀请保留 id 与拒绝记录、已在房间 409 带当前房间、离开清理邀请与恢复状态；浏览器双页：等待界面广播状态+取消入口、在线玩家收到带邀请者昵称与接受/拒绝按钮的横幅、拒绝隐藏并回显 `1 人拒绝`、重新广播后接受自动进入 ready 房间、退出后重新随机匹配不卡 409、邀请链接加入后无参数刷新自动恢复房间且显示「离开房间」、离开后重新随机匹配、房主刷新恢复并关闭房间，0 错误 |
+| `npm run qa:v27` | 26/26 | WebRTC 低延时直播/全屏/提示上移回归 |
+| `npm run qa:v26` | 31/31 | JPEG 长轮询观战回归 |
+| `npm run qa:v25` | 11/11 | 难度轮回回归 |
+| `npm run qa:v24` | 28/28 | 昵称唯一性回归 |
+| `npm run qa:v23` | 31/31 | 多人 PK/升级/移动端回归 |
+| `npm run qa:v22` | 56/56 | 双人 PK/云存档/在线统计回归 |
+| `npm run qa:prod` | 53/53 | 生产 CSP/SRI/封禁/限流/UI 回归 |
+| `npm run verify` | OK | `app.9ddbbb9e58.js`（839,736 字节）+ `app.7979d52bbd.css`（68,016 字节），资源 130/130，基线 59/59，黄金 29/29 |
+- 报告：`docs/v29-qa-report.json`；截图：`screenshots/v29/01-invite-banner-mobile.png`、`02-quick-accepted.png`、`03-restored-room-mobile.png`。

@@ -383,3 +383,26 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 
 ### 15.4 验收
 - `npm run qa:v27` 26/26；回归 `qa:v22` 56/56、`qa:v23` 31/31、`qa:v24` 28/28、`qa:v25` 11/11、`qa:v26` 31/31、`qa:prod` 53/53；`verify` OK（`app.6a46a2c09c.js` / `app.88186c4cbd.css`）；报告 `docs/v27-qa-report.json`，截图 `screenshots/v27/`。
+
+## 16. v2.9：随机匹配广播邀请与房间自动恢复
+
+### 16.1 服务端（`server.mjs`）
+- 邀请模型：快速房 `room.quickInvite = {id, createdAt, expiresAt, declined:{}, matchedBy}`；邀请 TTL 45 秒；`ensurePkQuickInvite(room)` 创建/续期；`pkInvitePayloadFor(playerId)` 返回 `{invites, outgoing, online, now}`（排除邀请者本人和已拒绝者；outgoing 含 declined 人数与在线人数）。
+- `GET /api/pk/invites?playerId=&long=1`：默认立即返回当前邀请列表（客户端按约 1.8 秒间隔短轮询，保持页面可进入 network idle）；`long=1` 时无邀请进入 `pkInviteWaiters` 挂起 1.2 秒，新邀请/接受/离开时由 `flushPkInviteWaiters()` 立即唤醒（目标玩家校验、连接关闭清理）。
+- `POST /api/pk/invite/accept`：校验邀请 id/房间 waiting/邀请未过期/未匹配/非本人/不在其他房间；成功加入 guest 并把房间置为 ready、从 `pkQuickQueue` 移除、写入 `matchedBy`、`flushPkInviteWaiters()` 让所有在线玩家横幅收敛；已在其他房间返回 409 `already_in_room` + 当前 `room` 视图。
+- `POST /api/pk/invite/decline`：把 playerId 记入 `declined` 并刷新该玩家等待者，仅对本人隐藏；无效 id 400。
+- `GET /api/pk/current?playerId=`：返回 `{inRoom, code, room}`（按 `pkRoomByPlayer` 查找，覆盖等待/就绪/竞速/结束房间）；`/api/pk/quick` 等待中的单人快速房再次请求时刷新邀请并返回 `online/invite`；`/api/pk/quick`、`/api/pk/room`、`/api/pk/join` 的已在房间错误统一带 `code:'already_in_room'` 与 `room`。
+- 限流：`/api/pk/invites` 复用 `pkrtc 2400/10s`；接受/拒绝走 `/api/pk/` 桶。
+
+### 16.2 客户端（`mod/online.js`、`mod/pk.js`、`mod/app.js`、`mod/ui.js`）
+- `LeaderboardClient` 新增 `pkCurrent()`、`pkInvites(signal)`、`pkInviteAccept(payload)`、`pkInviteDecline(payload)`。
+- `PkController`：
+  - `afterBoot()`（`bootMod` 在 `modReady` 后调用）启动 `runInviteLoop()` 全局邀请轮询与 16 秒 `refreshQuickInvite()` 续期循环，并调用 `restoreCurrentRoom({silent:true, autoOpen:true})`。
+  - `applyInvites(data)` 维护 `invites/outgoingInvite/inviteOnline`，调用 UI 横幅与等待文案更新，同一邀请只 toast 一次；`acceptInvite(id)` / `declineInvite(id)` 处理接受（写入房间、保存房间码、打开 PK 面板、409 已在本房间时恢复原房间提示先退出）与拒绝（本地立即隐藏 + 服务端记录）；被拒绝/接受/失效的 id 本地过滤避免轮询竞态闪回。
+  - 房间恢复：`savedRoomCode()/saveRoomCode()` 使用 `localStorage['mm_pk_room_v1']`；`_applyRoom` 与 `leave`/404 维护；`restoreCurrentRoom()` 先查 `/api/pk/current`，再退回本地房间码 `/api/pk/room`；找到后设置 `room`、启动房间轮询；启动时自动打开 PK 房间面板；`ui.open('pk')` 在无房间时也会尝试恢复；`quickMatch/createRoom/joinRoom` 捕获 `already_in_room` 时调用 `_recoverAlreadyInRoom()` 恢复房间并提示先退出。
+  - 随机匹配等待文案 `quickWaitText()`：显示已广播人数/其他在线人数/被拒绝人数/暂无在线玩家提示；`quickMatch` 成功响应记录 `online/invite` 并 toast 广播状态。
+- `mod/ui.js`：根节点新增 `#mod-pk-invite` 通知横幅；`renderPkInviteBanner(invite, pk)` 显示邀请者头像/昵称与「接受 / 拒绝」按钮（忙碌态禁用），`setPkInviteBusy`、`updatePkWaitingInfo` 增量更新；点击动作 `pk-invite-accept` / `pk-invite-decline` 接入控制器；PK 等待房间状态条增加 `[data-pk-wait-info]` 实时广播说明。
+- `mod/main.css`：`.mod-pk-invite*` 顶部广播通知卡（桌面/移动端响应式、入场动画、接受金色/拒绝幽灵按钮、全屏观战时隐藏）；等待文案行高样式。
+
+### 16.3 验收
+- `npm run qa:v29` 37/37；回归 `qa:v27` 26/26、`qa:v26` 31/31、`qa:v25` 11/11、`qa:v24` 28/28、`qa:v23` 31/31、`qa:v22` 56/56、`qa:prod` 53/53；`verify` OK（`app.9ddbbb9e58.js` / `app.7979d52bbd.css`）；报告 `docs/v29-qa-report.json`，截图 `screenshots/v29/`。

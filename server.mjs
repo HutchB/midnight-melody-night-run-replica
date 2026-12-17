@@ -617,6 +617,7 @@ function computeStats() {
 // ── PK rooms (in memory; 2–4 player friend rooms + 2-player quick match) ────
 const rooms = new Map();
 let pkQuickQueue = [];
+const pkInviteWaiters = [];
 const PK_CODE_RE = /^[A-Z2-9]{4,6}$/;
 const PK_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PK_ROOM_TTL = 30 * 60 * 1000;
@@ -628,6 +629,9 @@ const PK_LIVE_WAIT_MS = 1200;
 const PK_RTC_MSG_TTL = 15000;
 const PK_RTC_WAIT_MS = 1500;
 const PK_RTC_KINDS = new Set(['request', 'offer', 'answer', 'ice', 'bye']);
+const PK_INVITE_TTL = 45000;
+const PK_INVITE_WAIT_MS = 1200;
+const PK_INVITE_ID_RE = /^q[a-z0-9]{6,32}$/;
 const PK_SLOTS = ['host', 'guest', 'third', 'fourth'];
 const PK_STATES = new Set(['idle', 'run', 'jump', 'roll', 'board', 'jet', 'stumble', 'crash']);
 
@@ -934,6 +938,90 @@ function pkView(room, playerId) {
     frameViewers: myView?.frameViewers || 0,
   };
 }
+function presenceOnlineExcept(playerId) {
+  cleanPresence();
+  let count = 0;
+  for (const id of presence.keys()) if (id !== playerId) count += 1;
+  return count;
+}
+function newPkInviteId() {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const id = `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    if (PK_INVITE_ID_RE.test(id)) return id;
+  }
+  return `q${Date.now().toString(36)}abcdef`;
+}
+function ensurePkQuickInvite(room) {
+  const now = Date.now();
+  if (!room.quickInvite || typeof room.quickInvite !== 'object') {
+    room.quickInvite = { id: newPkInviteId(), createdAt: now, expiresAt: now + PK_INVITE_TTL, declined: {}, matchedBy: '' };
+  } else {
+    if (!room.quickInvite.declined || typeof room.quickInvite.declined !== 'object') room.quickInvite.declined = {};
+    if (!room.quickInvite.createdAt) room.quickInvite.createdAt = now;
+    room.quickInvite.expiresAt = now + PK_INVITE_TTL;
+  }
+  return room.quickInvite;
+}
+function pkInvitePayloadFor(playerId) {
+  cleanRooms();
+  const now = Date.now();
+  const invites = [];
+  let outgoing = null;
+  for (const room of rooms.values()) {
+    if (room.mode !== 'quick' || !room.quickInvite) continue;
+    const inv = room.quickInvite;
+    const host = room.members?.[0] || null;
+    if (host && host.playerId === playerId) {
+      outgoing = {
+        id: inv.id,
+        expiresAt: inv.expiresAt,
+        declined: Object.keys(inv.declined || {}).length,
+        online: Math.max(0, presenceCounts().online - 1),
+        status: room.status,
+      };
+      continue;
+    }
+    if (room.status !== 'waiting' || (room.members?.length || 0) !== 1) continue;
+    if (inv.matchedBy || now >= inv.expiresAt) continue;
+    if (inv.declined && inv.declined[playerId]) continue;
+    invites.push({
+      id: inv.id,
+      fromPlayerId: host.playerId,
+      fromName: host.name,
+      character: host.character,
+      createdAt: inv.createdAt || 0,
+      expiresAt: inv.expiresAt,
+      online: presenceCounts().online,
+    });
+  }
+  invites.sort((a, b) => b.createdAt - a.createdAt);
+  return { ok: true, invites: invites.slice(0, 5), outgoing, online: presenceCounts().online, now };
+}
+function pkSendInviteResponse(waiter, extra = {}) {
+  if (!waiter || waiter.done) return;
+  waiter.done = true;
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+  const i = pkInviteWaiters.indexOf(waiter);
+  if (i >= 0) pkInviteWaiters.splice(i, 1);
+  if (!waiter.res || waiter.res.writableEnded) return;
+  json(waiter.res, 200, { ...pkInvitePayloadFor(waiter.playerId), ...extra });
+}
+function flushPkInviteWaiters(onlyPlayerId = '') {
+  if (!pkInviteWaiters.length) return;
+  for (const w of [...pkInviteWaiters]) {
+    if (onlyPlayerId && w.playerId !== onlyPlayerId) continue;
+    pkSendInviteResponse(w);
+  }
+}
+function removePkInviteWaiter(waiter) {
+  if (!waiter || waiter.done) return;
+  waiter.done = true;
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+  const i = pkInviteWaiters.indexOf(waiter);
+  if (i >= 0) pkInviteWaiters.splice(i, 1);
+}
 function createPkRoom(mode, side, maxPlayers = 2) {
   const code = newPkCode();
   const hostSide = { ...side, slot: 'host' };
@@ -1034,7 +1122,7 @@ function readRawBody(req, limit = 90000) {
   });
 }
 function apiBucket(method, path) {
-  if (path === '/api/pk/rtc' || path === '/api/pk/watch') return ['pkrtc', 2400];
+  if (path === '/api/pk/rtc' || path === '/api/pk/watch' || path === '/api/pk/invites') return ['pkrtc', 2400];
   if (path === '/api/pk/live' || path === '/api/pk/live/frame') return ['pklive', 1200];
   if (method !== 'POST') return ['read', 300];
   if (path === '/api/pk/frame' || path === '/api/pk/frame-bin') return ['pkframe', 1200];
@@ -1197,7 +1285,7 @@ async function handleApi(req, res, url) {
         rooms.delete(r.code);
         pkQuickQueue = pkQuickQueue.filter((c) => c !== r.code);
       } else {
-        return json(res, 409, { ok: false, error: 'already in a pk room' });
+        return json(res, 409, { ok: false, error: 'already in a pk room', code: 'already_in_room', room: pkView(r, side.playerId) });
       }
     }
     const room = createPkRoom('friend', side, Number(body.maxPlayers) === 4 ? 4 : 2);
@@ -1215,6 +1303,10 @@ async function handleApi(req, res, url) {
     const room = rooms.get(code);
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
     if (pkMember(room, side.playerId)) return json(res, 200, { ok: true, room: pkView(room, side.playerId) });
+    const existingOther = pkRoomByPlayer(side.playerId);
+    if (existingOther && existingOther.room.code !== code) {
+      return json(res, 409, { ok: false, error: 'already in a pk room', code: 'already_in_room', room: pkView(existingOther.room, side.playerId) });
+    }
     if (room.members.length >= room.maxPlayers) return json(res, 409, { ok: false, error: 'room full' });
     if (room.status === 'finished') return json(res, 409, { ok: false, error: 'room closed' });
     if (room.status === 'racing') return json(res, 409, { ok: false, error: 'race started' });
@@ -1251,11 +1343,26 @@ async function handleApi(req, res, url) {
     const existing = pkRoomByPlayer(side.playerId);
     if (existing) {
       const room = existing.room;
-      if (room.mode === 'quick') return json(res, 200, { ok: true, matched: room.members.length >= 2, room: pkView(room, side.playerId) });
+      if (room.mode === 'quick') {
+        const waitingSolo = room.status === 'waiting' && room.members.length === 1 && room.members[0].playerId === side.playerId;
+        if (waitingSolo) {
+          const inv = ensurePkQuickInvite(room);
+          room.updatedAt = Date.now();
+          flushPkInviteWaiters();
+          return json(res, 200, {
+            ok: true,
+            matched: false,
+            room: pkView(room, side.playerId),
+            online: presenceCounts().online,
+            invite: { id: inv.id, expiresAt: inv.expiresAt, declined: Object.keys(inv.declined || {}).length },
+          });
+        }
+        return json(res, 200, { ok: true, matched: room.members.length >= 2, room: pkView(room, side.playerId) });
+      }
       if (room.members.length === 1 && room.members[0].playerId === side.playerId && room.status === 'waiting') {
         rooms.delete(room.code);
       } else {
-        return json(res, 409, { ok: false, error: 'already in a pk room' });
+        return json(res, 409, { ok: false, error: 'already in a pk room', code: 'already_in_room', room: pkView(room, side.playerId) });
       }
     }
     let partnerCode = null;
@@ -1272,16 +1379,119 @@ async function handleApi(req, res, url) {
       resetPkSide(partner);
       room.members.push(partner);
       room.status = 'ready';
+      if (!room.quickInvite) ensurePkQuickInvite(room);
+      room.quickInvite.matchedBy = side.playerId;
       room.updatedAt = Date.now();
       pkQuickQueue = pkQuickQueue.filter((c) => c !== partnerCode);
       touchDaily(side.playerId);
       touchDaily(room.members[0].playerId);
+      flushPkInviteWaiters();
       return json(res, 200, { ok: true, matched: true, room: pkView(room, side.playerId) });
     }
     const room = createPkRoom('quick', side, 2);
+    const inv = ensurePkQuickInvite(room);
     pkQuickQueue.push(room.code);
     touchDaily(side.playerId);
-    json(res, 200, { ok: true, matched: false, room: pkView(room, side.playerId) });
+    flushPkInviteWaiters();
+    json(res, 200, {
+      ok: true,
+      matched: false,
+      room: pkView(room, side.playerId),
+      online: presenceCounts().online,
+      invite: { id: inv.id, expiresAt: inv.expiresAt, declined: 0 },
+    });
+    return;
+  }
+  if (path === '/api/pk/current' && req.method === 'GET') {
+    const playerId = url.searchParams.get('playerId') || '';
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    cleanRooms();
+    const found = pkRoomByPlayer(playerId);
+    if (!found) return json(res, 200, { ok: true, inRoom: false, code: null, room: null });
+    json(res, 200, { ok: true, inRoom: true, code: found.room.code, room: pkView(found.room, playerId) });
+    return;
+  }
+  if (path === '/api/pk/invites' && req.method === 'GET') {
+    const playerId = url.searchParams.get('playerId') || '';
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const payload = pkInvitePayloadFor(playerId);
+    const wantLong = url.searchParams.get('long') === '1';
+    if (payload.invites.length || !wantLong) {
+      json(res, 200, payload);
+      return;
+    }
+    const waiter = { playerId, res, timer: 0, done: false };
+    pkInviteWaiters.push(waiter);
+    const cleanup = () => removePkInviteWaiter(waiter);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    waiter.timer = setTimeout(() => {
+      if (waiter.done) return;
+      pkSendInviteResponse(waiter);
+    }, PK_INVITE_WAIT_MS);
+    return;
+  }
+  if (path === '/api/pk/invite/accept' && req.method === 'POST') {
+    const body = await readBody(req);
+    const id = String(body.id || '');
+    const side = pkSide(body);
+    if (!PK_INVITE_ID_RE.test(id)) return json(res, 400, { ok: false, error: 'invalid invite' });
+    if (!side) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    cleanRooms();
+    let room = null;
+    for (const r of rooms.values()) {
+      if (r.quickInvite?.id === id) {
+        room = r;
+        break;
+      }
+    }
+    if (!room || room.mode !== 'quick' || room.status !== 'waiting' || (room.members?.length || 0) !== 1) {
+      return json(res, 409, { ok: false, error: '该随机匹配邀请已失效', code: 'invite_closed' });
+    }
+    if (room.quickInvite.matchedBy) return json(res, 409, { ok: false, error: '该随机匹配已被其他玩家接受', code: 'invite_closed' });
+    const host = room.members[0];
+    if (!host || host.playerId === side.playerId) return json(res, 400, { ok: false, error: 'cannot accept own invite' });
+    const now = Date.now();
+    if (now >= room.quickInvite.expiresAt) return json(res, 409, { ok: false, error: '该随机匹配邀请已过期', code: 'invite_expired' });
+    if (room.members.length >= room.maxPlayers) return json(res, 409, { ok: false, error: 'room full' });
+    const existing = pkRoomByPlayer(side.playerId);
+    if (existing) {
+      if (existing.room === room) return json(res, 200, { ok: true, matched: true, room: pkView(room, side.playerId) });
+      return json(res, 409, { ok: false, error: '你已在其他 PK 房间中，请先退出该房间', code: 'already_in_room', room: pkView(existing.room, side.playerId) });
+    }
+    const guest = { ...side, slot: 'guest' };
+    resetPkSide(guest);
+    room.members.push(guest);
+    room.status = 'ready';
+    room.quickInvite.matchedBy = side.playerId;
+    room.updatedAt = now;
+    pkQuickQueue = pkQuickQueue.filter((c) => c !== room.code);
+    touchDaily(side.playerId);
+    touchDaily(host.playerId);
+    flushPkInviteWaiters();
+    json(res, 200, { ok: true, matched: true, room: pkView(room, side.playerId) });
+    return;
+  }
+  if (path === '/api/pk/invite/decline' && req.method === 'POST') {
+    const body = await readBody(req);
+    const id = String(body.id || '');
+    const playerId = String(body.playerId || '');
+    if (!PK_INVITE_ID_RE.test(id)) return json(res, 400, { ok: false, error: 'invalid invite' });
+    if (!PLAYER_RE.test(playerId)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    cleanRooms();
+    let room = null;
+    for (const r of rooms.values()) {
+      if (r.quickInvite?.id === id) {
+        room = r;
+        break;
+      }
+    }
+    if (room && room.quickInvite && room.members?.[0]?.playerId !== playerId) {
+      if (!room.quickInvite.declined || typeof room.quickInvite.declined !== 'object') room.quickInvite.declined = {};
+      room.quickInvite.declined[playerId] = Date.now();
+      flushPkInviteWaiters(playerId);
+    }
+    json(res, 200, { ok: true });
     return;
   }
   if (path === '/api/pk/progress' && req.method === 'POST') {
@@ -1646,6 +1856,7 @@ async function handleApi(req, res, url) {
     if (closeRoom) {
       rooms.delete(code);
       pkQuickQueue = pkQuickQueue.filter((c) => c !== code);
+      flushPkInviteWaiters();
       return json(res, 200, { ok: true, closed: true });
     }
     room.members = room.members.filter((m) => m.playerId !== playerId);

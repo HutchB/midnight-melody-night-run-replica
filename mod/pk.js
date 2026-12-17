@@ -8,6 +8,9 @@ const HUD_MS = 220;
 const FRAME_MS = 48;
 const LIVE_RETRY_MS = 800;
 const RTC_RETRY_MS = 900;
+const PK_ROOM_KEY = 'mm_pk_room_v1';
+const PK_INVITE_RETRY_MS = 1000;
+const PK_INVITE_REFRESH_MS = 16000;
 const RTC_REQUEST_MS = 2600;
 const RTC_ICE_SERVERS = Object.freeze([
   { urls: 'stun:stun.cloudflare.com:3478' },
@@ -91,6 +94,249 @@ export class PkController {
     this.rtcRemoteStream = null;
     this._rtcStream = null;
     this.rtcIncomingIce = [];
+    // Random-match broadcast invites + restored room state
+    this.invites = [];
+    this.inviteLoopRunning = false;
+    this.inviteLoopAbort = null;
+    this.inviteOnline = 0;
+    this.outgoingInvite = null;
+    this._seenInvites = new Set();
+    this._declinedInvites = new Set();
+    this._inviteBusy = '';
+    this._restoring = false;
+    this.quickRefreshTimer = 0;
+  }
+
+  savedRoomCode() {
+    try {
+      return localStorage.getItem(PK_ROOM_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  saveRoomCode(code) {
+    try {
+      if (code) localStorage.setItem(PK_ROOM_KEY, String(code));
+      else localStorage.removeItem(PK_ROOM_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  quickWaitText() {
+    const online = Math.max(0, Number(this.inviteOnline) || 0);
+    const others = online > 0 ? Math.max(0, online - 1) : Math.max(0, Number(this.outgoingInvite?.online) || 0);
+    const declined = Math.max(0, Number(this.outgoingInvite?.declined) || 0);
+    const base = others <= 0
+      ? '已开启广播匹配 · 当前暂无其他在线玩家，有玩家上线就会收到你的随机匹配邀请通知'
+      : `已向在线玩家广播随机匹配邀请（其他在线 ${others} 人）· 等待对方接受，也可点「取消房间」停止匹配`;
+    return declined > 0 ? `${base} · 已有 ${declined} 人拒绝` : base;
+  }
+
+  startInviteLoop() {
+    if (this.inviteLoopRunning || typeof window === 'undefined') return;
+    this.inviteLoopRunning = true;
+    const ac = new AbortController();
+    this.inviteLoopAbort = ac;
+    this.runInviteLoop(ac)
+      .catch(() => {})
+      .finally(() => {
+        if (this.inviteLoopAbort === ac) {
+          this.inviteLoopAbort = null;
+          this.inviteLoopRunning = false;
+        }
+      });
+  }
+
+  async runInviteLoop(ac) {
+    while (!ac.signal.aborted) {
+      let data;
+      try {
+        data = await this.online.pkInvites(ac.signal);
+      } catch {
+        if (ac.signal.aborted) break;
+        await sleep(PK_INVITE_RETRY_MS);
+        continue;
+      }
+      if (ac.signal.aborted) break;
+      this.applyInvites(data);
+      // Broadcast invite polling: short requests with an idle gap keep page
+      // load/network-idle checks healthy; new invites appear within ~2s.
+      await sleep(Array.isArray(data?.invites) && data.invites.length ? 1200 : 1800);
+    }
+  }
+
+  applyInvites(data) {
+    if (!data || typeof data !== 'object') return;
+    this.inviteOnline = Math.max(0, Number(data.online) || 0);
+    this.outgoingInvite = data.outgoing || null;
+    const raw = Array.isArray(data.invites) ? data.invites : [];
+    this.invites = raw.filter((inv) => inv && inv.id && !this._declinedInvites.has(inv.id));
+    const top = this.invites[0] || null;
+    this.ui?.renderPkInviteBanner?.(top, this);
+    this.ui?.updatePkWaitingInfo?.(this);
+    if (top && !this._seenInvites.has(top.id)) {
+      this._seenInvites.add(top.id);
+      if (this._seenInvites.size > 80) this._seenInvites.clear();
+      this.ui?.toast?.(`${top.fromName} 邀请你随机匹配 PK`, 'gold');
+    }
+  }
+
+  async acceptInvite(id) {
+    if (!id || this._inviteBusy) return;
+    const inv = (this.invites || []).find((i) => i.id === id) || null;
+    if (!inv) {
+      this.ui?.renderPkInviteBanner?.(this.invites?.[0] || null, this);
+      return;
+    }
+    if (this.busy) return;
+    this._inviteBusy = id;
+    this.ui?.setPkInviteBusy?.(id, true);
+    try {
+      const res = await this.online.pkInviteAccept({ ...this.profile(), id });
+      this._declinedInvites.add(id);
+      this.invites = (this.invites || []).filter((i) => i.id !== id);
+      this.ui?.renderPkInviteBanner?.(this.invites[0] || null, this);
+      if (res?.room) {
+        this._applyRoom(res.room);
+        this.ensurePolling();
+        this.saveRoomCode(res.room.code);
+        this.audio?.ui?.('confirm');
+        this.ui?.toast?.(`已接受 ${inv.fromName} 的随机匹配 · 已进入房间`, 'gold');
+        if (this.ui?.view !== 'pk') this.ui?.open?.('pk');
+        else this.ui?.render?.();
+      }
+    } catch (err) {
+      const code = err?.data?.code;
+      if (code === 'already_in_room') {
+        this._declinedInvites.add(id);
+        this.invites = (this.invites || []).filter((i) => i.id !== id);
+        this.ui?.renderPkInviteBanner?.(this.invites[0] || null, this);
+        if (err?.data?.room) {
+          this._applyRoom(err.data.room);
+          this.ensurePolling();
+          this.saveRoomCode(err.data.room.code);
+        } else {
+          await this.restoreCurrentRoom({ silent: true });
+        }
+        if (this.room) {
+          this.ui?.toast?.(`你已在 PK 房间 ${this.room.code}，请先在房间内退出后再接受邀请`, 'warn');
+          if (this.ui?.view !== 'pk') this.ui?.open?.('pk');
+        } else {
+          this.ui?.toast?.(err?.message || '你已在其他 PK 房间中', 'warn');
+        }
+      } else if (err?.status === 404 || err?.status === 409 || code === 'invite_expired' || code === 'invite_closed') {
+        this._declinedInvites.add(id);
+        this.invites = (this.invites || []).filter((i) => i.id !== id);
+        this.ui?.renderPkInviteBanner?.(this.invites[0] || null, this);
+        this.ui?.toast?.(err?.message || '该随机匹配邀请已失效', 'warn');
+      } else {
+        this.ui?.toast?.(err?.message || '接受邀请失败，请重试', 'warn');
+      }
+    } finally {
+      this._inviteBusy = '';
+      this.ui?.renderPkInviteBanner?.(this.invites?.[0] || null, this);
+      if (this.ui?.view === 'pk') this.ui.render();
+    }
+  }
+
+  async declineInvite(id) {
+    if (!id) return;
+    this._declinedInvites.add(id);
+    this.invites = (this.invites || []).filter((i) => i.id !== id);
+    this.ui?.renderPkInviteBanner?.(this.invites[0] || null, this);
+    try {
+      await this.online.pkInviteDecline({ id, playerId: this.store.getPlayerId() });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async refreshQuickInvite() {
+    const room = this.room;
+    if (!room || room.mode !== 'quick' || room.status !== 'waiting') return;
+    if ((room.members || []).length !== 1) return;
+    if (this.busy || this.leaving) return;
+    if (this.mySide()?.playerId !== room.members[0]?.playerId) return;
+    try {
+      const res = await this.online.pkQuick(this.profile());
+      if (!this.room || this.room.code !== room.code) return;
+      if (res?.room && res.room.code === room.code) {
+        if (res.room.status !== 'waiting' || (res.room.members || []).length > 1) {
+          this._applyRoom(res.room);
+        } else {
+          if (typeof res.online === 'number') this.inviteOnline = Math.max(0, res.online);
+          if (res.invite) this.outgoingInvite = res.invite;
+          this.ui?.updatePkWaitingInfo?.(this);
+        }
+      }
+    } catch {
+      /* room polling / restore will correct transient errors */
+    }
+  }
+
+  async restoreCurrentRoom({ silent = false, autoOpen = false } = {}) {
+    if (this.busy || this.leaving) return false;
+    if (this._restoring) return false;
+    if (this.room) {
+      if (this.ui?.view === 'pk') this.ui.render();
+      return true;
+    }
+    this._restoring = true;
+    try {
+      let room = null;
+      try {
+        const res = await this.online.pkCurrent();
+        if (res?.inRoom && res.room) room = res.room;
+      } catch {
+        /* fall back to locally cached room code */
+      }
+      if (!room) {
+        const saved = this.savedRoomCode();
+        if (saved && /^[A-Z0-9]{4,6}$/.test(saved)) {
+          try {
+            const r2 = await this.online.pkRoom(saved);
+            if (r2?.room) room = r2.room;
+            else this.saveRoomCode('');
+          } catch (err) {
+            if (err?.status === 404 || err?.status === 403) this.saveRoomCode('');
+          }
+        }
+      }
+      if (!room) return false;
+      if (!this.room || this.room.code !== room.code) {
+        this._applyRoom(room);
+        this.ensurePolling();
+        this.saveRoomCode(room.code);
+        if (autoOpen && this.ui && this.ui.view !== 'pk') {
+          this.ui.open('pk');
+        } else if (this.ui?.view === 'pk') {
+          this.ui.render();
+        }
+        if (!silent) this.ui?.toast?.(`已恢复你在 PK 房间 ${room.code} 的状态`, 'gold');
+        else if (autoOpen) this.ui?.toast?.(`已回到你所在的 PK 房间 ${room.code}，可随时点击「离开房间」`, 'gold');
+      }
+      return true;
+    } finally {
+      this._restoring = false;
+    }
+  }
+
+  async _recoverAlreadyInRoom(err, actionLabel) {
+    let room = err?.data?.room || null;
+    if (room) {
+      this._applyRoom(room);
+      this.ensurePolling();
+      this.saveRoomCode(room.code);
+    } else {
+      await this.restoreCurrentRoom({ silent: true });
+    }
+    if (!this.room) return false;
+    this.ui?.toast?.(`你已在 PK 房间 ${this.room.code}，请先退出房间后再${actionLabel}`, 'warn');
+    if (this.ui?.view !== 'pk') this.ui?.open?.('pk');
+    else this.ui?.render?.();
+    return true;
   }
 
   rtcAvailable() {
@@ -121,6 +367,16 @@ export class PkController {
           if (this.rtcWatchRunning) this.stopRtcWatch(true);
         }
       }, 900);
+    }
+  }
+
+  afterBoot() {
+    this.startInviteLoop();
+    this.restoreCurrentRoom({ silent: true, autoOpen: true }).catch(() => {});
+    if (!this.quickRefreshTimer) {
+      this.quickRefreshTimer = setInterval(() => {
+        this.refreshQuickInvite().catch(() => {});
+      }, PK_INVITE_REFRESH_MS);
     }
   }
 
@@ -1063,6 +1319,8 @@ export class PkController {
     const prev = this.room;
     const prevSig = this._lastSig;
     this.room = room || null;
+    if (this.room) this.saveRoomCode(this.room.code);
+    else this.saveRoomCode('');
     this.error = '';
     if (!this.room) {
       this._lastSig = '';
@@ -1167,6 +1425,8 @@ export class PkController {
         this.room = null;
         this.activeRun = null;
         this.spectateOpened = false;
+        this.outgoingInvite = null;
+        this.saveRoomCode('');
         this.gameplay.clearPkSeed();
         this.stopPolling();
         this.ui?.hidePkHud();
@@ -1190,6 +1450,10 @@ export class PkController {
       this.ensurePolling();
       this.audio?.ui('confirm');
     } catch (err) {
+      if (err?.data?.code === 'already_in_room' || err?.message === 'already in a pk room') {
+        this.error = '';
+        if (await this._recoverAlreadyInRoom(err, '创建房间')) return;
+      }
       this.error = err?.message || '创建房间失败';
       this.ui?.toast(this.error, 'warn');
     } finally {
@@ -1215,6 +1479,10 @@ export class PkController {
       this.audio?.ui('confirm');
       this.ui?.toast('已加入 PK 房间', 'gold');
     } catch (err) {
+      if (err?.data?.code === 'already_in_room' || err?.message === 'already in a pk room') {
+        this.error = '';
+        if (await this._recoverAlreadyInRoom(err, '加入房间')) return;
+      }
       this.error =
         err?.message === 'room not found'
           ? '房间不存在或已过期'
@@ -1237,10 +1505,22 @@ export class PkController {
     try {
       const res = await this.online.pkQuick(this.profile());
       this._applyRoom(res.room);
+      this.saveRoomCode(res.room?.code || '');
+      if (typeof res.online === 'number') this.inviteOnline = Math.max(0, res.online);
+      this.outgoingInvite = res.invite || null;
       this.ensurePolling();
       this.audio?.ui('confirm');
-      this.ui?.toast(res.matched ? `匹配成功：${this.opponent()?.name || '对手'}` : '正在为你寻找对手…');
+      if (res.matched) this.ui?.toast(`匹配成功：${this.opponent()?.name || '对手'}`);
+      else {
+        const n = Math.max(0, (Number(res.online) || 0) - 1);
+        this.ui?.toast(n > 0 ? `已向在线玩家广播随机匹配邀请（其他在线 ${n} 人），等待接受…` : '已开启随机匹配广播，当前暂无其他在线玩家，有玩家上线即会收到', 'gold');
+      }
+      this.ui?.updatePkWaitingInfo?.(this);
     } catch (err) {
+      if (err?.data?.code === 'already_in_room' || err?.message === 'already in a pk room') {
+        this.error = '';
+        if (await this._recoverAlreadyInRoom(err, '随机匹配')) return;
+      }
       this.error = err?.message === 'already in a pk room' ? '你已在其他 PK 房间中' : err?.message || '匹配失败';
       this.ui?.toast(this.error, 'warn');
     } finally {
@@ -1269,6 +1549,8 @@ export class PkController {
       }
     }
     this.room = null;
+    this.outgoingInvite = null;
+    this.saveRoomCode('');
     this.activeRun = null;
     this.resultShown = false;
     this.spectateOpened = false;

@@ -3751,3 +3751,130 @@ body.pk-live-fs-open .mod-voice-caption {
 .mod-recover-row button {
   white-space: nowrap;
 }
+
+/* ── v2.9 random-match broadcast invite banner & waiting status ─────────── */
+.mod-pk-invite {
+  position: fixed;
+  z-index: 96;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(92vw, 440px);
+  padding: 9px 10px 9px 9px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 215, 106, 0.58);
+  background: linear-gradient(160deg, rgba(48, 29, 90, 0.97), rgba(15, 9, 36, 0.98));
+  box-shadow: 0 16px 42px rgba(2, 0, 12, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: #fff7e8;
+  pointer-events: auto;
+  animation: modInviteIn 0.24s ease-out both;
+}
+.mod-pk-invite[hidden] {
+  display: none !important;
+}
+.mod-pk-invite > img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #ffdd70;
+  background: #1b1030;
+  flex: none;
+}
+.mod-pk-invite-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mod-pk-invite-main small {
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+  color: #8fe7ff;
+}
+.mod-pk-invite-main b {
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.mod-pk-invite-main span {
+  font-size: 10px;
+  line-height: 1.35;
+  color: #c6bfe2;
+}
+.mod-pk-invite-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: none;
+}
+.mod-pk-invite-actions button {
+  appearance: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1.2;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+.mod-pk-invite-accept {
+  background: linear-gradient(135deg, #ffe38b, #ffb347);
+  color: #3a1d10;
+  border-color: #fff0b8;
+  box-shadow: 0 4px 14px rgba(255, 190, 80, 0.32);
+}
+.mod-pk-invite-decline {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3e9ff;
+}
+.mod-pk-invite-actions button:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+@keyframes modInviteIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.mod-pk-status [data-pk-wait-info] {
+  line-height: 1.45;
+}
+body.pk-live-fs-open .mod-pk-invite {
+  display: none !important;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1 / 1) {
+  .mod-pk-invite {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    width: min(94vw, 420px);
+    gap: 8px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+  .mod-pk-invite > img {
+    width: 36px;
+    height: 36px;
+  }
+  .mod-pk-invite-main b {
+    font-size: 12px;
+  }
+  .mod-pk-invite-main span {
+    font-size: 9.5px;
+  }
+  .mod-pk-invite-actions button {
+    padding: 5px 10px;
+    font-size: 10.5px;
+  }
+}

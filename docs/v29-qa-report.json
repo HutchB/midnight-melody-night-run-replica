@@ -1,0 +1,190 @@
+{
+  "checks": [
+    {
+      "name": "server boots for v2.9 match/restore tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "first random match waits and creates broadcast invite",
+      "pass": true,
+      "detail": "{'matched': False, 'online': 3, 'invite': 'qmxrs1bz69cuxaq', 'code': 'B2MPV'}"
+    },
+    {
+      "name": "online player long-poll wakes immediately with broadcast invite",
+      "pass": true,
+      "detail": "{'dt': 0.36, 'invites': [{'id': 'qmxrs1bz69cuxaq', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797525105378, 'expiresAt': 1797525150378, 'online': 3}]}"
+    },
+    {
+      "name": "broadcast invite reaches all online players",
+      "pass": true,
+      "detail": "[{'id': 'qmxrs1bz69cuxaq', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797525105378, 'expiresAt': 1797525150378, 'online': 3}]"
+    },
+    {
+      "name": "initiator sees outgoing invite with online count and zero incoming",
+      "pass": true,
+      "detail": "{'id': 'qmxrs1bz69cuxaq', 'expiresAt': 1797525150378, 'declined': 0, 'online': 2, 'status': 'waiting'}"
+    },
+    {
+      "name": "invalid invite id rejected",
+      "pass": true,
+      "detail": "{'status': 400}"
+    },
+    {
+      "name": "player can decline broadcast invite",
+      "pass": true,
+      "detail": "{'ok': True}"
+    },
+    {
+      "name": "declined invite disappears for that player",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "decline does not remove invite for other online players",
+      "pass": true,
+      "detail": "[{'id': 'qmxrs1bz69cuxaq', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797525105378, 'expiresAt': 1797525150378, 'online': 3}]"
+    },
+    {
+      "name": "initiator sees declined count",
+      "pass": true,
+      "detail": "{'id': 'qmxrs1bz69cuxaq', 'expiresAt': 1797525150378, 'declined': 1, 'online': 2, 'status': 'waiting'}"
+    },
+    {
+      "name": "accepting invite creates ready 2-player quick room",
+      "pass": true,
+      "detail": "{'status': 200, 'code': 'B2MPV'}"
+    },
+    {
+      "name": "both matched players can restore current room",
+      "pass": true,
+      "detail": "{'a': 'B2MPV', 'c': 'B2MPV'}"
+    },
+    {
+      "name": "matched invite cannot be accepted twice",
+      "pass": true,
+      "detail": "(409, {'ok': False, 'error': '该随机匹配邀请已失效', 'code': 'invite_closed'})"
+    },
+    {
+      "name": "accept rejects invalid invite id",
+      "pass": true,
+      "detail": "(400, {'ok': False, 'error': 'invalid invite'})"
+    },
+    {
+      "name": "quick-match re-query keeps existing ready room",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "quick refresh keeps same invite id and extends broadcast",
+      "pass": true,
+      "detail": "{'id': 'qmxrs1c3uxlfnu7', 'refresh': 'qmxrs1c3uxlfnu7'}"
+    },
+    {
+      "name": "refresh preserves declined list",
+      "pass": true,
+      "detail": "{'id': 'qmxrs1c3uxlfnu7', 'expiresAt': 1797525150576, 'declined': 1}"
+    },
+    {
+      "name": "create room rejected for player already in a room with room data",
+      "pass": true,
+      "detail": "{'status': 409, 'code': 'already_in_room'}"
+    },
+    {
+      "name": "accept while already in another room returns 409 with current room",
+      "pass": true,
+      "detail": "{'status': 409, 'code': 'already_in_room', 'room': 'B2MPV'}"
+    },
+    {
+      "name": "leaving quick room releases player and clears restore state",
+      "pass": true,
+      "detail": "{'leave': (200, {'ok': True, 'closed': True}), 'current': False}"
+    },
+    {
+      "name": "leaving matched quick room keeps other player broadcast visible to online players",
+      "pass": true,
+      "detail": "[{'id': 'qmxrs1c3uxlfnu7', 'fromPlayerId': 'p-v29-view-01', 'fromName': '在线乙', 'character': 'star', 'createdAt': 1797525105546, 'expiresAt': 1797525150576, 'online': 3}]"
+    },
+    {
+      "name": "leaving/cancelling waiting quick room clears invite for others",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "current endpoint returns inRoom=false for unknown player",
+      "pass": true,
+      "detail": "{'ok': True, 'inRoom': False, 'code': None, 'room': None}"
+    },
+    {
+      "name": "random match waiting UI shows broadcast status + cancel entry",
+      "pass": true,
+      "detail": "已向在线玩家广播随机匹配邀请（其他在线 1 人）· 等待对方接受，也可点「取消房间」停止匹配"
+    },
+    {
+      "name": "online player receives invite notification with inviter name and actions",
+      "pass": true,
+      "detail": "QUICK MATCH · 随机匹配广播 车手1SJW 邀请你参与随机匹配 PK 1v1 同图竞速 · 接受后立即进入房间；拒绝后不会再次收到这条邀请。 接受 拒绝"
+    },
+    {
+      "name": "decline hides notification locally",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "initiator waiting status reflects declined player",
+      "pass": true,
+      "detail": "已向在线玩家广播随机匹配邀请（其他在线 1 人）· 等待对方接受，也可点「取消房间」停止匹配 · 已有 1 人拒绝"
+    },
+    {
+      "name": "cancel waiting quick room returns to PK lobby",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "accepting invite opens PK room on invitee and readies inviter",
+      "pass": true,
+      "detail": "{'quick': 'M7DM4', 'b': 'M7DM4'}"
+    },
+    {
+      "name": "invitee PK panel auto-opens and shows leave-room entry",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "after leaving room player can random-match again without being stuck",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "invite link joins existing friend room",
+      "pass": true,
+      "detail": "{'prefill': 'M7VK9', 'code': 'M7VK9'}"
+    },
+    {
+      "name": "reopening app restores joined room automatically with leave-room entry",
+      "pass": true,
+      "detail": "{'code': 'M7VK9', 'btn': '离开房间'}"
+    },
+    {
+      "name": "leaving restored room re-enables random match",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "room creator also sees restored room after reload",
+      "pass": true,
+      "detail": "M7VK9"
+    },
+    {
+      "name": "leaving restored host room closes room and returns guest to lobby",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no console/page errors during v2.9 flow",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

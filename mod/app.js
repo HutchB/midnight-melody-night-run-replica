@@ -125,6 +125,7 @@ export async function bootMod(mm, { debug = false } = {}) {
     .catch(() => {});
 
   document.documentElement.dataset.modReady = 'true';
+  pk.afterBoot();
   if (pk.pendingInviteCode) setTimeout(() => { if (!ui.view) ui.open('pk'); }, 300);
   const handle = { store, audio, themes, online, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID, sync, presence, pk };
   if (debug) window.__MOD = handle;

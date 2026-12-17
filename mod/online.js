@@ -280,4 +280,62 @@ export class LeaderboardClient {
       signal?.removeEventListener?.('abort', onAbort);
     }
   }
+
+  // Current room lookup (restores membership after reload / app reopen).
+  async pkCurrent() {
+    const q = new URLSearchParams({ playerId: this.store.getPlayerId() });
+    return this.request(`/pk/current?${q.toString()}`, { method: 'GET' }, 7000);
+  }
+
+  // Random-match broadcast invites (long-poll; returns active invites for me
+  // plus my outgoing quick-match invite status).
+  async pkInvites(signal) {
+    const q = new URLSearchParams({ playerId: this.store.getPlayerId() });
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (signal?.aborted) ctrl.abort();
+    else signal?.addEventListener?.('abort', onAbort, { once: true });
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const res = await fetch(`${this.base}/pk/invites?${q.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data || data.ok === false) {
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      this.online = true;
+      this.lastError = '';
+      return data;
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        const e = new Error('aborted');
+        e.name = 'AbortError';
+        throw e;
+      }
+      this.lastError = err?.message || '网络错误';
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', onAbort);
+    }
+  }
+
+  async pkInviteAccept(payload) {
+    return this.request('/pk/invite/accept', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async pkInviteDecline(payload) {
+    return this.request('/pk/invite/decline', { method: 'POST', body: JSON.stringify(payload) });
+  }
 }

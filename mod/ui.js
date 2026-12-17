@@ -93,6 +93,7 @@ export class ModUI {
       </div>
       <button type="button" id="mod-live-pill" class="mod-live-pill" aria-label="实时在线统计" title="实时在线统计"></button>
       <div id="mod-pk-hud" class="mod-pk-hud" hidden></div>
+      <div id="mod-pk-invite" class="mod-pk-invite" role="alertdialog" aria-label="随机匹配邀请" hidden></div>
       <button type="button" id="mod-char-badge" class="mod-clickable" aria-label="当前角色，点击切换"></button>
       <div id="mod-toasts" aria-live="polite"></div>
       <div id="mod-overlay" hidden></div>
@@ -209,6 +210,10 @@ export class ModUI {
         else this.enterPkFullscreen();
       } else if (action === 'pk-fullscreen-exit') {
         this.exitPkFullscreen();
+      } else if (action === 'pk-invite-accept') {
+        this.pk?.acceptInvite(actionEl.dataset.id);
+      } else if (action === 'pk-invite-decline') {
+        this.pk?.declineInvite(actionEl.dataset.id);
       } else if (action === 'upgrade-item') {
         this.upgradeItem(actionEl.dataset.id);
       }
@@ -349,7 +354,10 @@ export class ModUI {
     this.view = view;
     this.overlay.hidden = false;
     this.overlay.dataset.view = view;
-    if (view === 'pk' && this.pk?.room) this.pk.pollRoom().catch(() => {});
+    if (view === 'pk') {
+      if (this.pk?.room) this.pk.pollRoom().catch(() => {});
+      else this.pk?.restoreCurrentRoom?.({ silent: false }).catch(() => {});
+    }
     this.render();
     if (view === 'pk') this.pk?.kickLive?.();
     this.syncPage();
@@ -935,6 +943,59 @@ export class ModUI {
     if (was) this.audio?.ui?.('back');
   }
 
+  renderPkInviteBanner(invite, pk) {
+    const el = this.root.querySelector('#mod-pk-invite');
+    if (!el) return;
+    if (!invite || !invite.id || !invite.fromPlayerId) {
+      el.hidden = true;
+      el.innerHTML = '';
+      el.dataset.key = '';
+      el.dataset.id = '';
+      return;
+    }
+    const key = `${invite.id}|${invite.fromName || ''}|${invite.character || ''}`;
+    const busy = pk?._inviteBusy === invite.id;
+    if (el.dataset.key === key && !el.hidden) {
+      el.querySelectorAll('button').forEach((b) => {
+        b.disabled = !!busy;
+      });
+      const acc = el.querySelector('.mod-pk-invite-accept');
+      if (acc) acc.textContent = busy ? '接受中…' : '接受';
+      return;
+    }
+    el.dataset.key = key;
+    el.dataset.id = invite.id;
+    const char = CHARACTER_BY_ID[invite.character] || CHARACTER_BY_ID.melody;
+    el.innerHTML = `<img src="${char.avatar}" alt="">
+      <div class="mod-pk-invite-main">
+        <small>QUICK MATCH · 随机匹配广播</small>
+        <b>${esc(invite.fromName || '在线玩家')} 邀请你参与随机匹配 PK</b>
+        <span>1v1 同图竞速 · 接受后立即进入房间；拒绝后不会再次收到这条邀请。</span>
+      </div>
+      <div class="mod-pk-invite-actions">
+        <button type="button" class="mod-pk-invite-accept" data-mod-action="pk-invite-accept" data-id="${esc(invite.id)}" ${busy ? 'disabled' : ''}>${busy ? '接受中…' : '接受'}</button>
+        <button type="button" class="mod-pk-invite-decline" data-mod-action="pk-invite-decline" data-id="${esc(invite.id)}" ${busy ? 'disabled' : ''}>拒绝</button>
+      </div>`;
+    el.hidden = false;
+  }
+
+  setPkInviteBusy(id, busy) {
+    const el = this.root.querySelector('#mod-pk-invite');
+    if (!el || !el.dataset.id || (id && el.dataset.id !== id)) return;
+    el.querySelectorAll('button').forEach((b) => {
+      b.disabled = !!busy;
+    });
+    const acc = el.querySelector('.mod-pk-invite-accept');
+    if (acc) acc.textContent = busy ? '接受中…' : '接受';
+  }
+
+  updatePkWaitingInfo(pk) {
+    if (!pk || this.view !== 'pk') return;
+    const el = this.overlay?.querySelector('[data-pk-wait-info]');
+    if (!el) return;
+    if (pk.room?.mode === 'quick' && pk.room?.status === 'waiting') el.textContent = pk.quickWaitText();
+  }
+
   pkResultHtml(room, me) {
     const members = this.pkMembers(room);
     const multi = members.length > 2 || (room.maxPlayers || 2) > 2;
@@ -1028,7 +1089,8 @@ export class ModUI {
     if (finished) {
       banner = this.pkResultHtml(room, me);
     } else if (status === 'waiting') {
-      banner = `<div class="mod-pk-status"><i class="mod-spinner"></i><b>${room.mode === 'quick' ? '正在为你匹配在线对手…' : `等待玩家加入房间…（${members.length}/${maxPlayers}）`}</b><span>${room.mode === 'quick' ? '匹配到玩家后会自动就绪' : multi ? `复制邀请链接发给好友，2 人即可开跑，最多 ${maxPlayers} 人同图竞速` : '复制邀请链接发给好友，或把房间码告诉对方'}</span></div>`;
+      const quickWait = pk?.quickWaitText?.() || '正在向在线玩家广播随机匹配邀请，等待对方接受；也可点「取消房间」停止匹配';
+      banner = `<div class="mod-pk-status"><i class="mod-spinner"></i><b>${room.mode === 'quick' ? '正在为你匹配在线对手…' : `等待玩家加入房间…（${members.length}/${maxPlayers}）`}</b><span data-pk-wait-info>${room.mode === 'quick' ? esc(quickWait) : multi ? `复制邀请链接发给好友，2 人即可开跑，最多 ${maxPlayers} 人同图竞速` : '复制邀请链接发给好友，或把房间码告诉对方'}</span></div>`;
     } else if (status === 'ready') {
       const full = members.length >= maxPlayers;
       const readyTitle = multi ? (full ? `${members.length} 人已就位 · 同一张地图` : `已就位 ${members.length}/${maxPlayers} 人 · 可开跑或继续等人`) : '双方已就位 · 同一张地图';
