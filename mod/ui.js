@@ -70,12 +70,15 @@ export class ModUI {
       <button type="button" id="mod-char-badge" class="mod-clickable" aria-label="当前角色，点击切换"></button>
       <div id="mod-toasts" aria-live="polite"></div>
       <div id="mod-overlay" hidden></div>
+      <div id="mod-voice-caption" class="mod-voice-caption" hidden></div>
     `;
     document.body.appendChild(this.root);
     this.fab = this.root.querySelector('#mod-fab');
     this.badge = this.root.querySelector('#mod-char-badge');
     this.overlay = this.root.querySelector('#mod-overlay');
     this.toasts = this.root.querySelector('#mod-toasts');
+    this.voiceEl = this.root.querySelector('#mod-voice-caption');
+    this._voiceTimer = 0;
     this.bind();
     this.syncPage();
     this._timer = setInterval(() => this.syncPage(), 120);
@@ -132,6 +135,8 @@ export class ModUI {
         this.saveNickname();
       } else if (action === 'refresh-board') {
         this.loadLeaderboard();
+      } else if (action === 'voice-preview') {
+        this.speak(actionEl.dataset.event || 'start', { force: true, characterId: this.gameplay.activeId });
       }
     });
     this.overlay.addEventListener('keydown', (e) => {
@@ -224,6 +229,24 @@ export class ModUI {
     }, 2300);
   }
 
+  // Play a character voice clip and show a short subtitle at the bottom.
+  speak(event, opts = {}) {
+    const info = this.audio.voice(event, opts);
+    if (!info || !this.voiceEl) return info;
+    const { char, line } = info;
+    this.voiceEl.innerHTML = `<span class="mod-voice-who" style="--v-accent:${char.accent}">${esc(char.name)}</span><span class="mod-voice-text">「${esc(line.text)}」</span><small>${esc(char.voice?.title || '角色语音')}</small>`;
+    this.voiceEl.hidden = false;
+    this.voiceEl.classList.add('show');
+    clearTimeout(this._voiceTimer);
+    this._voiceTimer = setTimeout(() => {
+      this.voiceEl.classList.remove('show');
+      this._voiceTimer = setTimeout(() => {
+        if (this.voiceEl) this.voiceEl.hidden = true;
+      }, 260);
+    }, 3800);
+    return info;
+  }
+
   syncPage() {
     const { ui, run } = this.mm;
     const page = ui.current || (run.paused ? 'pause' : run.mode);
@@ -278,6 +301,7 @@ export class ModUI {
         await this.gameplay.applyCharacter(id);
         this.toast(`已切换角色：${char.name} · ${char.passiveShort}`, 'gold');
         this.fx?.burst('set', char.name);
+        this.speak('start', { characterId: id, force: true });
       } catch (err) {
         this.toast('角色外观载入失败，请重试', 'warn');
         console.warn(err);
@@ -461,10 +485,19 @@ export class ModUI {
           <div><small>专属提示音</small><b>${esc(active.sfxTitle)}</b><p>${esc(active.sfxText)}</p></div>
           <div><small>拖尾 / HUD / 装备</small><b>${esc(active.boardNote)}</b><p>角色被动与滑板、飞行器属性叠加生效；所有角色共享等级与熟练度成长。</p></div>
         </div>
+        <div class="mod-voice-line" style="--v-accent:${active.accent}">
+          <div><small>角色语音 · ${esc(active.voice?.title || 'Kitta Audio')}</small>
+            <b>起跑：「${esc(active.voice?.start?.text || '')}」</b>
+            <span>终点：「${esc(active.voice?.finish?.text || '')}」</span></div>
+          <span class="mod-voice-actions">
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="start">试听起跑语音</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="voice-preview" data-event="finish">试听终点语音</button>
+          </span>
+        </div>
       </div>`;
     return `
       <section class="mod-panel mod-panel-side mod-view-characters" role="dialog" aria-modal="true" aria-label="角色选择">
-        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', '10 RIDERS · 10 STYLES', '10 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架新配色角色；每位都有不同被动、专属提示音、拖尾与 HUD 主题，3D 造型按需载入。')}
+        ${this.headerHtml('NIGHT RUN CLUB · ROSTER', '夜跑伙伴', '10 RIDERS · 10 STYLES', '10 名角色：大王 Melody（2 套衣橱造型）+ 9 名同骨架换色角色，每位都带独立烘焙的 3D 造型配件（光环 / 翅膀 / 帽子 / 背包）、不同被动、专属提示音与 Kitta 角色语音、拖尾和 HUD 主题；3D 造型按需载入。')}
         <div class="mod-char-grid many">${cards}</div>
         ${detail}
         <div class="mod-foot"><span>双击屏幕也可使用滑板 · 角色熟练度随每局里程成长</span><span>${ICONS.check} 全部角色已解锁</span></div>

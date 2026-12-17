@@ -83,7 +83,12 @@ async def main():
             spage.on('pageerror', lambda e: serr.append(str(e)))
             await spage.goto(BASE + '/', wait_until='networkidle', timeout=120000)
             await spage.wait_for_selector('.mod-fab-btn', timeout=120000)
-            ready_attr = await spage.locator('html').get_attribute('data-mod-ready')
+            ready_attr = None
+            for _ in range(180):
+                ready_attr = await spage.locator('html').get_attribute('data-mod-ready')
+                if ready_attr:
+                    break
+                await spage.wait_for_timeout(500)
             ok('real CSP (no bypass): production bundle boots fully', ready_attr == 'true' and await spage.locator('.mod-fab-btn').count() == 4, {'modReady': ready_attr, 'fab': await spage.locator('.mod-fab-btn').count(), 'errors': serr[:2]})
             inline_blocked = False
             try:
@@ -128,6 +133,23 @@ async def main():
             await page.wait_for_function("()=>[...document.querySelectorAll('.mod-toast')].some(e=>e.textContent.includes('红Van'))", timeout=60000)
             await page.wait_for_timeout(400)
             ok('production lazy character switch works (RedVan)', '红Van' in await page.locator('#mod-char-badge').inner_text())
+            try:
+                await page.wait_for_selector('.mod-voice-caption.show', timeout=8000)
+                cap = await page.locator('#mod-voice-caption').inner_text()
+                vreq = [u for u in reqs if u.endswith('/assets/voice-redvan-start.mp3')]
+                ok('character voice plays on switch (Kitta MP3 + caption)', '红Van埋站' in cap and len(vreq) >= 1, {'caption': cap[:100], 'requests': len(vreq)})
+            except Exception as e:
+                ok('character voice plays on switch (Kitta MP3 + caption)', False, str(e)[:160])
+            await page.wait_for_timeout(300)
+            await page.click('[data-mod-action=voice-preview][data-event=finish]')
+            try:
+                await page.wait_for_function("()=>document.querySelector('#mod-voice-caption')?.innerText.includes('冻柠茶')", timeout=8000)
+                await page.wait_for_timeout(1200)
+                vreq2 = [u for u in reqs if '/assets/voice-' in u]
+                ok('character voice preview button plays finish line', any(u.endswith('/assets/voice-redvan-finish.mp3') for u in vreq2), {'voiceRequests': [u.split('/')[-1] for u in vreq2]})
+            except Exception as e:
+                ok('character voice preview button plays finish line', False, str(e)[:160])
+            ok('character detail exposes voice line & preview controls', await page.locator('.mod-voice-line').count() == 1 and await page.locator('[data-mod-action=voice-preview]').count() == 2)
             await page.click('[data-mod-close]')
             await page.wait_for_timeout(250)
 

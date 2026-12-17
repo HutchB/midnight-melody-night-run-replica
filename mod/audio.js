@@ -1,5 +1,6 @@
 // Character-specific audio layer. Sits alongside the original synth/foley
 // engine and adds a recognisable musical signature for each roster member.
+import { CHARACTER_BY_ID } from './content.js';
 
 const SCALES = {
   melody: [76, 79, 81, 83, 86, 88, 91], // E minor pentatonic-ish glass
@@ -26,6 +27,10 @@ export class ModAudio {
     this.coinStep = 0;
     this.lastCoinAt = 0;
     this.duckAppliedAt = 0;
+    this._voicePool = new Map();
+    this._voiceEl = null;
+    this._lastVoiceKey = '';
+    this._lastVoiceAt = 0;
     this._unlock = this.unlock.bind(this);
     window.addEventListener('pointerdown', this._unlock, { capture: true, passive: true });
     window.addEventListener('keydown', this._unlock, { capture: true, passive: true });
@@ -165,6 +170,46 @@ export class ModAudio {
     const scale = SCALES[pack] || SCALES.melody;
     const n = scale[((step % scale.length) + scale.length) % scale.length];
     return midi(n + (opts.octave || 0));
+  }
+
+  // Real character voice lines (Kitta Audio MP3 assets) ----------------------
+  // `event` is 'start' or 'finish'; returns { char, event, line } when played.
+  voice(event, { force = false, characterId = null } = {}) {
+    if (!this.enabled()) return null;
+    const id = characterId || this.character;
+    const char = CHARACTER_BY_ID[id];
+    const line = char?.voice?.[event];
+    if (!line?.src) return null;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const key = `${id}:${event}`;
+    if (!force && this._lastVoiceKey === key && now - this._lastVoiceAt < 1600) return null;
+    this._lastVoiceKey = key;
+    this._lastVoiceAt = now;
+    if (this._voiceEl) {
+      try {
+        this._voiceEl.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+    let el = this._voicePool.get(line.src);
+    if (!el) {
+      el = new Audio(line.src);
+      el.preload = 'auto';
+      this._voicePool.set(line.src, el);
+    }
+    const d = this.mm?.profile?.data;
+    const vol = d && Number.isFinite(d.effects) ? d.effects / 100 : 0.83;
+    el.volume = Math.max(0.15, Math.min(0.95, 0.45 + 0.5 * vol));
+    try {
+      el.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    const p = el.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    this._voiceEl = el;
+    return { char, event, line };
   }
 
   // UI + audition helpers --------------------------------------------------

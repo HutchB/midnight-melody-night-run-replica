@@ -128,6 +128,7 @@ const v2Required = [
   'assets/avatar-melody.webp',
   ...extraChars.map((id) => `assets/avatar-${id}.webp`),
   ...extraChars.map((id) => `assets/char-${id}.glb`),
+  ...['melody', ...extraChars].flatMap((id) => [`assets/voice-${id}-start.mp3`, `assets/voice-${id}-finish.mp3`]),
 ];
 for (const rel of v2Required) {
   try {
@@ -137,6 +138,26 @@ for (const rel of v2Required) {
     failures.push(`missing v2 file: ${rel}`);
   }
 }
+
+// 3D signatures: every derived GLB must have bone-attached accessory meshes.
+let accOk = 0;
+let accParts = 0;
+for (const id of extraChars) {
+  try {
+    const buf = await readFile(join(root, `assets/char-${id}.glb`));
+    if (buf.toString('utf8', 0, 4) !== 'glTF') throw new Error('bad magic');
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+    const parts = (gltf.nodes || []).filter((n) => String(n.name || '').startsWith(`acc-${id}-`)).length;
+    const missing = parts < 6 || !gltf.extras?.mmAccBase;
+    if (missing) throw new Error(`only ${parts} accessory nodes`);
+    accOk += 1;
+    accParts += parts;
+  } catch (err) {
+    failures.push(`3D accessories invalid for ${id}: ${err.message}`);
+  }
+}
+console.log(`3D signature accessories : ${accOk}/${extraChars.length} characters (${accParts} baked parts)`);
 
 console.log(`baseline manifest files : ${checked}/${manifest.files.length}`);
 console.log(`golden asset parity     : ${assets.length}/${assets.length}`);

@@ -21,6 +21,7 @@ const types = {
   '.jpeg': 'image/jpeg',
   '.glb': 'model/gltf-binary',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
@@ -30,7 +31,7 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://zcode.z.ai",
   "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self' blob:",
@@ -380,7 +381,7 @@ async function handleApi(req, res, url) {
 // ── Static allow-list ──────────────────────────────────────────────────────
 const DEV_BUNDLES = new Set(['index-Dee0T0XJ.js', 'index-Dee0T0XJ.v2.js']);
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const SAFE_ASSET_EXT = new Set(['.js', '.css', '.png', '.webp', '.jpg', '.jpeg', '.glb', '.wav', '.woff2', '.svg']);
+const SAFE_ASSET_EXT = new Set(['.js', '.css', '.png', '.webp', '.jpg', '.jpeg', '.glb', '.wav', '.mp3', '.woff2', '.svg']);
 
 function resolvePublicPath(pathname) {
   let rel;

@@ -26,6 +26,8 @@ export async function bootMod(mm, { debug = false } = {}) {
   const hooks = {
     onCue(event, data, run) {
       audio.cue(event, data, run);
+      if (event === 'go') ui?.speak('start');
+      else if (event === 'finish') ui?.speak('finish');
     },
     onEgg(egg, bonus, type, run) {
       const char = gameplay.activeChar();
