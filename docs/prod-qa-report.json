@@ -1,0 +1,245 @@
+{
+  "checks": [
+    {
+      "name": "production index served with 200",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "CSP header present",
+      "pass": true,
+      "detail": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    },
+    {
+      "name": "security headers present",
+      "pass": true,
+      "detail": "{'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer'}"
+    },
+    {
+      "name": "production index has SRI + hashed bundle, no dev refs",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "blocked /qa.html",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mod/main.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mod/app.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mod/content.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mod/main.css",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /analysis/app.pretty.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /docs/V2_EXTENSION.md",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /README.md",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mirror/index.html",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /mirror/assets/index-Dee0T0XJ.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /server.mjs",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /package.json",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /package-lock.json",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /manifest.json",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /data/leaderboard.json",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /.git/config",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /.gitignore",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /tools/v21-qa.py",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /scripts/verify.mjs",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /assets/index-Dee0T0XJ.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked /assets/index-Dee0T0XJ.v2.js",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked traversal /assets/../docs/V2_EXTENSION.md",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked traversal /assets/%2e%2e/docs/V2_EXTENSION.md",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "blocked traversal /mod/../docs/V2_EXTENSION.md",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "API health 200 & no wildcard CORS",
+      "pass": true,
+      "detail": "None"
+    },
+    {
+      "name": "API preflight rejected without MM_ALLOW_ORIGIN",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "write rate limit returns 429",
+      "pass": true,
+      "detail": "{400: 20, 429: 5}"
+    },
+    {
+      "name": "health endpoint remains available",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "real CSP (no bypass): production bundle boots fully",
+      "pass": true,
+      "detail": "{'modReady': 'true', 'fab': 4, 'errors': []}"
+    },
+    {
+      "name": "real CSP blocks injected inline script",
+      "pass": true,
+      "detail": "inline script refused/not executed"
+    },
+    {
+      "name": "no window.__MM / window.__MOD debug globals in production",
+      "pass": true,
+      "detail": "{'mm': 'undefined', 'mod': 'undefined', 'bridgeKeys': [], 'appReady': 'true', 'fab': 4, 'scripts': ['app.8c33c66e92.js'], 'sheets': ['app.0bca4a0a6e.css', 'index-C9I0bkVi.css']}"
+    },
+    {
+      "name": "production loads hashed secure js/css only",
+      "pass": true,
+      "detail": "{'scripts': ['app.8c33c66e92.js'], 'sheets': ['app.0bca4a0a6e.css', 'index-C9I0bkVi.css']}"
+    },
+    {
+      "name": "no /mod/ or dev bundle requests from production page",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "production roster shows 10 characters",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production lazy character switch works (RedVan)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production equipment shows 10 boards",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production equipment shows 10 aircraft",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production items tab shows 12 entries",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production theme switch works",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production bundle can submit to shared API",
+      "pass": true,
+      "detail": "{'ok': True, 'weekKey': '2026-W51', 'entry': {'name': '生产测试员', 'character': 'redvan', 'board': 'neon', 'flight': 'phoenix', 'score': 2026, 'meters': 260, 'coins': 24, 'bonus': 16, 'date': '12-17', 'week': '2026-W51', 'ts': 1797479032483, 'self': True, 'rank': 1, 'rankAll': 1}, 'rankWeek': 1, 'rankAll': 1, 'totalPlayers': 1}"
+    },
+    {
+      "name": "production leaderboard shows shared player entry",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production personal records tab works",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "production run reaches intro (CSP + secure bundle OK)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no console errors / page errors in production",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": []
+}

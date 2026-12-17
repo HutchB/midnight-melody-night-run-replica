@@ -1,0 +1,93 @@
+// v2.1 extension entry. Called by the dev entry (mod/main.js) with
+// window.__MM, or by the merged production build with a private in-scope
+// bridge object (no window.__MM / window.__MOD globals in production).
+import { CHARACTER_BY_ID, EGG_TYPES } from './content.js';
+import { ModStore } from './store.js';
+import { ModAudio } from './audio.js';
+import { ThemeManager } from './themes.js';
+import { LeaderboardClient } from './online.js';
+import { GameplayExtension } from './gameplay.js';
+import { FxOverlay } from './fx.js';
+import { ModUI } from './ui.js';
+
+export async function bootMod(mm, { debug = false } = {}) {
+  if (!mm || mm.version < 2) {
+    throw new Error('runtime bridge missing');
+  }
+
+  const store = new ModStore(mm);
+  const audio = new ModAudio(mm, store);
+  const themes = new ThemeManager(mm, store);
+  const online = new LeaderboardClient(store);
+  let ui = null;
+  let gameplay = null;
+  let fx = null;
+
+  const hooks = {
+    onCue(event, data, run) {
+      audio.cue(event, data, run);
+    },
+    onEgg(egg, bonus, type, run) {
+      const char = gameplay.activeChar();
+      const mult = gameplay.combined().eggMult || 1;
+      const total = Math.round(bonus * mult);
+      const extra = char.id === 'chacha' ? '（茶茶 ×1.5）' : char.id === 'tongsu' ? '（糖水 ×1.25）' : '';
+      ui.toast(`拾到「${type.name}」 · 彩蛋 +${total} 星币${extra}`, 'gold');
+      fx.burst(egg.type, type.name);
+      void run;
+    },
+    onDoubleTapBoard() {
+      if (!store.meta.doubleTapHint) {
+        store.meta.doubleTapHint = true;
+        store.saveMeta();
+        ui.toast('双击屏幕 = 使用滑板 · 冷却时会自动排队');
+      }
+    },
+    onCharacterChanged(char) {
+      themes.apply(store.getTheme(), { silent: true });
+      void char;
+    },
+    onRigError(id) {
+      ui.toast(`角色「${CHARACTER_BY_ID[id]?.name || id}」造型载入失败`, 'warn');
+    },
+    onEquipmentChanged() {
+      if (ui?.view === 'equipment') ui.render();
+    },
+    onScoreSubmitted(res, summary) {
+      if (!store.meta.nicknameChosen) {
+        ui.toast('成绩已上全服榜 · 打开「排行」给自己起个名字', 'gold');
+      } else if (res?.rankWeek) {
+        ui.toast(`成绩已上全服榜 · 本周第 ${res.rankWeek} 名`, 'gold');
+      }
+      if (ui?.view === 'leaderboard') ui.loadLeaderboard();
+      void summary;
+    },
+    onScoreFailed() {
+      // Score is already queued in localStorage by LeaderboardClient.
+    },
+    onRunFinished(summary) {
+      if (ui?.view === 'leaderboard') ui.loadLeaderboard();
+      void summary;
+    },
+  };
+
+  gameplay = new GameplayExtension(mm, store, audio, online, hooks);
+  fx = new FxOverlay(mm, store, gameplay, themes);
+  ui = new ModUI(mm, store, gameplay, audio, themes, fx, online);
+
+  themes.apply(store.getTheme(), { silent: true });
+  await gameplay.init();
+  store.setCharacter(gameplay.activeId);
+
+  online
+    .flushPending()
+    .then(() => {
+      if (store.meta.nicknameChosen) return online.submitProfile(store.getNickname());
+    })
+    .catch(() => {});
+
+  document.documentElement.dataset.modReady = 'true';
+  const handle = { store, audio, themes, online, gameplay, fx, ui, mm, EGG_TYPES, CHARACTER_BY_ID };
+  if (debug) window.__MOD = handle;
+  return handle;
+}

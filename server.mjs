@@ -8,20 +8,44 @@ const port = Number(process.env.PORT || 4173);
 const host = process.env.HOST || '127.0.0.1';
 const dataDir = process.env.MM_DATA_DIR ? resolve(process.env.MM_DATA_DIR) : join(root, 'data');
 const dataFile = join(dataDir, 'leaderboard.json');
+const QA_MODE = process.env.MM_QA === '1' || process.env.MM_QA === 'true';
+const ALLOW_ORIGIN = process.env.MM_ALLOW_ORIGIN || '';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.glb': 'model/gltf-binary',
   '.wav': 'audio/wav',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
+};
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 };
 
 // ── Shared leaderboard data ────────────────────────────────────────────────
@@ -154,12 +178,14 @@ function newPlayer(id) {
 
 function json(res, status, body) {
   const text = JSON.stringify(body);
-  res.writeHead(status, {
+  const headers = {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(text),
     'cache-control': 'no-store',
-    'access-control-allow-origin': '*',
-  });
+    'x-content-type-options': 'nosniff',
+  };
+  if (ALLOW_ORIGIN) headers['access-control-allow-origin'] = ALLOW_ORIGIN;
+  res.writeHead(status, headers);
   res.end(text);
 }
 
@@ -188,17 +214,46 @@ function readBody(req, limit = 16384) {
   });
 }
 
+// Simple in-memory per-IP rate limiter for writes (POST) and reads.
+const buckets = new Map();
+function allowApi(ip, isWrite) {
+  const now = Date.now();
+  const windowMs = 10000;
+  const limit = isWrite ? 20 : 180;
+  let b = buckets.get(ip);
+  if (!b || now - b.start > windowMs) {
+    b = { start: now, read: 0, write: 0 };
+    buckets.set(ip, b);
+  }
+  if (isWrite) b.write += 1;
+  else b.read += 1;
+  if (buckets.size > 5000) {
+    for (const [key, val] of buckets) if (now - val.start > windowMs) buckets.delete(key);
+  }
+  return (isWrite ? b.write : b.read) <= limit;
+}
+
 async function handleApi(req, res, url) {
   await loadData();
   const path = url.pathname;
+  const ip = req.socket.remoteAddress || 'unknown';
   if (req.method === 'OPTIONS') {
+    if (!ALLOW_ORIGIN) {
+      json(res, 404, { ok: false, error: 'unknown api' });
+      return;
+    }
     res.writeHead(204, {
-      'access-control-allow-origin': '*',
+      'access-control-allow-origin': ALLOW_ORIGIN,
       'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-allow-headers': 'content-type',
       'access-control-max-age': '600',
     });
     res.end();
+    return;
+  }
+  if (path !== '/api/health' && !allowApi(ip, req.method === 'POST')) {
+    res.writeHead(429, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '10', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'too many requests' }));
     return;
   }
   if (path === '/api/health' && req.method === 'GET') {
@@ -322,7 +377,39 @@ async function handleApi(req, res, url) {
   json(res, 404, { ok: false, error: 'unknown api' });
 }
 
-// ── Static server ──────────────────────────────────────────────────────────
+// ── Static allow-list ──────────────────────────────────────────────────────
+const DEV_BUNDLES = new Set(['index-Dee0T0XJ.js', 'index-Dee0T0XJ.v2.js']);
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const SAFE_ASSET_EXT = new Set(['.js', '.css', '.png', '.webp', '.jpg', '.jpeg', '.glb', '.wav', '.woff2', '.svg']);
+
+function resolvePublicPath(pathname) {
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (rel.includes('\0') || rel.includes('\\') || rel.includes('..') || rel.startsWith('//')) return null;
+  if (rel === '/') rel = '/index.html';
+  if (rel === '/index.html') return { rel, file: 'index.html' };
+  if (rel === '/qa.html') return QA_MODE ? { rel, file: 'qa.html' } : null;
+  if (rel.startsWith('/assets/')) {
+    const name = rel.slice('/assets/'.length);
+    if (!SAFE_NAME.test(name) || name.startsWith('.')) return null;
+    if (!SAFE_ASSET_EXT.has(extname(name).toLowerCase())) return null;
+    if (!QA_MODE && DEV_BUNDLES.has(name)) return null;
+    return { rel, file: `assets/${name}` };
+  }
+  if (QA_MODE && rel.startsWith('/mod/')) {
+    const sub = rel.slice('/mod/'.length);
+    if (!sub.split('/').every((p) => SAFE_NAME.test(p))) return null;
+    const ext = extname(sub).toLowerCase();
+    if (!['.js', '.css', '.webp', '.png'].includes(ext)) return null;
+    return { rel, file: `mod/${sub}` };
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -330,41 +417,48 @@ const server = http.createServer(async (req, res) => {
       try {
         await handleApi(req, res, url);
       } catch (err) {
-        if (!res.headersSent) json(res, err.status || 500, { ok: false, error: err.message || 'server error' });
+        if (!res.headersSent) {
+          const status = err?.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+          json(res, status, { ok: false, error: status === 500 ? 'server error' : err.message || 'bad request' });
+        }
       }
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, { allow: 'GET, HEAD' });
+      res.writeHead(405, { allow: 'GET, HEAD', ...SECURITY_HEADERS });
       res.end('Method not allowed');
       return;
     }
-    let rel = decodeURIComponent(url.pathname);
-    if (rel.endsWith('/')) rel += 'index.html';
-    const file = normalize(join(root, rel));
-    if (file !== root && !file.startsWith(root + sep)) {
-      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('Forbidden');
+    const pub = resolvePublicPath(url.pathname);
+    if (!pub) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS });
+      res.end('Not found');
       return;
     }
-    // Never serve the runtime leaderboard data file or dotfiles.
-    if (rel.startsWith('/data/') || rel.startsWith('/.git') || rel.includes('..')) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    const file = normalize(join(root, pub.file));
+    if (file !== root && !file.startsWith(root + sep)) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
       res.end('Not found');
       return;
     }
     const info = await stat(file);
     if (!info.isFile()) throw Object.assign(new Error('not found'), { code: 'ENOENT' });
     const body = await readFile(file);
-    res.writeHead(200, {
-      'content-type': types[extname(file).toLowerCase()] || 'application/octet-stream',
+    const ext = extname(file).toLowerCase();
+    const headers = {
+      ...SECURITY_HEADERS,
+      'content-type': types[ext] || 'application/octet-stream',
       'content-length': body.length,
-      'cache-control': rel === '/index.html' ? 'no-cache' : 'public, max-age=3600',
-      'x-content-type-options': 'nosniff',
-    });
+      'cache-control': ext === '.html' || QA_MODE ? 'no-store' : 'public, max-age=3600',
+    };
+    if (ext === '.html') {
+      headers['content-security-policy'] = CSP;
+      headers['x-robots-tag'] = 'noindex, nofollow';
+    }
+    res.writeHead(200, headers);
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch (e) {
-    res.writeHead(e.code === 'ENOENT' ? 404 : 500, { 'content-type': 'text/plain; charset=utf-8' });
+    res.writeHead(e.code === 'ENOENT' ? 404 : 500, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
     res.end(e.code === 'ENOENT' ? 'Not found' : 'Server error');
   }
 });
@@ -372,4 +466,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, host, () => {
   console.log(`霓虹夜跑 · Midnight Melody running at http://${host}:${port}/`);
   console.log(`共享排行榜 API: http://${host}:${port}/api/health · 数据: ${dataFile}`);
+  if (QA_MODE) console.log('⚠ QA_MODE enabled: /qa.html, /mod/*, dev bundles are exposed for test servers only.');
 });

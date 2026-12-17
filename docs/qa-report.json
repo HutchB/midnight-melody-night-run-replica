@@ -153,7 +153,7 @@
     {
       "name": "run saved races>=1 and balance>0",
       "pass": true,
-      "detail": "races=1 balance=3"
+      "detail": "races=1 balance=2"
     },
     {
       "name": "stats page",
@@ -180,6 +180,9 @@
   "requests": [
     "/",
     "/api/scores",
+    "/assets/app.0bca4a0a6e.css",
+    "/assets/app.8c33c66e92.js",
+    "/assets/avatar-melody.webp",
     "/assets/betta-DsOaQlMK.png",
     "/assets/blue-rose-CBKbfkJM.glb",
     "/assets/deck-icons-CXhHO2YB.webp",
@@ -189,7 +192,6 @@
     "/assets/hk-transit-D58iSbyo.png",
     "/assets/hk-windows-2d95j4Kb.webp",
     "/assets/index-C9I0bkVi.css",
-    "/assets/index-Dee0T0XJ.v2.js",
     "/assets/jade-dumpling-DoiR7NrL.glb",
     "/assets/jade-icon-hHxqk_mC.webp",
     "/assets/jiaozi-DSlwE_bg.png",
@@ -207,17 +209,6 @@
     "/assets/street-cast-CjJ8Ov_R.png",
     "/assets/title-CVcMYkEd.png",
     "/assets/treasures-Dtt02Rd7.webp",
-    "/assets/wing-icon-TDUlIP3o.webp",
-    "/mod/assets/avatar-melody.webp",
-    "/mod/audio.js",
-    "/mod/content.js",
-    "/mod/fx.js",
-    "/mod/gameplay.js",
-    "/mod/main.css",
-    "/mod/main.js",
-    "/mod/online.js",
-    "/mod/store.js",
-    "/mod/themes.js",
-    "/mod/ui.js"
+    "/assets/wing-icon-TDUlIP3o.webp"
   ]
 }

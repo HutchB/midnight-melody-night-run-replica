@@ -118,24 +118,30 @@ v2.1 在“逐字节复刻的黄金运行时”之上做加法：**原始 29 个
 
 ```
 mirror/assets/index-Dee0T0XJ.js        # 原始黄金包，永不修改
-        │ scripts/runtime-build.mjs（追加 250 字节桥接，可 --check 验证 sha256）
-        ▼
-assets/index-Dee0T0XJ.v2.js            # 运行时入口：只多出 window.__MM 桥接
+        ├─ scripts/runtime-build.mjs（追加 250 字节桥接，可 --check 验证 sha256）
+        │        ▼
+        │  assets/index-Dee0T0XJ.v2.js # 开发/QA 入口：window.__MM 桥接（生产不加载且 404）
         │
-        ├─ mod/main.js                 # 启动、依赖装配、hooks
-        │   ├─ mod/content.js          # 10 角色 / 10 滑板 / 10 飞行器 / 4 彩蛋 / 4 主题
-        │   ├─ mod/store.js            # meta v3、装备所有权、本地回退、离线补交队列
-        │   ├─ mod/online.js           # /api 客户端（全服榜/周榜/我的记录/起名/提交）
-        │   ├─ mod/audio.js            # 10 套角色音色 + 原 SFX duck + 彩蛋和弦
-        │   ├─ mod/themes.js           # 4 套环境参数（雾/曝光/Bloom/灯光）
-        │   ├─ mod/gameplay.js         # 懒加载 rig、被动叠加、双击滑板、彩蛋、结算钩子
-        │   ├─ mod/fx.js               # 2D 覆盖层：10 种拖尾、4 种彩蛋、暴雨/烟花/孔明灯
-        │   └─ mod/ui.js               # 角色 / 装备 / 主题 / 全服榜面板、Toast、结算注记
-        └─ mod/main.css
-server.mjs                             # 静态服务器 + 共享排行榜 API + data/leaderboard.json
+        └─ scripts/build-secure.mjs（esbuild 合并 + 扩展混淆 + 私有桥接变量 + 哈希 + SRI）
+                 ▼
+           assets/app.<hash>.js + app.<hash>.css   # 生产入口（index.html 只引用这两个哈希资源）
+                 │
+                 ├─ mod/app.js         # bootMod(mm, {debug}) 启动、依赖装配、hooks（无顶层自执行）
+                 ├─ mod/main.js        # 仅 qa.html 使用的开发入口（debug:true → window.__MOD）
+                 │   ├─ mod/content.js # 10 角色 / 10 滑板 / 10 飞行器 / 4 彩蛋 / 4 主题
+                 │   ├─ mod/store.js   # meta v3、装备所有权、本地回退、离线补交队列
+                 │   ├─ mod/online.js  # /api 客户端（全服榜/周榜/我的记录/起名/提交）
+                 │   ├─ mod/audio.js   # 10 套角色音色 + 原 SFX duck + 彩蛋和弦
+                 │   ├─ mod/themes.js  # 4 套环境参数（雾/曝光/Bloom/灯光）
+                 │   ├─ mod/gameplay.js# 懒加载 rig、被动叠加、双击滑板、彩蛋、结算钩子
+                 │   ├─ mod/fx.js      # 2D 覆盖层：10 种拖尾、4 种彩蛋、暴雨/烟花/孔明灯
+                 │   └─ mod/ui.js      # 角色 / 装备 / 主题 / 全服榜面板、Toast、结算注记
+                 └─ mod/main.css       # 经 esbuild 压缩为 app.<hash>.css
+server.mjs                             # 白名单静态服务器 + CSP/安全头 + 共享排行榜 API + 限流
+qa.html                                # 开发/QA 页面（仅 MM_QA=1 提供）
 ```
 
-桥接只暴露只读引用与少量类/常量：`window.__MM = { run, profile, view, sound, ui, display, Rig, GLTFLoader, HeroScale, clamp, lerp, damp, smooth }`。核心行为仅通过覆盖实例方法挂钩（`ui.equip`、`hero.change`、`run.cue`、`run.reset`、`run.fly`、`profile.finish`），不改 bundle 内逻辑；任何扩展错误只影响 mod 层。
+桥接在开发模式暴露只读引用与少量类/常量：`window.__MM = { run, profile, view, sound, ui, display, Rig, GLTFLoader, HeroScale, clamp, lerp, damp, smooth }`。生产构建中不再使用 `window.__MM`，而是把同一组引用放进构建时随机命名的私有常量（`const __mmBridge_<hex> = Object.freeze({...})`），与扩展 IIFE 一起并入合并包；`window.__MOD` 仅 `debug:true` 时挂载，生产不存在。核心行为仅通过覆盖实例方法挂钩（`ui.equip`、`hero.change`、`run.cue`、`run.reset`、`run.fly`、`profile.finish`），不改 bundle 内逻辑；任何扩展错误只影响 mod 层。详细安全边界见 README「防逆向与安全加固」。
 
 ## 6. 技术实现、建模方式与“真正的新角色”需要什么
 
@@ -163,12 +169,18 @@ server.mjs                             # 静态服务器 + 共享排行榜 API +
 ## 7. 构建与验证
 
 ```bash
-npm start                   # 自动重建 v2 bridge，启动 http://127.0.0.1:4173/
-npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 29 个扩展文件
-npm run qa                  # 原版 35 项回归（v2.1 开启下）
-npm run qa:v21              # v2.1 功能 50 项检查（含隔离服务器、双玩家共享榜）
+npm start                   # 自动重建开发用 v2 bridge，启动生产入口 http://127.0.0.1:4173/
+npm run verify              # 基线 59 文件 + 黄金资产 29/29 + bridge 确定性 + 30 个扩展文件 + 安全构建校验
+npm run build:secure        # 修改 mod/* 后重建合并混淆的安全包（需 npm install）
+npm run package:public      # 生成 dist/ 纯部署目录
+npm run qa                  # 原版 35 项回归（生产入口）
+npm run qa:prod             # 生产安全与功能 48 项（CSP/封禁路径/限流/无调试全局/UI/共享榜）
+npm run qa:v21              # v2.1 功能 50 项检查（MM_QA=1 + /qa.html 隔离服务器、双玩家共享榜）
+npm run qa:mobile           # 移动端 390×844 截图走查（MM_QA=1 隔离服务器）
 npm run build:characters    # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
 ```
+
+> 开发/QA 服务器：`MM_QA=1 npm start`，然后访问 `http://127.0.0.1:4173/qa.html`；默认不设 `MM_QA` 时 `/qa.html`、`/mod/*` 与两个开发 bundle 全部返回 404。
 
 ## 8. 边界与下一步
 

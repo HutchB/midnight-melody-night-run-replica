@@ -44,8 +44,15 @@ const html = await readFile(join(root, 'index.html'), 'utf8');
 if (/cdn-cgi|challenge-platform/.test(html)) failures.push('index.html still contains a Cloudflare script');
 if (!html.includes('name="robots" content="noindex,nofollow"')) failures.push('index.html is missing noindex');
 if (html.includes('src="http') || html.includes('href="http')) failures.push('index.html loads a remote resource');
-for (const needle of ['./assets/index-Dee0T0XJ.v2.js', './mod/main.js', './mod/main.css']) {
-  if (!html.includes(needle)) failures.push(`index.html does not load ${needle}`);
+// QA-only dev page must exist for the isolated QA server, using readable modules.
+try {
+  const qaHtml = await readFile(join(root, 'qa.html'), 'utf8');
+  for (const needle of ['./assets/index-Dee0T0XJ.v2.js', './mod/main.js', './mod/main.css']) {
+    if (!qaHtml.includes(needle)) failures.push(`qa.html does not load ${needle}`);
+  }
+  if (html.includes('mm-qa-page')) failures.push('production index.html must not be the QA page');
+} catch {
+  failures.push('qa.html missing');
 }
 
 const refs = [...html.matchAll(/(?:src|href)="\.\/((?:assets|mod)\/[^"]+)"/g)].map((m) => m[1]);
@@ -61,6 +68,50 @@ for (const rel of new Set(refs)) {
 const runtime = await checkRuntime();
 if (!runtime.ok) failures.push(`v2 runtime bridge is stale: ${runtime.reason || runtime.actualSha}`);
 
+// Secure production build: manifest, hashed outputs, freshness, SRI refs, no dev leaks.
+let secureInfo = 'missing';
+try {
+  const secure = JSON.parse(await readFile(join(root, 'build/secure-manifest.json'), 'utf8'));
+  const out = secure.outputs || {};
+  let outputsOk = true;
+  for (const key of ['js', 'css']) {
+    const info = out[key];
+    if (!info) { failures.push(`secure manifest missing ${key} output`); outputsOk = false; continue; }
+    try {
+      const buf = await readFile(join(root, 'assets', info.file));
+      if (buf.length !== info.bytes || sha(buf) !== info.sha256) {
+        failures.push(`secure ${key} output hash mismatch: ${info.file}`);
+        outputsOk = false;
+      }
+    } catch {
+      failures.push(`secure ${key} output missing: ${info.file}`);
+      outputsOk = false;
+    }
+  }
+  for (const [rel, expected] of Object.entries(secure.inputs || {})) {
+    try {
+      const buf = await readFile(join(root, rel));
+      if (sha(buf) !== expected) {
+        failures.push(`secure build stale: ${rel} changed; run npm run build:secure`);
+        outputsOk = false;
+      }
+    } catch {
+      failures.push(`secure build input missing: ${rel}`);
+      outputsOk = false;
+    }
+  }
+  if (out.js && !html.includes(`./assets/${out.js.file}`)) { failures.push('index.html does not load secure app js'); outputsOk = false; }
+  if (out.css && !html.includes(`./assets/${out.css.file}`)) { failures.push('index.html does not load secure app css'); outputsOk = false; }
+  if (html.includes('index-Dee0T0XJ')) { failures.push('index.html references a readable dev bundle'); outputsOk = false; }
+  if (html.includes('./mod/')) { failures.push('index.html references readable mod sources'); outputsOk = false; }
+  if (html.includes('integrity="sha384-')) {
+    // good — SRI present
+  } else { failures.push('index.html is missing SRI integrity attributes'); outputsOk = false; }
+  secureInfo = outputsOk && out.js ? `OK (${out.js.file}, ${out.js.bytes} bytes)` : 'FAILED';
+} catch {
+  failures.push('build/secure-manifest.json missing; run npm run build:secure');
+}
+
 const extraChars = ['moonwing', 'wonton', 'chacha', 'redvan', 'star', 'eggtart', 'dingding', 'tongsu', 'nightingale'];
 const v2Required = [
   'mod/content.js',
@@ -71,10 +122,11 @@ const v2Required = [
   'mod/gameplay.js',
   'mod/fx.js',
   'mod/ui.js',
+  'mod/app.js',
   'mod/main.js',
   'mod/main.css',
-  'mod/assets/avatar-melody.webp',
-  ...extraChars.map((id) => `mod/assets/avatar-${id}.webp`),
+  'assets/avatar-melody.webp',
+  ...extraChars.map((id) => `assets/avatar-${id}.webp`),
   ...extraChars.map((id) => `assets/char-${id}.glb`),
 ];
 for (const rel of v2Required) {
@@ -90,6 +142,7 @@ console.log(`baseline manifest files : ${checked}/${manifest.files.length}`);
 console.log(`golden asset parity     : ${assets.length}/${assets.length}`);
 console.log(`v2 runtime bridge       : ${runtime.ok ? 'OK' : 'STALE'} (${runtime.bytes || 0} bytes, sha256 ${String(runtime.expectedSha || '').slice(0, 12)}…)`);
 console.log(`v2 modules + assets     : ${v2Required.length}/${v2Required.length}`);
+console.log(`secure production build : ${secureInfo}`);
 console.log(`index.html local refs   : ${new Set(refs).size}`);
 if (failures.length) {
   console.error('\nFAILED:');

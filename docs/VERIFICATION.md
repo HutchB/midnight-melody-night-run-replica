@@ -256,3 +256,60 @@ npm run qa          # 原版 35 项回归
 npm run qa:v21      # v2.1 50 项验收（自动启停 4188 测试服务与临时数据目录）
 python tools/v21-mobile.py   # 可选：移动端截图
 ```
+
+---
+
+## 9. 安全加固与防逆向验收（2026-12-17）
+
+### 9.1 构建拆分与完整性
+
+- `mod/app.js` 导出 `bootMod(mm, { debug })`，不再顶层自执行；`mod/main.js` 为唯一开发入口（`qa.html` 使用，debug 时挂载 `window.__MOD`）。
+- `scripts/build-secure.mjs`：esbuild 0.28.2 将 `mod/app.js` 及依赖打包为 IIFE 并压缩，再经 javascript-obfuscator 5.12.1 混淆（hex 标识符、字符串数组 base64、自防护、禁用 console 输出、无 sourcemap），与未改动的黄金包合并为单个 ES Module；桥接引用改存构建时随机命名的私有常量（不再有 `window.__MM`），生产不挂载 `window.__MOD`。
+- 产物：`assets/app.<sha256前10位>.js` + `assets/app.<hash>.css`（当前为 `app.8c33c66e92.js`，628,063 字节；`app.0bca4a0a6e.css`，31,034 字节），文件名带内容哈希；`index.html` 的 `MM-SECURE` 块带 `integrity="sha384-…"` SRI；`build/secure-manifest.json` 记录产物哈希、全部输入哈希与工具版本；`verify` 会检测源码变更后的构建过期与产物篡改。
+- 角色头像从 `mod/assets/` 移到公开静态目录 `assets/avatar-*.webp`，避免生产页面请求被白名单拦截的 `/mod/` 路径；`scripts/build-characters.py` 与 `verify.mjs` 已同步。`mod/assets/` 移除。
+
+`npm run verify`（当前）：
+
+```
+baseline manifest files : 59/59
+golden asset parity     : 29/29
+v2 runtime bridge       : OK (437770 bytes, sha256 16f7db3d8db8…)
+v2 modules + assets     : 30/30
+secure production build : OK (app.8c33c66e92.js, 628063 bytes)
+index.html local refs   : 13
+
+OK — golden replica intact, v2 bridge deterministic and extension layer complete.
+```
+
+### 9.2 服务端加固
+
+- 静态白名单：`/`、`/index.html`、`/assets/<安全文件名>`（`js/css/png/webp/jpg/jpeg/glb/wav/woff2/svg`）；`/qa.html`、`/mod/*`、开发 bundle `index-Dee0T0XJ*.js` 仅在 `MM_QA=1` 开放。敏感路径与路径穿越（`../`、`%2e%2e`）统一 404。
+- 响应头：CSP `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`；`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`；HTML 带 `X-Robots-Tag: noindex, nofollow`。
+- API：默认同源（无 CORS 头，`OPTIONS` 404；跨域需显式 `MM_ALLOW_ORIGIN`）；按 IP 固定窗口限流（写 20 次/10 秒、读 180 次/10 秒，超限 429 + `Retry-After`）；原有字段/范围/合理性校验与 runId 幂等保留；未预期错误只回通用 500。
+
+### 9.3 自动化验收结果
+
+- 新增 `tools/prod-qa.py`（`npm run qa:prod`）：自启生产服务器（端口 4190，独立临时数据目录，不设 `MM_QA`），**48/48 通过，0 错误**（`docs/prod-qa-report.json`）：
+  - HTTP 面：首页 200、CSP 与安全头存在、SRI/哈希引用、无开发引用；25 个敏感路径（`/qa.html`、`/mod/*` 五个、`/analysis/...`、`/docs/...`、`/README.md`、`/mirror/...` 两个、`/server.mjs`、`/package.json`、`/package-lock.json`、`/manifest.json`、`/data/leaderboard.json`、`/.git/config`、`/.gitignore`、`/tools/v21-qa.py`、`/scripts/verify.mjs`、两个开发 bundle）与 3 个路径穿越全部 404；API 无通配 CORS、无配置时 `OPTIONS` 404；连续 25 次非法写请求后 20 次 400 → 5 次 429，健康检查仍 200。
+  - 真实 CSP（不绕过）：生产页面完整启动（`data-mod-ready=true`、4 个悬浮按钮、0 页面错误）；通过注入内联脚本验证被 CSP 拒绝执行。
+  - 生产运行时：`window.__MM` 与 `window.__MOD` 均为 `undefined`，无相似桥接全局；页面只加载 `app.<hash>.js` 与 CSS，无 `/mod/` 或开发 bundle 请求；角色 10 卡、红 Van 懒加载切换、装备 10 板/10 飞行器/12 道具、主题切换、起名 onboarding、向 `/api/scores` 提交并刷新显示共享榜条目、我的记录、进入跑酷 intro 全部通过；0 控制台/页面错误。
+- 回归：
+  - `python tools/qa.py`（生产入口，Playwright 测试侧开启 `bypass_csp` 以允许其内部 `wait_for_function`，CSP 本身由 `prod-qa` 单独断言）：**35/35，0 错误**，`docs/qa-report.json` 更新。
+  - `python tools/v21-qa.py`（`MM_QA=1` 隔离服务器 + `/qa.html` + 临时数据目录）：**50/50，0 错误**，`docs/v21-qa-report.json` 更新。
+  - `python tools/v21-mobile.py`（已改为自启 `MM_QA=1` 端口 4189 服务并访问 `/qa.html`）：4 个悬浮按钮可见、10 张滑板卡、角色按需加载、排行榜正常，0 页面错误。
+- 部署打包：`npm run package:public` 生成 `dist/`（当前 49 个公开资源 + `index.html` + `server.mjs` + 极简 `package.json`，88.4 MB；排除两个开发 bundle 与所有源码/文档/镜像/工具/数据）。在 `dist/` 内独立启动服务验证：`/`、安全 JS/CSS、头像、角色 GLB、engine chunk 均 200；`/mod/main.js`、`/qa.html`、`/server.mjs`、`/analysis/app.pretty.js` 均 404。
+
+### 9.4 残余风险与复跑
+
+- 客户端 JS/模型/音频必然可被下载分析；当前措施是提高逆向成本 + 收缩公开面 + 服务端校验/限流 + 纯部署产物，**不是绝对 DRM**。原版代码为满足逐字节基线保持明文；排行榜仍是匿名昵称 + 客户端上报，公网大规模使用前应增加账号/签名令牌/服务端回放校验与 HTTPS 反向代理。
+- 复跑：
+
+```bash
+npm run verify
+npm run build:secure              # 仅在修改 mod/* 后需要（需 npm install）
+npm run qa                        # 需先 npm start 保持 4173 生产服务运行
+npm run qa:prod                   # 自启 4190 生产服务 + 临时数据
+npm run qa:v21                    # 自启 4188 QA 服务 + /qa.html + 临时数据
+npm run qa:mobile                 # 自启 4189 QA 服务 + /qa.html + 临时数据
+npm run package:public            # 生成/刷新 dist/（已在 .gitignore）
+```

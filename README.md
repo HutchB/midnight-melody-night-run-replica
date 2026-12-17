@@ -22,18 +22,24 @@
 
 ```bash
 npm start
-# prestart 自动重建 v2 bridge，然后打开 http://127.0.0.1:4173/
+# prestart 自动重建开发用 v2 bridge，然后打开 http://127.0.0.1:4173/
 ```
 
-- 不需要 `npm install`（零依赖，Node 22+；本机 Node 24 已验证）。
+- 运行与 `npm run verify` **不需要 `npm install`**（服务器零依赖，Node 22+；本机 Node 24 已验证）；只有重新构建安全包时才需要 `npm install` 安装 `esbuild` / `javascript-obfuscator` 两个开发依赖。
+- 生产入口 `index.html` 只加载 `assets/app.<hash>.js` 与 `assets/app.<hash>.css`（已构建并入库）；读取 `mod/` 源码的 QA 页面 `qa.html` 只有在 `MM_QA=1` 时才可访问。
 - 自定义端口/监听地址：`PORT=8080 HOST=0.0.0.0 npm start`；排行榜数据目录：`MM_DATA_DIR=/path/to/data npm start`。
 - 必须经 HTTP 访问；直接双击 `index.html`（`file://`）会被浏览器的 ES Module CORS 策略拦截。
+- 修改 `mod/*.js` 或 `mod/main.css` 后必须运行 `npm run build:secure` 重新生成安全包，否则 `npm run verify` 会报构建过期。
 
 ```bash
-npm run verify             # 基线完整性 + 黄金资产 + bridge 确定性 + 29 个扩展文件
-npm run qa                 # 原版 35 项全流程回归（v2.1 开启下）
-npm run qa:v21             # v2.1 功能 50 项检查（含隔离服务器 + 双玩家共享榜）
-npm run build              # 仅重建 assets/index-Dee0T0XJ.v2.js
+npm run verify             # 基线完整性 + 黄金资产 + bridge 确定性 + 扩展文件 + 安全构建哈希/SRI/新鲜度
+npm run build:secure       # 生产构建：合并 + 混淆 + 哈希资源 + 更新 index.html SRI（需 npm install）
+npm run package:public     # 生成 dist/ 纯部署目录（仅 index.html、公开 assets、server.mjs）
+npm run qa                 # 原版 35 项全流程回归（生产入口，DOM 断言）
+npm run qa:prod            # 生产安全与功能验收 48 项（CSP/封禁路径/限流/无调试全局/UI/共享榜）
+npm run qa:v21             # v2.1 功能 50 项检查（MM_QA 隔离服务器 + /qa.html + 双玩家共享榜）
+npm run qa:mobile          # 移动端 390×844 截图走查（MM_QA 隔离服务器）
+npm run build              # 仅重建开发用 assets/index-Dee0T0XJ.v2.js
 npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + Pillow + numpy）
 ```
 
@@ -81,11 +87,41 @@ npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + 
 | 文件 | 处理 |
 | --- | --- |
 | `assets/` 下原始 29 个资源 | **与源站逐字节一致**；`mirror/assets/` 保留取证副本；`npm run verify` 持续校验 |
-| `assets/index-Dee0T0XJ.v2.js` | 由 `scripts/runtime-build.mjs` 从原始 `mirror/assets/index-Dee0T0XJ.js` 末尾追加 `window.__MM` 桥接生成（+250 字节，可 `--check` 复现） |
-| `mod/` | 扩展层：内容数据、存档、在线榜客户端、角色音色、主题、被动玩法、2D 粒子、UI |
-| `assets/char-*.glb`、`mod/assets/avatar-*.webp` | `scripts/build-characters.py` 从原站 GLB/头像二次加工生成的同骨架配色变体 |
-| `server.mjs` | 零依赖静态服务器 + 共享排行榜 API（`data/leaderboard.json`） |
-| `index.html` | 去 Cloudflare 注入脚本；新增 `noindex` / `replica-of` / `description`；加载 v2 bundle + `mod/main.css` + `mod/main.js` |
+| `assets/index-Dee0T0XJ.v2.js` | 由 `scripts/runtime-build.mjs` 从原始 `mirror/assets/index-Dee0T0XJ.js` 末尾追加 `window.__MM` 桥接生成（+250 字节，可 `--check` 复现）；**仅开发/QA 使用，生产不加载且被服务器禁止访问** |
+| `assets/app.<hash>.js` / `.css` | `scripts/build-secure.mjs` 生成的生产包：黄金包与扩展层合并、扩展部分混淆、无 sourcemap、无调试全局；哈希文件名 + `index.html` SRI |
+| `mod/` | 扩展层源码：内容数据、存档、在线榜客户端、角色音色、主题、被动玩法、2D 粒子、UI；生产环境不直接提供这些源码文件 |
+| `assets/char-*.glb`、`assets/avatar-*.webp` | `scripts/build-characters.py` 从原站 GLB/头像二次加工生成的同骨架配色变体 |
+| `server.mjs` | 零依赖静态服务器（白名单 + CSP/安全头 + QA 隔离）+ 共享排行榜 API（`data/leaderboard.json` + 限流） |
+| `index.html` | 生产入口：去 Cloudflare 注入脚本；新增 `noindex` / `replica-of` / `description`；只加载带 SRI 的安全哈希包 |
+| `qa.html` | 开发/QA 入口：加载 v2 bundle + 可读 `mod/main.js` + `mod/main.css`；仅 `MM_QA=1` 可访问 |
+
+## 防逆向与安全加固
+
+> **先说实话**：浏览器端 JS / WASM / 模型 / 音频最终都要被客户端执行或下载，**不存在能绝对阻止逆向的纯前端方案**。这里的加固目标是：① 大幅提高“看源码、抄结构、改数值、找隐藏接口”的成本；② 不把源码、文档、分析稿、开发 bundle、数据文件和 QA 工具暴露在公网；③ 把排行榜防作弊与密钥类保障放到服务端/部署层，而不是依赖前端。
+
+当前已落地的分层加固：
+
+1. **构建期合并 + 混淆（`scripts/build-secure.mjs`）**
+   - 生产只发布一个合并后的 ES Module：原始黄金 bundle + 内联扩展 IIFE；扩展部分用 `esbuild` 压缩后再经 `javascript-obfuscator` 混淆（十六进制标识符、字符串数组 base64、自防护、禁用 console 输出等）。
+   - 桥接对象改为构建时随机的**私有变量**（`__mmBridge_<hex>`），不再是 `window.__MM`；生产入口以 `debug:false` 启动，`window.__MOD` 不挂载。运行时验证 `window.__MM`、`window.__MOD` 均为 `undefined`。
+   - 输出无 sourcemap，文件名带内容哈希（`app.<sha256前10位>.js/css`），旧构建自动清理；`index.html` 通过 `MM-SECURE` 块引用并带 `integrity="sha384-…"` 的 SRI。
+   - 说明：黄金原版部分为保持 29 个基线资源逐字节不变而保留原始代码；被混淆的是 v2.1 扩展部分（角色/装备/排行榜/UI 逻辑）。这既满足原版对拍与可回滚，也避免把新增业务逻辑以明文源码直接送到浏览器。
+
+2. **服务端只暴露白名单（`server.mjs`）**
+   - 只允许 `/`、`/index.html` 与 `/assets/<安全文件名>`（白名单扩展名）；`/qa.html`、`/mod/*`、开发 bundle（`index-Dee0T0XJ.js`、`index-Dee0T0XJ.v2.js`）仅在 `MM_QA=1` 时开放。
+   - `mirror/`、`analysis/`、`docs/`、`README.md`、`manifest.json`、`scripts/`、`tools/`、`package*.json`、`server.mjs`、`data/`、`.git/` 等一律 404；路径穿越（`../`、`%2e%2e`）返回 404。
+   - 响应头：严格 `Content-Security-Policy`（`default-src 'self'`、`script-src 'self'`、`connect-src 'self' blob:`、`object-src 'none'`、`frame-ancestors 'none'` 等）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`，HTML 另带 `X-Robots-Tag: noindex, nofollow`。
+   - 排行榜 API：同源优先（默认不返回 CORS 头，跨域需显式 `MM_ALLOW_ORIGIN`）；按 IP 限流（写 20 次/10 秒、读 180 次/10 秒，超限 429 + `Retry-After`）；字段/长度/分数合理性校验与 runId 幂等；未预期异常只返回通用 500，不泄露堆栈；数据写入 `MM_DATA_DIR`（默认 `data/`，位于静态白名单之外）。
+
+3. **QA 与生产隔离**
+   - `qa.html` 与 `mod/` 源码只在 `MM_QA=1` 的开发/测试服务器上可用；生产启动（默认）不暴露任何调试入口。
+   - 自动化测试：`npm run qa:prod` 对新起生产服务验证封禁路径、CSP/安全头、无调试全局、内联脚本被 CSP 拦截、限流、生产 UI/角色懒加载/装备/主题/全服榜与开跑；`npm run verify` 校验安全构建产物哈希、输入新鲜度、SRI 与 `index.html` 无开发引用。
+
+4. **纯部署产物（`npm run package:public`）**
+   - 生成 `dist/`：只有 `index.html`、公开 `assets/`（排除两个开发 bundle）、`server.mjs` 和极简 `package.json`；不含源码、文档、分析、镜像、工具、脚本、构建清单或数据。`dist/` 已在 `.gitignore`。
+   - 部署建议：放在 HTTPS 反向代理后；用 `MM_DATA_DIR` 指向持久化目录；不要设 `MM_QA=1`；只有确有跨域前端时才设置 `MM_ALLOW_ORIGIN`；对公网开放前请评估排行榜账号体系/服务端回放校验等更强的防作弊措施（当前排行榜是匿名昵称 + 客户端上报，服务端只做合理性与幂等校验，不能替代账号与权威判定）。
+
+**残余风险（明确告知）**：混淆与合并只能提高逆向门槛，不能阻止有决心的人抓包、还原行为或直接改本地存档/伪造请求；原版部分代码仍为明文（为保证基线逐字节）。若需要更强保护，下一步应做：服务端权威计分/回放校验、账号与签名令牌、关键资源按需鉴权下发、WASM/原生壳等——这些都会增加部署与维护成本，且仍非绝对防护，需要你确认是否继续投入。
 
 ## 操作
 
@@ -104,15 +140,17 @@ npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + 
 
 ```
 .
-├── index.html                      # 本地入口（v2 bundle + mod 资源）
-├── server.mjs                      # 静态服务 + 全服排行榜 API + data/leaderboard.json
-├── package.json                    # start / verify / qa / qa:v21 / build / build:characters
-├── assets/                         # 原始 29 个资源（不改）+ v2 bundle + 9 个角色 GLB
-├── mirror/                         # 只读取证：原始 HTML + assets/
-├── manifest.json                   # 59 个基线取证文件的 SHA-256
-├── data/                           # 运行时排行榜数据（不入库，可删）
+├── index.html                      # 生产入口（只加载哈希安全包 app.<hash>.js/css + SRI）
+├── qa.html                         # 开发/QA 入口（v2 bundle + mod 源码；仅 MM_QA=1 可访问）
+├── server.mjs                      # 白名单静态服务 + CSP/安全头 + 全服排行榜 API + 限流
+├── package.json                    # start / build:secure / package:public / verify / qa:* / build:characters
+├── build/secure-manifest.json      # 安全构建清单：产物哈希、输入哈希、工具版本
+├── assets/                         # 原始 29 个资源（不改）+ 9 个角色 GLB + 10 头像 + 安全哈希包 + 开发 bundle
+├── mirror/                         # 只读取证：原始 HTML + assets/（生产 404）
+├── manifest.json                   # 59 个基线取证文件的 SHA-256（生产 404）
+├── data/                           # 运行时排行榜数据（不入库，可删，生产 404）
 ├── mod/
-│   ├── main.js / main.css          # 扩展启动与样式
+│   ├── app.js / main.js / main.css # 扩展入口（bootMod）/ 开发入口 / 样式源
 │   ├── content.js                  # 10 角色 / 10 滑板 / 10 飞行器 / 4 彩蛋 / 4 主题
 │   ├── store.js                    # meta v3、装备所有权、本地回退记录、离线队列
 │   ├── online.js                   # 共享排行榜 API 客户端
@@ -120,26 +158,27 @@ npm run build:characters   # 重建 9 个配色 GLB 与 10 张头像（Python + 
 │   ├── themes.js                   # 4 套环境参数
 │   ├── gameplay.js                 # 懒加载 rig、被动叠加、双击滑板、彩蛋、结算
 │   ├── fx.js                       # 2D 覆盖层：拖尾、4 彩蛋投影、暴雨/烟花/孔明灯
-│   ├── ui.js                       # 角色 / 装备 / 主题 / 全服榜 / 结算注记
-│   └── assets/avatar-*.webp        # 10 张角色头像
-├── analysis/                       # 展开后的 bundle、CSS、角色调色预览
+│   └── ui.js                       # 角色 / 装备 / 主题 / 全服榜 / 结算注记
+├── analysis/                       # 展开后的 bundle、CSS、角色调色预览（生产 404）
 ├── docs/
 │   ├── REVERSE_ENGINEERING.md      # 原版逆向分析
 │   ├── V2_EXTENSION.md             # v2.1 内容、数值、共享榜 API、建模与素材需求
-│   ├── VERIFICATION.md             # 验收记录
+│   ├── VERIFICATION.md             # 验收记录（含 §9 安全加固验收）
 │   ├── qa-report.json              # 原版 35 项回归结果
-│   └── v21-qa-report.json          # v2.1 50 项检查结果
-├── scripts/                        # runtime-build / build-characters / verify / make-manifest
-├── screenshots/                    # 原版、v2、v2.1 截图
-└── tools/                          # Playwright 走查脚本（qa.py、v21-qa.py、v21-smoke.py 等）
+│   ├── v21-qa-report.json          # v2.1 50 项检查结果
+│   └── prod-qa-report.json         # 生产安全与功能 48 项结果
+├── scripts/                        # runtime-build / build-secure / package-public / build-characters / verify / make-manifest
+├── screenshots/                    # 原版、v2、v2.1、生产验收截图
+└── tools/                          # Playwright 走查脚本（qa.py、prod-qa.py、v21-qa.py、v21-mobile.py 等）
 ```
 
 ## 验证结论（摘要）
 
-- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展文件 29/29、本地引用 14 条全部通过。
-- `npm run qa`：原版 **35/35** 回归通过（v2.1 开启下），0 控制台错误、0 页面异常、0 外联。
-- `npm run qa:v21`：v2.1 **50/50** 通过：10 角色渲染与 9 个新 GLB 全部加载绑定、10 滑板/10 飞行器购买装备与余额、道具页 12 项、全部被动与叠加数值、午夜黑膠开局护盾、彩蛋拾取、双击滑板、隔离服务器双玩家全服榜/本周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
-- 全服榜测试使用独立测试端口与临时数据目录，不影响正式 `data/leaderboard.json`。
+- `npm run verify`：基线 59/59、黄金资产 29/29、v2 bridge 确定性 OK、扩展模块+资源 30/30、安全构建（哈希/SRI/输入新鲜度）OK、本地引用 13 条全部通过。
+- `npm run qa`：原版 **35/35** 回归通过（生产入口、v2.1 开启下），0 控制台错误、0 页面异常、0 外联。
+- `npm run qa:prod`：生产 **48/48** 通过：真实 CSP 下安全包完整启动、注入内联脚本被拦截、`window.__MM/__MOD` 不存在、25 个敏感路径与 3 个穿越请求全部 404、安全头与 SRI、写接口限流 429、生产 UI/角色懒加载/装备/主题/全服榜/开跑正常、0 错误。
+- `npm run qa:v21`：v2.1 **50/50** 通过（`MM_QA=1` 隔离服务器 + `/qa.html`）：10 角色渲染与 9 个新 GLB 全部加载绑定、10 滑板/10 飞行器购买装备与余额、道具页 12 项、全部被动与叠加数值、午夜黑膠开局护盾、彩蛋拾取、双击滑板、双玩家全服榜/本周榜/我的记录/角色杯/起名改名、API 校验、0 错误。
+- 全服榜与生产验收均使用独立测试端口与临时数据目录，不影响正式 `data/leaderboard.json`。
 
 详细记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)、[docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md)、[docs/V2_EXTENSION.md](docs/V2_EXTENSION.md)。
 

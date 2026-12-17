@@ -14,6 +14,14 @@
     "manifest": "node scripts/make-manifest.mjs",
     "qa": "python tools/qa.py",
     "qa:v2": "python tools/v21-qa.py",
-    "qa:v21": "python tools/v21-qa.py"
+    "qa:v21": "python tools/v21-qa.py",
+    "build:secure": "node scripts/build-secure.mjs",
+    "package:public": "node scripts/package-public.mjs",
+    "qa:prod": "python tools/prod-qa.py",
+    "qa:mobile": "python tools/v21-mobile.py"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "javascript-obfuscator": "^5.12.1"
   }
 }

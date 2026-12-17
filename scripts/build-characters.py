@@ -1,7 +1,7 @@
 """Builds palette-variant character GLBs and portraits for the v2 roster.
 
 Inputs are the untouched golden GLBs in mirror/assets/. Outputs are written to
-assets/char-*.glb and mod/assets/avatar-*.webp. No external services needed.
+assets/char-*.glb and assets/avatar-*.webp. No external services needed.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "mirror" / "assets"
 OUT_ASSETS = ROOT / "assets"
-OUT_MOD_ASSETS = ROOT / "mod" / "assets"
+OUT_MOD_ASSETS = ROOT / "assets"
 PREVIEW = ROOT / "analysis" / "char-previews"
 
 
@@ -253,9 +253,9 @@ def main():
     half = sheet.width // 2
     OUT_MOD_ASSETS.mkdir(parents=True, exist_ok=True)
     sheet.crop((half, 0, sheet.width, sheet.height)).resize((432, 432), Image.Resampling.LANCZOS).save(
-        OUT_MOD_ASSETS / "avatar-melody.webp", "WEBP", quality=88
+        (ROOT / "assets" / "avatar-melody.webp"), "WEBP", quality=88
     )
-    print("built mod/assets/avatar-melody.webp")
+    print("built assets/avatar-melody.webp")
     print("done")
 
 

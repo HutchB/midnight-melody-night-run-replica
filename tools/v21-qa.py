@@ -3,6 +3,7 @@ from playwright.async_api import async_playwright
 
 PORT = 4188
 URL = f'http://127.0.0.1:{PORT}/'
+PAGE_URL = f'http://127.0.0.1:{PORT}/qa.html'
 OUT = 'screenshots/v21'
 DATA_DIR = os.path.abspath('tools/_tmp/v21-board')
 report = {'checks': [], 'errors': [], 'requests': []}
@@ -18,7 +19,7 @@ async def shot(page, name):
 
 
 async def wait_ready(page, timeout=90000):
-    await page.goto(URL, wait_until='networkidle', timeout=120000)
+    await page.goto(PAGE_URL, wait_until='networkidle', timeout=120000)
     await page.wait_for_function("!document.getElementById('boot') && document.documentElement.dataset.modReady==='true'", timeout=timeout)
     await page.wait_for_timeout(400)
 
@@ -39,7 +40,7 @@ def api(path, method='GET', body=None):
 async def main():
     os.makedirs(OUT, exist_ok=True)
     shutil.rmtree(DATA_DIR, ignore_errors=True)
-    env = dict(os.environ, PORT=str(PORT), MM_DATA_DIR=DATA_DIR, HOST='127.0.0.1')
+    env = dict(os.environ, PORT=str(PORT), MM_DATA_DIR=DATA_DIR, HOST='127.0.0.1', MM_QA='1')
     server = subprocess.Popen(['node', 'server.mjs'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
         for _ in range(50):
@@ -69,7 +70,7 @@ async def main():
             )
 
             # ── Player A ─────────────────────────────────────────────────────
-            ctxA = await browser.new_context(viewport={'width': 1440, 'height': 900})
+            ctxA = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True)
             pageA = await ctxA.new_page()
             pageA.on('console', lambda m: report['errors'].append('[A] ' + m.text) if m.type == 'error' else None)
             pageA.on('pageerror', lambda e: report['errors'].append('[A] PAGEERR ' + str(e)))
@@ -275,7 +276,7 @@ async def main():
             await shot(pageA, '08-leaderboard-playerA')
 
             # ── Player B (separate browser context = separate person) ────────
-            ctxB = await browser.new_context(viewport={'width': 1440, 'height': 900})
+            ctxB = await browser.new_context(viewport={'width': 1440, 'height': 900}, bypass_csp=True)
             pageB = await ctxB.new_page()
             await pageB.bring_to_front()
             pageB.on('console', lambda m: report['errors'].append('[B] ' + m.text) if m.type == 'error' else None)

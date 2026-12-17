@@ -33,7 +33,9 @@ async def main():
             args=['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist',
                   '--autoplay-policy=no-user-gesture-required'],
         )
-        ctx = await browser.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True)
+        # bypass_csp only lets Playwright's own wait_for_function evaluate in-page;
+        # the production CSP itself is asserted separately in tools/prod-qa.py.
+        ctx = await browser.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True, bypass_csp=True)
         page = await ctx.new_page()
         page.on('console', lambda m: report['errors'].append(m.text) if m.type == 'error' else None)
         page.on('pageerror', lambda e: report['errors'].append('PAGEERR ' + str(e)))
