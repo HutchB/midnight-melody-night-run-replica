@@ -589,3 +589,7 @@ npm run verify
 | `npm run qa:prod` | 53/53 | 生产 CSP/SRI/封禁/限流/UI 回归 |
 | `npm run verify` | OK | `app.9ddbbb9e58.js`（839,736 字节）+ `app.7979d52bbd.css`（68,016 字节），资源 130/130，基线 59/59，黄金 29/29 |
 - 报告：`docs/v29-qa-report.json`；截图：`screenshots/v29/01-invite-banner-mobile.png`、`02-quick-accepted.png`、`03-restored-room-mobile.png`。
+
+### 18.3 公网部署（v2.9 随机匹配广播与房间恢复，version 13）
+- 从提交 `b428e13` 快照重新打包（150 文件 / 107,627,487 字节解包，包体 75,411,694 字节），部署 `deploymentId 2133603766259924992`（version 13）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- 线上验证：`/` 200 引用 `assets/app.9ddbbb9e58.js`（839,736 字节）与 `assets/app.7979d52bbd.css`（68,016 字节），JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/quick` 创建广播邀请 200，`POST /api/pk/invite/accept` 接受进入 ready 房间 200，`GET /api/pk/current` 返回 `inRoom:true` 与房间码，`POST /api/pk/leave` 200；`/api/pk/invites` 与 `/api/pk/current` 非法参数 400；封禁路径 `/qa.html`、`/mod/app.js`、`/server.mjs` 均 404。
