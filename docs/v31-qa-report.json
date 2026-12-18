@@ -1,0 +1,85 @@
+{
+  "checks": [
+    {
+      "name": "server boots for HQ live/danmaku tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "API room is ready for danmaku guards",
+      "pass": true,
+      "detail": "{'st': 200, 'st2': 200, 'code': '7QHXH'}"
+    },
+    {
+      "name": "API progress puts test room into racing status",
+      "pass": true,
+      "detail": "racing"
+    },
+    {
+      "name": "danmaku rejects self/empty/non-member sends",
+      "pass": true,
+      "detail": "{'self': {'ok': False, 'error': 'cannot send danmaku to self'}, 'empty': {'ok': False, 'error': '弹幕不能为空'}, 'bad': {'ok': False, 'error': 'not a member'}}"
+    },
+    {
+      "name": "broadcaster captures game mix audio + native canvas video",
+      "pass": true,
+      "detail": "{'remoteAudio': 1, 'remoteVideo': 1, 'vw': 1724, 'vh': 1073, 'muted': True, 'statsText': 'WebRTC 直连 · 1724×1073 · 音效同步', 'host': {'audio': 1, 'video': 1, 'ctx': 'running', 'dest': True, 'peers': 1, 'fn': 'function', 'direct': 1, 'err': ''}}"
+    },
+    {
+      "name": "viewer receives synchronized audio + video tracks",
+      "pass": true,
+      "detail": "{'remoteAudio': 1, 'remoteVideo': 1, 'vw': 1724, 'vh': 1073, 'muted': True, 'statsText': 'WebRTC 直连 · 1724×1073 · 音效同步', 'host': {'audio': 1, 'video': 1, 'ctx': 'running', 'dest': True, 'peers': 1, 'fn': 'function', 'direct': 1, 'err': ''}}"
+    },
+    {
+      "name": "RTC stage renders native-resolution video",
+      "pass": true,
+      "detail": "{'remoteAudio': 1, 'remoteVideo': 1, 'vw': 1724, 'vh': 1073, 'muted': True, 'statsText': 'WebRTC 直连 · 1724×1073 · 音效同步', 'host': {'audio': 1, 'video': 1, 'ctx': 'running', 'dest': True, 'peers': 1, 'fn': 'function', 'direct': 1, 'err': ''}}"
+    },
+    {
+      "name": "live header shows realtime quality state",
+      "pass": true,
+      "detail": "WebRTC 直连 · 1724×1073 · 音效同步"
+    },
+    {
+      "name": "viewer can opt into synchronized live audio",
+      "pass": true,
+      "detail": "{'before': True, 'after': {'muted': False, 'label': '🔊 直播声音', 'pressed': 'true'}}"
+    },
+    {
+      "name": "watched racer receives spectator danmaku at top",
+      "pass": true,
+      "detail": "{'text': '车手MWB6\\n高清直播稳住了!', 'hidden': False, 'pe': 'none', 'z': '70'}"
+    },
+    {
+      "name": "watched player danmaku overlay never captures input",
+      "pass": true,
+      "detail": "{'text': '车手MWB6\\n高清直播稳住了!', 'hidden': False, 'pe': 'none', 'z': '70'}"
+    },
+    {
+      "name": "spectator live view renders the same danmaku",
+      "pass": true,
+      "detail": "车手MWB6\n高清直播稳住了!"
+    },
+    {
+      "name": "danmaku send cooldown is surfaced inline",
+      "pass": true,
+      "detail": "{'sent': False, 'err': '发送太快，1.4 秒后再发'}"
+    },
+    {
+      "name": "danmaku can be cleared with target/live transitions",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "WebRTC stats are surfaced in live UI",
+      "pass": true,
+      "detail": "{'text': 'WebRTC 直连 · 1724×1073 · 1fps · 5959kbps · 音效同步', 'pk': {'mode': 'watch', 'live': True, 'audio': True, 'fps': 1, 'w': 1724, 'h': 1073, 'videoKbps': 5959, 'audioKbps': 1, 'at': 1797613525950}}"
+    }
+  ],
+  "errors": [],
+  "summary": {
+    "passed": 15,
+    "total": 15,
+    "errors": 0
+  }
+}

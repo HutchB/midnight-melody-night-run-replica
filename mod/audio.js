@@ -31,9 +31,12 @@ export class ModAudio {
     this.lastCoinAt = 0;
     this.duckAppliedAt = 0;
     this._voicePool = new Map();
+    this._voiceSources = new Map();
     this._voiceEl = null;
     this._lastVoiceKey = '';
     this._lastVoiceAt = 0;
+    this._liveDest = null;
+    this._voiceBus = null;
     this._unlock = this.unlock.bind(this);
     window.addEventListener('pointerdown', this._unlock, { capture: true, passive: true });
     window.addEventListener('keydown', this._unlock, { capture: true, passive: true });
@@ -48,6 +51,7 @@ export class ModAudio {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.62;
       const comp = this.ctx.createDynamicsCompressor();
+      this.compressor = comp;
       comp.threshold.value = -14;
       comp.knee.value = 12;
       comp.ratio.value = 3;
@@ -175,6 +179,67 @@ export class ModAudio {
     return midi(n + (opts.octave || 0));
   }
 
+  // v2.10 live broadcast capture: expose the game mix (original effects/music
+  // + mod sounds + character voice lines) as a WebRTC audio track.
+  liveAudioStream() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!this.compressor) return null;
+    if (!this._liveDest) {
+      try {
+        this._liveDest = ctx.createMediaStreamDestination();
+        this.compressor.connect(this._liveDest);
+        if (this._voiceBus) this._voiceBus.connect(this._liveDest);
+        // The golden engine exposes mixer.master (GainNode); tapping it keeps
+        // music/effects synchronized with the broadcaster's local playback.
+        const mixer = this.mm?.sound?.mixer;
+        if (mixer?.master && !mixer.master.__mmLiveTap) {
+          mixer.master.connect(this._liveDest);
+          mixer.master.__mmLiveTap = true;
+        }
+      } catch (err) {
+        console.warn('[mod audio] live tap failed', err);
+        return null;
+      }
+    }
+    const mixer = this.mm?.sound?.mixer;
+    if (mixer?.master && !mixer.master.__mmLiveTap) {
+      try {
+        mixer.master.connect(this._liveDest);
+        mixer.master.__mmLiveTap = true;
+      } catch {
+        /* ignore */
+      }
+    }
+    return this._liveDest.stream;
+  }
+
+  // Route character voice MP3s through WebAudio so spectators hear them while
+  // the local player keeps normal speaker playback.
+  routeVoiceElement(el) {
+    const ctx = this.ensureCtx();
+    if (!ctx || !el?.src) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    try {
+      let bus = this._voiceBus;
+      if (!bus) {
+        bus = this._voiceBus = ctx.createGain();
+        bus.gain.value = 1;
+        bus.connect(ctx.destination);
+        if (this._liveDest) bus.connect(this._liveDest);
+      }
+      let src = this._voiceSources.get(el);
+      if (!src) {
+        src = ctx.createMediaElementSource(el);
+        this._voiceSources.set(el, src);
+        src.connect(bus);
+      }
+    } catch {
+      /* autoplay/CORS limitations: local voice still plays via el.volume */
+    }
+  }
+
   // Character voice lines (standard Mandarin neural-voice MP3 assets) --------
   // `event` is start / finish / board / egg / poke; returns { char, event, line, el }.
   voice(event, { force = false, characterId = null } = {}) {
@@ -211,6 +276,7 @@ export class ModAudio {
     }
     const p = el.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
+    this.routeVoiceElement(el);
     this._voiceEl = el;
     return { char, event, line, el };
   }

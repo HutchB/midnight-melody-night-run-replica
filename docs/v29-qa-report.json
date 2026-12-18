@@ -8,22 +8,22 @@
     {
       "name": "first random match waits and creates broadcast invite",
       "pass": true,
-      "detail": "{'matched': False, 'online': 3, 'invite': 'qmxsexhd1sagnyg', 'code': 'H9HRS'}"
+      "detail": "{'matched': False, 'online': 3, 'invite': 'qmxsw9egvj6fr4r', 'code': 'U3KJ3'}"
     },
     {
       "name": "online player long-poll wakes immediately with broadcast invite",
       "pass": true,
-      "detail": "{'dt': 0.37, 'invites': [{'id': 'qmxsexhd1sagnyg', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797563556901, 'expiresAt': 1797563601901, 'online': 3}]}"
+      "detail": "{'dt': 0.36, 'invites': [{'id': 'qmxsw9egvj6fr4r', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797592666495, 'expiresAt': 1797592711495, 'online': 3}]}"
     },
     {
       "name": "broadcast invite reaches all online players",
       "pass": true,
-      "detail": "[{'id': 'qmxsexhd1sagnyg', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797563556901, 'expiresAt': 1797563601901, 'online': 3}]"
+      "detail": "[{'id': 'qmxsw9egvj6fr4r', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797592666495, 'expiresAt': 1797592711495, 'online': 3}]"
     },
     {
       "name": "initiator sees outgoing invite with online count and zero incoming",
       "pass": true,
-      "detail": "{'id': 'qmxsexhd1sagnyg', 'expiresAt': 1797563601901, 'declined': 0, 'online': 2, 'status': 'waiting'}"
+      "detail": "{'id': 'qmxsw9egvj6fr4r', 'expiresAt': 1797592711495, 'declined': 0, 'online': 2, 'status': 'waiting'}"
     },
     {
       "name": "invalid invite id rejected",
@@ -43,22 +43,22 @@
     {
       "name": "decline does not remove invite for other online players",
       "pass": true,
-      "detail": "[{'id': 'qmxsexhd1sagnyg', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797563556901, 'expiresAt': 1797563601901, 'online': 3}]"
+      "detail": "[{'id': 'qmxsw9egvj6fr4r', 'fromPlayerId': 'p-v29-host-01', 'fromName': '广播甲', 'character': 'melody', 'createdAt': 1797592666495, 'expiresAt': 1797592711495, 'online': 3}]"
     },
     {
       "name": "initiator sees declined count",
       "pass": true,
-      "detail": "{'id': 'qmxsexhd1sagnyg', 'expiresAt': 1797563601901, 'declined': 1, 'online': 2, 'status': 'waiting'}"
+      "detail": "{'id': 'qmxsw9egvj6fr4r', 'expiresAt': 1797592711495, 'declined': 1, 'online': 2, 'status': 'waiting'}"
     },
     {
       "name": "accepting invite creates ready 2-player quick room",
       "pass": true,
-      "detail": "{'status': 200, 'code': 'H9HRS'}"
+      "detail": "{'status': 200, 'code': 'U3KJ3'}"
     },
     {
       "name": "both matched players can restore current room",
       "pass": true,
-      "detail": "{'a': 'H9HRS', 'c': 'H9HRS'}"
+      "detail": "{'a': 'U3KJ3', 'c': 'U3KJ3'}"
     },
     {
       "name": "matched invite cannot be accepted twice",
@@ -78,12 +78,12 @@
     {
       "name": "quick refresh keeps same invite id and extends broadcast",
       "pass": true,
-      "detail": "{'id': 'qmxsexhhboyikez', 'refresh': 'qmxsexhhboyikez'}"
+      "detail": "{'id': 'qmxsw9eo0n6gyzv', 'refresh': 'qmxsw9eo0n6gyzv'}"
     },
     {
       "name": "refresh preserves declined list",
       "pass": true,
-      "detail": "{'id': 'qmxsexhhboyikez', 'expiresAt': 1797563602086, 'declined': 1}"
+      "detail": "{'id': 'qmxsw9eo0n6gyzv', 'expiresAt': 1797592711781, 'declined': 1}"
     },
     {
       "name": "create room rejected for player already in a room with room data",
@@ -93,7 +93,7 @@
     {
       "name": "accept while already in another room returns 409 with current room",
       "pass": true,
-      "detail": "{'status': 409, 'code': 'already_in_room', 'room': 'H9HRS'}"
+      "detail": "{'status': 409, 'code': 'already_in_room', 'room': 'U3KJ3'}"
     },
     {
       "name": "leaving quick room releases player and clears restore state",
@@ -103,7 +103,7 @@
     {
       "name": "leaving matched quick room keeps other player broadcast visible to online players",
       "pass": true,
-      "detail": "[{'id': 'qmxsexhhboyikez', 'fromPlayerId': 'p-v29-view-01', 'fromName': '在线乙', 'character': 'star', 'createdAt': 1797563557055, 'expiresAt': 1797563602086, 'online': 3}]"
+      "detail": "[{'id': 'qmxsw9eo0n6gyzv', 'fromPlayerId': 'p-v29-view-01', 'fromName': '在线乙', 'character': 'star', 'createdAt': 1797592666752, 'expiresAt': 1797592711781, 'online': 3}]"
     },
     {
       "name": "leaving/cancelling waiting quick room clears invite for others",
@@ -123,7 +123,7 @@
     {
       "name": "online player receives invite notification with inviter name and actions",
       "pass": true,
-      "detail": "QUICK MATCH · 随机匹配广播 车手Q9ZQ 邀请你参与随机匹配 PK 1v1 同图竞速 · 接受后立即进入房间；拒绝后不会再次收到这条邀请。 接受 拒绝"
+      "detail": "QUICK MATCH · 随机匹配广播 车手TKSX 邀请你参与随机匹配 PK 1v1 同图竞速 · 接受后立即进入房间；拒绝后不会再次收到这条邀请。 接受 拒绝"
     },
     {
       "name": "decline hides notification locally",
@@ -143,7 +143,7 @@
     {
       "name": "accepting invite opens PK room on invitee and readies inviter",
       "pass": true,
-      "detail": "{'quick': '33E6T', 'b': '33E6T'}"
+      "detail": "{'quick': 'K2HDZ', 'b': 'K2HDZ'}"
     },
     {
       "name": "invitee PK panel auto-opens and shows leave-room entry",
@@ -158,12 +158,12 @@
     {
       "name": "invite link joins existing friend room",
       "pass": true,
-      "detail": "{'prefill': 'HNMAH', 'code': 'HNMAH'}"
+      "detail": "{'prefill': 'YM7SJ', 'code': 'YM7SJ'}"
     },
     {
       "name": "reopening app restores joined room automatically with leave-room entry",
       "pass": true,
-      "detail": "{'code': 'HNMAH', 'btn': '离开房间'}"
+      "detail": "{'code': 'YM7SJ', 'btn': '离开房间'}"
     },
     {
       "name": "leaving restored room re-enables random match",
@@ -173,7 +173,7 @@
     {
       "name": "room creator also sees restored room after reload",
       "pass": true,
-      "detail": "HNMAH"
+      "detail": "YM7SJ"
     },
     {
       "name": "leaving restored host room closes room and returns guest to lobby",

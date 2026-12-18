@@ -1,0 +1,113 @@
+{
+  "checks": [
+    {
+      "name": "isolated server boots",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "viewer live-audio PCM tap starts on received WebRTC track",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "host stays in live PK play with moving run",
+      "pass": true,
+      "detail": "{'mode': 'play', 'distance': 241, 'rtc': {'v': 1, 'a': 1}, 'stats': {'mode': 'broadcast', 'live': True, 'audio': True, 'fps': 59, 'w': 1692, 'h': 1093, 'videoKbps': 7606, 'audioKbps': 123, 'at': 1797613258661}, 'top': '车手HKAT\\n最终效果:音画同步 ✅', 'topPe': 'none'}"
+    },
+    {
+      "name": "host broadcasts both video and audio tracks",
+      "pass": true,
+      "detail": "{'mode': 'play', 'distance': 241, 'rtc': {'v': 1, 'a': 1}, 'stats': {'mode': 'broadcast', 'live': True, 'audio': True, 'fps': 59, 'w': 1692, 'h': 1093, 'videoKbps': 7606, 'audioKbps': 123, 'at': 1797613258661}, 'top': '车手HKAT\\n最终效果:音画同步 ✅', 'topPe': 'none'}"
+    },
+    {
+      "name": "viewer receives both video and audio tracks",
+      "pass": true,
+      "detail": "{'rtcActive': True, 'rtc': {'v': 1, 'a': 1}, 'vw': 1692, 'vh': 1093, 'muted': False, 'statsText': 'WebRTC 直连 · 1692×1093 · 58fps · 7498kbps · 音效同步', 'currentTime': 14.157626, 'stageDm': '车手HKAT\\n最终效果:音画同步 ✅'}"
+    },
+    {
+      "name": "viewer video advances in real time at native resolution",
+      "pass": true,
+      "detail": "{'vw': 1692, 'vh': 1093, 't1': 14.157626, 't2': 15.563831}"
+    },
+    {
+      "name": "viewer audio is enabled after opt-in",
+      "pass": true,
+      "detail": "False"
+    },
+    {
+      "name": "host top danmaku remains visible and click-through",
+      "pass": true,
+      "detail": "{'top': '车手HKAT\\n最终效果:音画同步 ✅', 'pe': 'none'}"
+    },
+    {
+      "name": "viewer stage shows received danmaku",
+      "pass": true,
+      "detail": "车手HKAT\n最终效果:音画同步 ✅"
+    },
+    {
+      "name": "live quality stats show native resolution/audio sync",
+      "pass": true,
+      "detail": "WebRTC 直连 · 1692×1093 · 58fps · 7498kbps · 音效同步"
+    },
+    {
+      "name": "received WebRTC game audio recorded for demo",
+      "pass": true,
+      "detail": "3648232"
+    },
+    {
+      "name": "no console/page errors during demo capture",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "dual-page screencast captured live frames",
+      "pass": true,
+      "detail": "{'host': 1387, 'viewer': 1387}"
+    },
+    {
+      "name": "synchronized composite frames generated",
+      "pass": true,
+      "detail": "{'frames': 213, 'fps': 15, 'duration': 14.31}"
+    },
+    {
+      "name": "side-by-side demo MP4 rendered with ffmpeg",
+      "pass": true,
+      "detail": "{'rc': 0, 'err': '', 'size': 19866355}"
+    },
+    {
+      "name": "demo MP4 contains video stream (and audio when recorded)",
+      "pass": true,
+      "detail": "{'programs': [], 'stream_groups': [], 'streams': [{'codec_name': 'h264', 'codec_type': 'video', 'width': 1920, 'height': 780}, {'codec_name': 'aac', 'codec_type': 'audio'}], 'format': {'duration': '14.200000', 'size': '19866355'}}"
+    }
+  ],
+  "video": "screenshots/v32/pk-live-demo.mp4",
+  "poster": "screenshots/v32/pk-live-demo-poster.jpg",
+  "duration": 14.31,
+  "ffprobe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "codec_type": "video",
+        "width": 1920,
+        "height": 780
+      },
+      {
+        "codec_name": "aac",
+        "codec_type": "audio"
+      }
+    ],
+    "format": {
+      "duration": "14.200000",
+      "size": "19866355"
+    }
+  },
+  "audioRecorded": true,
+  "captureFrames": {
+    "host": 1387,
+    "viewer": 1387
+  },
+  "composedFrames": 213
+}

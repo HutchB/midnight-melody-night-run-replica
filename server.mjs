@@ -261,6 +261,16 @@ function token(v, fallback = '') {
   return TOKEN_RE.test(s) ? s : fallback;
 }
 
+function sanitizeDanmaku(raw) {
+  return String(raw ?? '')
+    .normalize('NFKC')
+    .replace(/[ -<>]/g, '')
+    .replace(/[­​-‏‪-‮⁠-⁯﻿]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+}
+
 function intIn(v, min, max) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   const n = Math.round(v);
@@ -645,6 +655,9 @@ const PK_WATCH_TTL = 8000;
 const PK_FRAMES_TTL = 3500;
 const PK_LIVE_WAIT_MS = 1200;
 const PK_RTC_MSG_TTL = 15000;
+const PK_DANMAKU_TTL = 5000;
+const PK_DANMAKU_MAX = 30;
+const PK_DANMAKU_WAIT_MS = 900;
 const PK_RTC_WAIT_MS = 1500;
 const PK_RTC_KINDS = new Set(['request', 'offer', 'answer', 'ice', 'bye']);
 const PK_INVITE_TTL = 45000;
@@ -820,6 +833,44 @@ function closePkRtcWaiters(room, playerId = '') {
     pkRtcResponse(w, room, [], { closed: true });
   }
 }
+function removePkDanmakuWaiter(room, waiter) {
+  if (!room?.danmakuWaiters || !waiter) return;
+  const i = room.danmakuWaiters.indexOf(waiter);
+  if (i >= 0) room.danmakuWaiters.splice(i, 1);
+  if (waiter.timer) clearTimeout(waiter.timer);
+  waiter.timer = 0;
+}
+
+function flushPkDanmakuWaiters(room, targetId, now = Date.now()) {
+  if (!room?.danmakuWaiters?.length || !targetId) return;
+  prunePkDanmaku(room, now);
+  for (const w of [...room.danmakuWaiters]) {
+    if (w.target !== targetId || w.done) continue;
+    const msgs = (room.danmaku || []).filter((m) => m.to === targetId && m.id > (w.since || 0));
+    if (!msgs.length) continue;
+    w.done = true;
+    removePkDanmakuWaiter(room, w);
+    json(w.res, 200, { ok: true, target: targetId, messages: msgs, cursor: room.danmakuSeq || 0 });
+  }
+}
+
+function closePkDanmakuWaiters(room, playerId = '') {
+  if (!room?.danmakuWaiters?.length) return;
+  for (const w of [...room.danmakuWaiters]) {
+    if (playerId && w.playerId !== playerId) continue;
+    w.done = true;
+    removePkDanmakuWaiter(room, w);
+    if (!w.res || w.res.writableEnded) continue;
+    json(w.res, 200, { ok: true, target: w.target, messages: [], cursor: room.danmakuSeq || 0, closed: true });
+  }
+}
+
+function prunePkDanmaku(room, now = Date.now()) {
+  if (!room?.danmaku?.length) return;
+  room.danmaku = room.danmaku.filter((m) => m && now - (m.at || 0) <= PK_DANMAKU_TTL);
+  if (room.danmaku.length > PK_DANMAKU_MAX) room.danmaku = room.danmaku.slice(-PK_DANMAKU_MAX);
+}
+
 function prunePkRtcMessages(room, now = Date.now()) {
   if (!room?.rtcMessages?.length) return;
   room.rtcMessages = room.rtcMessages.filter((m) => m && now - (m.at || 0) <= PK_RTC_MSG_TTL);
@@ -1060,6 +1111,9 @@ function createPkRoom(mode, side, maxPlayers = 2) {
     rtcSeq: 0,
     rtcMessages: [],
     rtcWaiters: [],
+    danmakuSeq: 0,
+    danmaku: [],
+    danmakuWaiters: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
     finishedAt: 0,
@@ -1122,7 +1176,7 @@ function allowApi(ip, bucket, limit) {
   }
   return b.count <= limit;
 }
-function readRawBody(req, limit = 90000) {
+function readRawBody(req, limit = 380000) {
   return new Promise((resolveBody, rejectBody) => {
     const chunks = [];
     let size = 0;
@@ -1141,6 +1195,7 @@ function readRawBody(req, limit = 90000) {
 }
 function apiBucket(method, path) {
   if (path === '/api/pk/rtc' || path === '/api/pk/watch' || path === '/api/pk/invites') return ['pkrtc', 2400];
+  if (path === '/api/pk/danmaku') return ['pkdanmaku', 180];
   if (path === '/api/pk/live' || path === '/api/pk/live/frame') return ['pklive', 1200];
   if (method !== 'POST') return ['read', 300];
   if (path === '/api/pk/frame' || path === '/api/pk/frame-bin') return ['pkframe', 1200];
@@ -1540,7 +1595,7 @@ async function handleApi(req, res, url) {
     return;
   }
   if (path === '/api/pk/frame' && req.method === 'POST') {
-    const body = await readBody(req, 180000);
+    const body = await readBody(req, 480000);
     const code = String(body.code || '').trim().toUpperCase();
     const playerId = String(body.playerId || '');
     if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
@@ -1554,7 +1609,7 @@ async function handleApi(req, res, url) {
     if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) {
       return json(res, 400, { ok: false, error: 'invalid frame payload' });
     }
-    if (image.length > 160000) return json(res, 413, { ok: false, error: 'frame too large' });
+    if (image.length > 420000) return json(res, 413, { ok: false, error: 'frame too large' });
     const now = Date.now();
     if (!side.done) {
       room.frames = room.frames || {};
@@ -1597,7 +1652,7 @@ async function handleApi(req, res, url) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return json(res, 400, { ok: false, error: 'invalid frame type' });
     const buf = await readRawBody(req, 90000);
     if (!buf || buf.length < 64) return json(res, 400, { ok: false, error: 'empty frame' });
-    if (buf.length > 80000) return json(res, 413, { ok: false, error: 'frame too large' });
+    if (buf.length > 320000) return json(res, 413, { ok: false, error: 'frame too large' });
     const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
     const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
     const isWebp = buf.length > 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
@@ -1709,6 +1764,73 @@ async function handleApi(req, res, url) {
       const pending = room.rtcMessages.filter((m) => m.to === playerId && m.id > since);
       pkRtcResponse(waiter, room, pending, extra);
     }, PK_RTC_WAIT_MS);
+    return;
+  }
+  if (path === '/api/pk/danmaku' && req.method === 'POST') {
+    const body = await readBody(req);
+    const code = String(body.code || '').trim().toUpperCase();
+    const playerId = String(body.playerId || '');
+    const target = String(body.target || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId) || !PLAYER_RE.test(target)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    const sender = pkMember(room, playerId);
+    const watched = pkMember(room, target);
+    if (!sender || !watched) return json(res, 403, { ok: false, error: 'not a member' });
+    if (playerId === target) return json(res, 400, { ok: false, error: 'cannot send danmaku to self' });
+    if (room.status !== 'racing') return json(res, 409, { ok: false, error: 'live is not racing' });
+    const text = sanitizeDanmaku(body.text);
+    if (!text) return json(res, 400, { ok: false, error: '弹幕不能为空' });
+    const now = Date.now();
+    prunePkDanmaku(room, now);
+    room.danmakuSeq = (room.danmakuSeq || 0) + 1;
+    const msg = {
+      id: room.danmakuSeq,
+      from: playerId,
+      fromName: sender.name,
+      fromCharacter: sender.character,
+      to: target,
+      text,
+      at: now,
+    };
+    room.danmaku.push(msg);
+    flushPkDanmakuWaiters(room, target, now);
+    const c = pkWatchCounts(room, target, now);
+    json(res, 200, { ok: true, id: msg.id, at: now, viewers: c.viewers, text: msg.text });
+    return;
+  }
+  if (path === '/api/pk/danmaku' && req.method === 'GET') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const playerId = String(url.searchParams.get('playerId') || '');
+    const target = String(url.searchParams.get('target') || '');
+    if (!PK_CODE_RE.test(code)) return json(res, 400, { ok: false, error: 'invalid room code' });
+    if (!PLAYER_RE.test(playerId) || !PLAYER_RE.test(target)) return json(res, 400, { ok: false, error: 'invalid playerId' });
+    const room = rooms.get(code);
+    if (!room) return json(res, 404, { ok: false, error: 'room not found' });
+    if (!pkMember(room, playerId) || !pkMember(room, target)) return json(res, 403, { ok: false, error: 'not a member' });
+    const now = Date.now();
+    prunePkDanmaku(room, now);
+    const since = Number(url.searchParams.get('since')) || 0;
+    const msgs = (room.danmaku || []).filter((m) => m.to === target && m.id > since);
+    if (msgs.length) {
+      json(res, 200, { ok: true, target, messages: msgs, cursor: room.danmakuSeq || 0 });
+      return;
+    }
+    room.danmakuWaiters = room.danmakuWaiters || [];
+    const waiter = { playerId, target, since, res, timer: 0, done: false };
+    room.danmakuWaiters.push(waiter);
+    const cleanup = () => removePkDanmakuWaiter(room, waiter);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    waiter.timer = setTimeout(() => {
+      if (waiter.done) return;
+      prunePkDanmaku(room, Date.now());
+      const pending = (room.danmaku || []).filter((m) => m.to === target && m.id > since);
+      waiter.done = true;
+      removePkDanmakuWaiter(room, waiter);
+      json(res, 200, { ok: true, target, messages: pending, cursor: room.danmakuSeq || 0 });
+    }, PK_DANMAKU_WAIT_MS);
     return;
   }
   if (path === '/api/pk/live/frame' && req.method === 'GET') {
@@ -1857,7 +1979,10 @@ async function handleApi(req, res, url) {
     room.watchers = {};
     closePkLiveWaiters(room);
     closePkRtcWaiters(room);
+    closePkDanmakuWaiters(room);
     room.rtcMessages = [];
+    room.danmaku = [];
+    room.danmakuSeq = 0;
     room.updatedAt = Date.now();
     json(res, 200, { ok: true, room: pkView(room, playerId) });
     return;
@@ -1898,6 +2023,7 @@ async function handleApi(req, res, url) {
     }
     if (room.rtcWaiters?.length) closePkRtcWaiters(room, playerId);
     if (room.rtcMessages?.length) room.rtcMessages = room.rtcMessages.filter((m) => m.from !== playerId && m.to !== playerId);
+    if (room.danmakuWaiters?.length) closePkDanmakuWaiters(room, playerId);
     if (wasHost && room.members.length) room.members[0].slot = 'host';
     if (room.members.length < 2) {
       room.status = 'waiting';

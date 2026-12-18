@@ -8,6 +8,14 @@ const HUD_MS = 220;
 const FRAME_MS = 48;
 const LIVE_RETRY_MS = 800;
 const RTC_RETRY_MS = 900;
+const LIVE_MAX_FPS = 60;
+const LIVE_VIDEO_MAX_KBPS = 8000;
+const LIVE_BOOST_PIXELS = 1_850_000;
+const LIVE_AUDIO_MAX_KBPS = 128;
+const STATS_MS = 2000;
+const DANMAKU_TTL = 5000;
+const DANMAKU_LOCAL_MAX = 24;
+const DANMAKU_COOLDOWN_MS = 1400;
 const PK_ROOM_KEY = 'mm_pk_room_v1';
 const PK_INVITE_RETRY_MS = 1000;
 const PK_INVITE_REFRESH_MS = 16000;
@@ -118,6 +126,21 @@ export class PkController {
     this._progressBusy = false;
     this._progressTimer = 0;
     this._progressAttempts = 0;
+    // v2.10 高清直播：发送端编码偏好、实测码率/帧率与音画同步。
+    this.rtcStats = null;
+    this.rtcStatsRole = '';
+    this._rtcStatsTimer = 0;
+    this._rtcStatsPrev = new Map();
+    // 观战弹幕：观众发送 → 主播顶部轻提示 + 观众画面弹幕。
+    this.danmaku = [];
+    this.danmakuTimer = 0;
+    this._danmakuSeq = 0;
+    this._danmakuCursor = 0;
+    this._danmakuLastAt = 0;
+    this._danmakuDraft = '';
+    this._danmakuError = '';
+    this._danmakuSending = false;
+    this._danmakuLoopAbort = null;
   }
 
   savedRoomCode() {
@@ -542,6 +565,11 @@ export class PkController {
 
   attachUI(ui) {
     this.ui = ui;
+    if (!this.danmakuTimer) {
+      this.danmakuTimer = setInterval(() => {
+        this.syncDanmakuLoop().catch(() => {});
+      }, 700);
+    }
     if (!this.liveTimer) {
       this.liveTimer = setInterval(() => {
         if (this.shouldPollLive()) this.kickLive();
@@ -646,6 +674,7 @@ export class PkController {
       }
     }
     this.rtcPeers.clear();
+    if (!this.rtcActive) this.stopRtcStats();
     if (this.rtcStream) {
       for (const track of this.rtcStream.getTracks()) {
         try {
@@ -655,6 +684,137 @@ export class PkController {
         }
       }
       this.rtcStream = null;
+    }
+    this.boostBroadcastQuality(false);
+  }
+
+  // ── v2.10 观战弹幕：观众可发，被观看者顶部轻提示，全程不抢操作焦点 ─────────
+  danmakuTarget(room = this.room) {
+    if (!room || room.status !== 'racing') return '';
+    const me = this.mySide();
+    if (this.activeRun && !this.activeRun.finishedRun && me) return me.playerId;
+    return this.rtcWatchTarget || this.ensureWatchTarget(room);
+  }
+
+  async syncDanmakuLoop() {
+    const target = this.danmakuTarget();
+    const code = this.room?.code || '';
+    if (!target || !code) {
+      this.stopDanmakuLoop();
+      return;
+    }
+    const ac = this._danmakuLoopAbort;
+    if (ac && ac._target === target && ac._code === code) return;
+    this._danmakuCursor = 0;
+    this.danmaku = [];
+    this.clearDanmakuUi();
+    this.startDanmakuLoop(code, target);
+  }
+
+  startDanmakuLoop(code, target) {
+    this.stopDanmakuLoop();
+    const ac = new AbortController();
+    ac._code = code;
+    ac._target = target;
+    this._danmakuLoopAbort = ac;
+    this.runDanmakuLoop(ac, code, target)
+      .catch(() => {})
+      .finally(() => {
+        if (this._danmakuLoopAbort === ac) this._danmakuLoopAbort = null;
+      });
+  }
+
+  stopDanmakuLoop() {
+    const ac = this._danmakuLoopAbort;
+    this._danmakuLoopAbort = null;
+    try {
+      ac?.abort();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async runDanmakuLoop(ac, code, target) {
+    const me = this.store.getPlayerId();
+    while (!ac.signal.aborted && this.room?.code === code && this.danmakuTarget() === target) {
+      let data;
+      try {
+        data = await this.online.pkDanmakuPoll({ code, playerId: me, target, since: this._danmakuCursor }, ac.signal);
+      } catch {
+        if (ac.signal.aborted) break;
+        await sleep(900);
+        continue;
+      }
+      if (ac.signal.aborted) break;
+      if (typeof data?.cursor === 'number') this._danmakuCursor = Math.max(this._danmakuCursor, data.cursor);
+      for (const m of data.messages || []) {
+        if (typeof m?.id === 'number') this._danmakuCursor = Math.max(this._danmakuCursor, m.id);
+        this.applyDanmaku(m);
+      }
+    }
+  }
+
+  applyDanmaku(msg) {
+    if (!msg || !msg.id || !msg.text || msg.to !== this.danmakuTarget()) return;
+    if (this.danmaku.some((d) => d.id === msg.id)) return;
+    const item = {
+      id: msg.id,
+      from: msg.from,
+      to: msg.to || target,
+      fromName: msg.fromName || '观众',
+      fromCharacter: msg.fromCharacter || 'melody',
+      text: msg.text,
+      at: msg.at || Date.now(),
+      local: msg.from === this.store.getPlayerId(),
+    };
+    this.danmaku = [...this.danmaku, item].slice(-DANMAKU_LOCAL_MAX);
+    this.ui?.appendPkDanmaku?.(item, this.danmakuTarget(), this);
+  }
+
+  clearDanmakuUi() {
+    this.danmaku = [];
+    this._danmakuCursor = 0;
+    this.ui?.clearPkDanmaku?.();
+  }
+
+  async sendDanmaku(raw) {
+    const text = String(raw || this._danmakuDraft || '').trim().slice(0, 60);
+    if (this._danmakuSending) return false;
+    const target = this.danmakuTarget();
+    if (!text || !this.room || !target) {
+      this._danmakuError = target ? '弹幕不能为空' : '当前没有可观看的玩家';
+      this.ui?.setPkDanmakuState?.(this);
+      return false;
+    }
+    const now = Date.now();
+    if (now - this._danmakuLastAt < DANMAKU_COOLDOWN_MS) {
+      const wait = Math.ceil((DANMAKU_COOLDOWN_MS - (now - this._danmakuLastAt)) / 100) / 10;
+      this._danmakuError = `发送太快，${wait.toFixed(1)} 秒后再发`;
+      this.ui?.setPkDanmakuState?.(this);
+      return false;
+    }
+    this._danmakuSending = true;
+    this._danmakuError = '';
+    this.ui?.setPkDanmakuState?.(this);
+    try {
+      const res = await this.online.pkDanmakuSend({
+        code: this.room.code,
+        playerId: this.store.getPlayerId(),
+        target,
+        text,
+      });
+      this._danmakuLastAt = Date.now();
+      this._danmakuDraft = '';
+      if (res?.target === target) this.applyDanmaku({ ...res, from: this.store.getPlayerId(), to: target, text, at: res.at || Date.now(), fromName: this.store.getDisplayName(), fromCharacter: this.store.getCharacter() });
+      this.ui?.setPkDanmakuState?.(this);
+      return true;
+    } catch (err) {
+      this._danmakuError = err?.message || '弹幕发送失败，请稍后再试';
+      this.ui?.setPkDanmakuState?.(this);
+      return false;
+    } finally {
+      this._danmakuSending = false;
+      this.ui?.setPkDanmakuState?.(this);
     }
   }
 
@@ -674,6 +834,8 @@ export class PkController {
     this.lastFrameAt = 0;
     this.rtcActive = false;
     this.rtcRemoteStream = null;
+    this.stopRtcStats();
+    this.clearDanmakuUi();
   }
 
   ensureWatchTarget(room = this.room) {
@@ -716,6 +878,7 @@ export class PkController {
     this.stopLiveStream();
     this.stopRtcWatch(true);
     this.liveFramesReceived = 0;
+    this.ui?.clearPkLiveDanmaku?.();
     this.ui?.render();
     this.kickLive();
   }
@@ -885,8 +1048,10 @@ export class PkController {
       pc.onconnectionstatechange = () => {
         if (this.rtcPc !== pc) return;
         const st = pc.connectionState;
-        if (st === 'connected') this.onRtcConnected(pc);
-        else if (st === 'failed' || st === 'closed' || (st === 'disconnected' && this.rtcActive)) this.onRtcLost(pc);
+        if (st === 'connected') {
+          this.startRtcStats('watch');
+          this.onRtcConnected(pc);
+        } else if (st === 'failed' || st === 'closed' || (st === 'disconnected' && this.rtcActive)) this.onRtcLost(pc);
       };
       pc.oniceconnectionstatechange = () => {
         if (this.rtcPc !== pc) return;
@@ -925,6 +1090,7 @@ export class PkController {
       if (this.rtcPc) {
         const had = this.rtcActive || !!this.rtcRemoteStream;
         this.closeViewerPeer(false, target);
+        if (!this.rtcPeers.size) this.stopRtcStats();
         if (had) this.setRtcActive(false);
       }
     }
@@ -985,14 +1151,269 @@ export class PkController {
       };
       this.ui?.showPkLiveVideo?.(this.rtcRemoteStream, this.liveInfo, this.room);
       this.ui?.updatePkLive?.(this.liveInfo, this.room);
+      this.startRtcStats('watch');
     } else {
       if (!this.rtcActive) return;
       this.rtcActive = false;
+      if (!this.rtcPeers.size) this.stopRtcStats();
       this.liveInfo = this.liveInfo ? { ...this.liveInfo, rtc: false } : null;
       this.ui?.hidePkLiveVideo?.();
       if (this.liveInfo) this.ui?.updatePkLive?.(this.liveInfo, this.room);
       this.kickLive();
     }
+  }
+
+  // ── v2.10 高清直播：高清高帧采集、编码偏好与实测状态 ───────────────────────
+  boostBroadcastQuality(on) {
+    const view = this.mm?.view;
+    if (!view || typeof view.resize !== 'function') return;
+    if (on) {
+      if (this._qualityBoost) return;
+      let prevDesc = null;
+      let hadOwn = false;
+      try {
+        hadOwn = Object.prototype.hasOwnProperty.call(window, 'devicePixelRatio');
+        prevDesc = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      } catch {
+        /* ignore */
+      }
+      const baseDpr = Number(window.devicePixelRatio) || 1;
+      const vw = Math.max(1, window.innerWidth || 960);
+      const vh = Math.max(1, window.innerHeight || 620);
+      // 目标约 1.85MP（1080p 级），按视口面积计算渲染像素比；上限 2 防止低端设备爆显存。
+      const boost = Math.max(0.7, Math.min(2, Math.sqrt(LIVE_BOOST_PIXELS / (vw * vh))));
+      this._qualityBoost = { quality: view.quality, hadOwn, prevDesc, baseDpr, boost };
+      try {
+        Object.defineProperty(window, 'devicePixelRatio', {
+          configurable: true,
+          get: () => boost,
+        });
+      } catch {
+        /* devicePixelRatio non-configurable: quality cap still applies */
+      }
+      try {
+        view.quality = 1;
+        view.resize();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    const saved = this._qualityBoost;
+    if (!saved) return;
+    this._qualityBoost = null;
+    try {
+      if (saved.hadOwn && saved.prevDesc) Object.defineProperty(window, 'devicePixelRatio', saved.prevDesc);
+      else delete window.devicePixelRatio;
+    } catch {
+      /* ignore */
+    }
+    try {
+      view.quality = saved.quality;
+      view.resize();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async buildLiveStream(canvas) {
+    if (!canvas || typeof canvas.captureStream !== 'function') return null;
+    let stream = null;
+    try {
+      // WebGL 画面按原生 canvas 分辨率采集，帧率上限提到 60fps；
+      // WebRTC 会按网络自适应，但不再被 30fps/ JPEG 缩放限制。
+      stream = canvas.captureStream(LIVE_MAX_FPS);
+    } catch {
+      return null;
+    }
+    if (!stream || !stream.getVideoTracks().length) {
+      try {
+        stream?.getTracks().forEach((t) => t.stop());
+      } catch {
+        /* ignore */
+      }
+      return null;
+    }
+    try {
+      stream.getVideoTracks().forEach((t) => {
+        t.contentHint = 'motion';
+        t.enabled = true;
+      });
+    } catch {
+      /* ignore */
+    }
+    // 游戏混合音频：原版音乐/音效 + v2 扩展音效 + 角色语音都走同一路 WebRTC track。
+    try {
+      let audio = this.audio?.liveAudioStream?.();
+      if (!audio?.getAudioTracks?.().length) {
+        // Chrome may expose the MediaStreamDestination track on the next tick
+        // right after the AudioContext/bus is created.
+        await new Promise((resolve) => setTimeout(resolve, 90));
+        audio = this.audio?.liveAudioStream?.();
+      }
+      for (const at of audio?.getAudioTracks?.() || []) {
+        at.contentHint = 'music';
+        at.enabled = true;
+        stream.addTrack(at);
+      }
+    } catch (err) {
+      console.warn('[mod pk] live audio capture/add failed', err);
+    }
+    return stream;
+  }
+
+  async applyRtcQuality(pc, afterLocal = false) {
+    if (!pc) return;
+    for (const sender of pc.getSenders()) {
+      const kind = sender.track?.kind;
+      if (!kind) continue;
+      try {
+        const p = sender.getParameters();
+        if (!p.encodings?.length) p.encodings = [{}];
+        if (kind === 'video') {
+          for (const enc of p.encodings) {
+            enc.maxBitrate = LIVE_VIDEO_MAX_KBPS * 1000;
+            enc.maxFramerate = LIVE_MAX_FPS;
+            enc.scaleResolutionDownBy = 1;
+            enc.priority = 'high';
+            enc.networkPriority = 'high';
+          }
+          p.degradationPreference = 'maintain-resolution';
+        } else if (kind === 'audio') {
+          for (const enc of p.encodings) {
+            enc.maxBitrate = LIVE_AUDIO_MAX_KBPS * 1000;
+            enc.priority = 'high';
+            enc.networkPriority = 'high';
+          }
+        }
+        await sender.setParameters(p);
+      } catch {
+        /* browser limitation: SDP fallback below still improves opus quality */
+      }
+    }
+    if (afterLocal && pc.localDescription?.sdp) {
+      // Opus 音乐/立体声补丁：把游戏混合音当成音乐传输，避免语音被窄带降质。
+      const sdp = pc.localDescription.sdp;
+      const m = sdp.match(/a=rtpmap:(\d+) opus\//i);
+      const pt = m?.[1];
+      if (pt && !sdp.includes('maxaveragebitrate=128000')) {
+        const patch = `a=fmtp:${pt} minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000`;
+        let next;
+        if (new RegExp(`a=fmtp:${pt} `, 'i').test(sdp)) {
+          next = sdp.replace(new RegExp(`a=fmtp:${pt} [^\\r\\n]+`, 'i'), (line) => {
+            let out = line.replace(/;stereo=1|;sprop-stereo=1|;maxaveragebitrate=\d+/g, '');
+            return `${out};stereo=1;sprop-stereo=1;maxaveragebitrate=128000`;
+          });
+        } else {
+          next = sdp.replace(new RegExp(`(a=rtpmap:${pt} opus/[^\\r\\n]+)`, 'i'), `$1\r\n${patch}`);
+        }
+        if (next !== sdp && pc.signalingState === 'have-local-offer') {
+          try {
+            await pc.setLocalDescription({ type: 'offer', sdp: next });
+          } catch {
+            /* ignore malformed SDP patch */
+          }
+        }
+      }
+    }
+  }
+
+  startRtcStats(role) {
+    this.rtcStatsRole = role;
+    if (this._rtcStatsTimer) return;
+    this._rtcStatsTimer = setInterval(() => {
+      this.refreshRtcStats().catch(() => {});
+    }, STATS_MS);
+    this.refreshRtcStats().catch(() => {});
+  }
+
+  stopRtcStats() {
+    if (this._rtcStatsTimer) clearInterval(this._rtcStatsTimer);
+    this._rtcStatsTimer = 0;
+    this.rtcStatsRole = '';
+    this._rtcStatsPrev.clear();
+    this.rtcStats = null;
+    this.ui?.updatePkLiveStats?.(null, '');
+  }
+
+  hasLiveAudioTrack(role = this.rtcStatsRole) {
+    if (role === 'watch') {
+      const receivers = this.rtcPc?.getReceivers?.() || [];
+      if (receivers.some((r) => r.track?.kind === 'audio')) return true;
+      return !!this.rtcRemoteStream?.getAudioTracks?.().length;
+    }
+    return !!this.rtcStream?.getAudioTracks?.().length;
+  }
+
+  async refreshRtcStats() {
+    const role = this.rtcStatsRole;
+    const pc = role === 'broadcast'
+      ? [...this.rtcPeers.values()].find((p) => p.connectionState === 'connected')
+      : this.rtcPc?.connectionState === 'connected'
+        ? this.rtcPc
+        : null;
+    if (!pc) {
+      this.rtcStats = { mode: role, live: false, audio: this.hasLiveAudioTrack(role), at: Date.now() };
+      this.ui?.updatePkLiveStats?.(this.rtcStats, role);
+      return;
+    }
+    const sources = role === 'broadcast' ? pc.getSenders() : pc.getReceivers();
+    const stats = { mode: role, live: true, audio: false, fps: 0, w: 0, h: 0, videoKbps: 0, audioKbps: 0, at: Date.now() };
+    const prev = this._rtcStatsPrev.get(pc) || {};
+    const next = {};
+    await Promise.all(sources.map(async (endpoint) => {
+      const kind = endpoint.track?.kind;
+      if (!kind) return;
+      const report = await endpoint.getStats().catch(() => null);
+      if (!report) return;
+      report.forEach((r) => {
+        const media = r.kind || r.mediaType || kind;
+        if ((r.type === 'outbound-rtp' || r.type === 'inbound-rtp') && media === 'video') {
+          stats.fps = Number(r.framesPerSecond || 0) || stats.fps;
+          stats.w = Number(r.frameWidth || 0) || stats.w;
+          stats.h = Number(r.frameHeight || 0) || stats.h;
+          next[`${kind}Bytes`] = Number(r.bytesSent || r.bytesReceived || 0);
+          next[`${kind}At`] = Number(r.timestamp || Date.now());
+        }
+        if ((r.type === 'outbound-rtp' || r.type === 'inbound-rtp') && media === 'audio') {
+          stats.audio = true;
+          next[`${kind}Bytes`] = Number(r.bytesSent || r.bytesReceived || 0);
+          next[`${kind}At`] = Number(r.timestamp || Date.now());
+        }
+      });
+    }));
+    for (const kind of ['video', 'audio']) {
+      const nowBytes = next[`${kind}Bytes`];
+      const nowAt = next[`${kind}At`];
+      const oldBytes = prev[`${kind}Bytes`];
+      const oldAt = prev[`${kind}At`];
+      if (nowBytes && nowAt && oldBytes && oldAt && nowAt > oldAt) {
+        const kbps = ((nowBytes - oldBytes) * 8) / ((nowAt - oldAt) / 1000) / 1000;
+        if (kind === 'video') stats.videoKbps = Math.max(0, Math.round(kbps));
+        else stats.audioKbps = Math.max(0, Math.round(kbps));
+      }
+    }
+    this._rtcStatsPrev.set(pc, next);
+    stats.audio = stats.audio && this.hasLiveAudioTrack(role);
+    this.rtcStats = stats;
+    this.ui?.updatePkLiveStats?.(stats, role);
+  }
+
+  updateRtcStatsText() {
+    return this.rtcStatsText();
+  }
+
+  rtcStatsText() {
+    const q = this.rtcStats;
+    if (!this.rtcActive && !this.rtcPeers.size) return '';
+    if (!q) return 'WebRTC 直连 · 协商高清音视频';
+    if (!q.live) return 'WebRTC 直连 · 重连中';
+    const bits = [];
+    if (q.w && q.h) bits.push(`${q.w}×${q.h}`);
+    if (q.fps) bits.push(`${Math.round(q.fps)}fps`);
+    if (q.videoKbps) bits.push(`${q.videoKbps}kbps`);
+    bits.push(q.audio ? '音效同步' : '画面同步');
+    return `WebRTC 直连 · ${bits.join(' · ')}`;
   }
 
   startRtcBroadcast() {
@@ -1104,11 +1525,11 @@ export class PkController {
     const canvas = document.getElementById('world');
     if (!canvas || typeof canvas.captureStream !== 'function') return;
     if (!this.rtcStream) {
-      try {
-        this.rtcStream = canvas.captureStream(30);
-      } catch {
-        return;
-      }
+      // 直播高清模式：仅在有人观看时把游戏渲染画布提升到约 2.12MP（1080p 级），
+      // 让 WebRTC 采集到原生高分辨率画面；停止直播后恢复玩家原画质设置。
+      this.boostBroadcastQuality(true);
+      await new Promise((resolve) => setTimeout(resolve, 70));
+      this.rtcStream = await this.buildLiveStream(canvas);
       if (!this.rtcStream || !this.rtcStream.getVideoTracks().length) {
         try {
           this.rtcStream?.getTracks().forEach((t) => t.stop());
@@ -1116,12 +1537,16 @@ export class PkController {
           /* ignore */
         }
         this.rtcStream = null;
+        this.boostBroadcastQuality(false);
         return;
       }
       const vt = this.rtcStream.getVideoTracks()[0];
       vt.addEventListener?.('ended', () => {
         this.stopRtcBroadcast(false);
       });
+      // WebAudio source nodes can be created only once; keep the game mix tap
+      // alive across every subsequent viewer in this run.
+      this.startRtcStats('broadcast');
     }
     const PC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
     if (!PC) return;
@@ -1134,13 +1559,14 @@ export class PkController {
     pc._pendingIce = [];
     pc._outIce = [];
     pc._offerSent = false;
-    for (const track of this.rtcStream.getVideoTracks()) {
+    for (const track of this.rtcStream.getTracks()) {
       try {
         pc.addTrack(track, this.rtcStream);
       } catch {
         /* ignore */
       }
     }
+    await this.applyRtcQuality(pc);
     pc.onicecandidate = (ev) => {
       if (this.rtcPeers.get(viewerId) !== pc) return;
       if (!ev.candidate || !ev.candidate.candidate) return;
@@ -1166,8 +1592,10 @@ export class PkController {
     pc.onconnectionstatechange = () => {
       if (this.rtcPeers.get(viewerId) !== pc) return;
       const st = pc.connectionState;
-      if (st === 'connected') pc._connectedAt = Date.now();
-      else if (st === 'failed' || st === 'closed') drop();
+      if (st === 'connected') {
+        pc._connectedAt = Date.now();
+        this.startRtcStats('broadcast');
+      } else if (st === 'failed' || st === 'closed') drop();
     };
     pc.oniceconnectionstatechange = () => {
       if (this.rtcPeers.get(viewerId) !== pc) return;
@@ -1179,7 +1607,10 @@ export class PkController {
       const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
       await pc.setLocalDescription(offer);
       if (this.rtcPeers.get(viewerId) !== pc) return;
-      pc._offer = { type: offer.type, sdp: offer.sdp };
+      await this.applyRtcQuality(pc, true);
+      if (this.rtcPeers.get(viewerId) !== pc) return;
+      const offerSdp = pc.localDescription?.sdp || offer.sdp;
+      pc._offer = { type: offer.type, sdp: offerSdp };
       pc._lastOfferAt = Date.now();
       await this.sendRtc(viewerId, 'offer', pc._offer);
       pc._offerSent = true;
@@ -1328,7 +1759,7 @@ export class PkController {
   captureCanvasFrame() {
     const src = document.getElementById('world');
     if (!src || !src.width || !src.height) return null;
-    const scale = Math.min(1, 640 / src.width, 360 / src.height);
+    const scale = Math.min(1, 1280 / src.width, 720 / src.height);
     const w = Math.max(2, Math.round(src.width * scale));
     const h = Math.max(2, Math.round(src.height * scale));
     if (!this._frameCanvas) this._frameCanvas = document.createElement('canvas');
@@ -1340,7 +1771,7 @@ export class PkController {
     try {
       const ctx = c.getContext('2d');
       ctx.drawImage(src, 0, 0, w, h);
-      return { image: c.toDataURL('image/jpeg', 0.55), w, h };
+      return { image: c.toDataURL('image/jpeg', 0.7), w, h };
     } catch {
       return null;
     }
@@ -1377,7 +1808,7 @@ export class PkController {
     if (now - this.lastFrameAt < FRAME_MS) return;
     const src = document.getElementById('world');
     if (!src || !src.width || !src.height) return;
-    const scale = Math.min(1, 448 / src.width, 252 / src.height);
+    const scale = Math.min(1, 1280 / src.width, 720 / src.height);
     const w = Math.max(2, Math.round(src.width * scale));
     const h = Math.max(2, Math.round(src.height * scale));
     if (!this._frameCanvas) this._frameCanvas = document.createElement('canvas');
@@ -1395,6 +1826,7 @@ export class PkController {
     }
     this.lastFrameAt = now;
     this.frameBusy = true;
+    // 960p JPEG 兜底仍走二进制通道；RTC 可用时通常不会进入此路径。
     const code = this.activeRun.code;
     const own = { score: Math.max(0, Math.round(run.score || 0)), meters: Math.max(0, Math.round(run.distance || 0)) };
     const payload = {
@@ -1426,9 +1858,9 @@ export class PkController {
     };
     try {
       if (c.toBlob) {
-        c.toBlob(sendBlob, 'image/jpeg', 0.42);
+        c.toBlob(sendBlob, 'image/jpeg', 0.74);
       } else {
-        const image = c.toDataURL('image/jpeg', 0.42);
+        const image = c.toDataURL('image/jpeg', 0.74);
         this.online
           .pkFrame({ ...payload, image })
           .then((res) => {
@@ -1767,6 +2199,8 @@ export class PkController {
     }
     this._clearProgressQueue();
     if (this.pendingPkScore?.code === code) this._dropPendingPkScore('', '');
+    this.stopDanmakuLoop();
+    this.clearDanmakuUi();
     this.room = null;
     this.outgoingInvite = null;
     this.saveRoomCode('');
@@ -1842,6 +2276,8 @@ export class PkController {
     this.watchUserPicked = false;
     this.liveFrameImage = '';
     this.liveFrameAt = 0;
+    this.clearDanmakuUi();
+    this.syncDanmakuLoop().catch(() => {});
     this.gameplay.setPkSeed(this.room.seed, this.room.code);
     this.ui?.close?.();
     const startBtn = this.mm.ui.root.querySelector('[data-do=start]');

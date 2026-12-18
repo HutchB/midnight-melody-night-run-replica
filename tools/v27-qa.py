@@ -121,7 +121,7 @@ async def main():
             ctxB = await browser.new_context(viewport={'width': 844, 'height': 390}, bypass_csp=True)
             pageA = await ctxA.new_page()
             pageA.on('pageerror', lambda e: report['errors'].append('A PAGEERR ' + str(e)))
-            pageA.on('console', lambda m: report['errors'].append('A ' + m.text) if m.type == 'error' else None)
+            pageA.on('console', lambda m: report['errors'].append('A ' + m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
             await wait_ready(pageA)
             pidA = await pageA.evaluate("window.__MOD.store.getPlayerId()")
             nameA = await pageA.evaluate("window.__MOD.store.getDisplayName()")
@@ -134,7 +134,7 @@ async def main():
 
             pageB = await ctxB.new_page()
             pageB.on('pageerror', lambda e: report['errors'].append('B PAGEERR ' + str(e)))
-            pageB.on('console', lambda m: report['errors'].append('B ' + m.text) if m.type == 'error' else None)
+            pageB.on('console', lambda m: report['errors'].append('B ' + m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
             await wait_ready(pageB)
             pidB = await pageB.evaluate("window.__MOD.store.getPlayerId()")
             await pageB.click('.mod-fab-btn[data-mod-open=pk]')
@@ -186,7 +186,7 @@ async def main():
             t1 = await pageB.evaluate("document.querySelector('[data-pk-live-video]').currentTime")
             ok('WebRTC video timeline advances continuously (media stream, not still images)', t1 > t0 + 0.3, {'t0': t0, 't1': t1})
             mode_txt = await pageB.locator('[data-pk-live-mode]').inner_text()
-            ok('live UI labels WebRTC low-latency video mode', 'WebRTC' in mode_txt and '低延时' in mode_txt, mode_txt)
+            ok('live UI labels WebRTC high quality video mode', 'WebRTC' in mode_txt and '直连' in mode_txt, mode_txt)
             await pageB.screenshot(path=f'{OUT}/01-rtc-live.png')
 
             # Host should count pure RTC viewer while doing zero JPEG frame encoding

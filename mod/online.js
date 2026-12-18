@@ -244,6 +244,57 @@ export class LeaderboardClient {
     return this.request('/pk/rtc', { method: 'POST', body: JSON.stringify(payload) }, 9000);
   }
 
+  // v2.10 spectator danmaku: only room members can send/receive, target-scoped.
+  async pkDanmakuSend({ code, playerId, target, text }) {
+    return this.request('/pk/danmaku', {
+      method: 'POST',
+      body: JSON.stringify({ code, playerId, target, text }),
+    }, 6000);
+  }
+
+  async pkDanmakuPoll({ code, playerId, target, since }, signal) {
+    const q = new URLSearchParams({ code, playerId, target });
+    if (since) q.set('since', String(since));
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (signal?.aborted) ctrl.abort();
+    else signal?.addEventListener?.('abort', onAbort, { once: true });
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const res = await fetch(`${this.base}/pk/danmaku?${q.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data || data.ok === false) {
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      this.online = true;
+      this.lastError = '';
+      return data;
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        const e = new Error('aborted');
+        e.name = 'AbortError';
+        throw e;
+      }
+      this.lastError = err?.message || '网络错误';
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', onAbort);
+    }
+  }
+
   async pkRtcPoll({ code, playerId, since, target }, signal) {
     const q = new URLSearchParams({ code, playerId });
     if (target) q.set('target', target);

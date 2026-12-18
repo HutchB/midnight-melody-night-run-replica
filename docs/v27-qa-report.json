@@ -18,7 +18,7 @@
     {
       "name": "RTC request relayed",
       "pass": true,
-      "detail": "{'ok': True, 'id': 1, 'at': 1797522156712}"
+      "detail": "{'ok': True, 'id': 1, 'at': 1797614030064}"
     },
     {
       "name": "RTC request marks pure WebRTC viewer in room view (viewers=1)",
@@ -33,22 +33,22 @@
     {
       "name": "long-poll delivers RTC request to broadcaster",
       "pass": true,
-      "detail": "[{'id': 1, 'from': 'p-v27-guest1', 'to': 'p-v27-host-01', 'kind': 'request', 'data': {}, 'at': 1797522156712}]"
+      "detail": "[{'id': 1, 'from': 'p-v27-guest1', 'to': 'p-v27-host-01', 'kind': 'request', 'data': {}, 'at': 1797614030064}]"
     },
     {
       "name": "RTC long-poll wakes immediately on new signaling message",
       "pass": true,
-      "detail": "{'status': 200, 'msg': [{'id': 2, 'from': 'p-v27-guest1', 'to': 'p-v27-host-01', 'kind': 'answer', 'data': {'type': 'answer', 'sdp': 'v=0-test'}, 'at': 1797522157125}]}"
+      "detail": "{'status': 200, 'msg': [{'id': 2, 'from': 'p-v27-guest1', 'to': 'p-v27-host-01', 'kind': 'answer', 'data': {'type': 'answer', 'sdp': 'v=0-test'}, 'at': 1797614030472}]}"
     },
     {
       "name": "watch heartbeat adds JPEG fallback viewer flag",
       "pass": true,
-      "detail": "{'ok': True, 'target': 'p-v27-host-01', 'viewers': 1, 'frameViewers': 1, 'at': 1797522157140}"
+      "detail": "{'ok': True, 'target': 'p-v27-host-01', 'viewers': 1, 'frameViewers': 1, 'at': 1797614030487}"
     },
     {
       "name": "RTC-connected viewer can drop JPEG frames while staying counted",
       "pass": true,
-      "detail": "{'ok': True, 'target': 'p-v27-host-01', 'viewers': 1, 'frameViewers': 0, 'at': 1797522157156}"
+      "detail": "{'ok': True, 'target': 'p-v27-host-01', 'viewers': 1, 'frameViewers': 0, 'at': 1797614030505}"
     },
     {
       "name": "effect/pickup prompts moved above road horizon (mobile portrait)",
@@ -73,22 +73,22 @@
     {
       "name": "WebRTC P2P live video connects and renders real frames",
       "pass": true,
-      "detail": "{'available': True, 'rtcActive': True, 'rtcWatchRunning': True, 'frameStreaming': False, 'liveFrames': 2, 'videoHidden': False, 'vw': 336, 'vh': 210, 'ready': 4, 'paused': False, 'hasSrc': True, 'canvasHidden': True, 'boxRtc': True, 'peerState': 'connected', 'iceState': 'connected', 'hostPeers': None}"
+      "detail": "{'available': True, 'rtcActive': True, 'rtcWatchRunning': True, 'frameStreaming': False, 'liveFrames': 0, 'videoHidden': False, 'vw': 1724, 'vh': 1073, 'ready': 4, 'paused': False, 'hasSrc': True, 'canvasHidden': True, 'boxRtc': True, 'peerState': 'connected', 'iceState': 'connected', 'hostPeers': None}"
     },
     {
       "name": "RTC mode hides JPEG canvas and stops fallback frame polling",
       "pass": true,
-      "detail": "{'available': True, 'rtcActive': True, 'rtcWatchRunning': True, 'frameStreaming': False, 'liveFrames': 2, 'videoHidden': False, 'vw': 336, 'vh': 210, 'ready': 4, 'paused': False, 'hasSrc': True, 'canvasHidden': True, 'boxRtc': True, 'peerState': 'connected', 'iceState': 'connected', 'hostPeers': None}"
+      "detail": "{'available': True, 'rtcActive': True, 'rtcWatchRunning': True, 'frameStreaming': False, 'liveFrames': 0, 'videoHidden': False, 'vw': 1724, 'vh': 1073, 'ready': 4, 'paused': False, 'hasSrc': True, 'canvasHidden': True, 'boxRtc': True, 'peerState': 'connected', 'iceState': 'connected', 'hostPeers': None}"
     },
     {
       "name": "WebRTC video timeline advances continuously (media stream, not still images)",
       "pass": true,
-      "detail": "{'t0': 0.527696, 't1': 2.357418}"
+      "detail": "{'t0': 0.023587, 't1': 1.636233}"
     },
     {
-      "name": "live UI labels WebRTC low-latency video mode",
+      "name": "live UI labels WebRTC high quality video mode",
       "pass": true,
-      "detail": "WebRTC 低延时实时视频流 · 端到端直连"
+      "detail": "WebRTC 直连 · 1724×1073 · 1fps · 音效同步"
     },
     {
       "name": "watched racer knows viewer count on RTC path and skips JPEG encoding",
@@ -98,12 +98,12 @@
     {
       "name": "watched racer HUD shows spectator count for RTC viewer",
       "pass": true,
-      "detail": "PK 你 31m 👁 观战 1 VS 车手UKCF 0m"
+      "detail": "PK 你 24m 👁 观战 1 VS 车手ZZKL 0m"
     },
     {
       "name": "clicking the live view shows fullscreen live feed across the whole screen",
       "pass": true,
-      "detail": "{'x': 0, 'y': 0, 'w': 844, 'h': 390, 'stageW': 844, 'stageH': 285.140625, 'videoW': 844, 'videoH': 285.140625, 'btn': '✕ 退出全屏', 'native': True, 'bodyClass': True, 'pos': 'fixed', 'vw': 844, 'vh': 390}"
+      "detail": "{'x': 0, 'y': 0, 'w': 844, 'h': 390, 'stageW': 844, 'stageH': 238.84375, 'videoW': 844, 'videoH': 238.84375, 'btn': '✕ 退出全屏', 'native': True, 'bodyClass': True, 'pos': 'fixed', 'vw': 844, 'vh': 390}"
     },
     {
       "name": "fullscreen layout keeps stream header/tabs/footer controls visible",
@@ -113,7 +113,7 @@
     {
       "name": "exit button leaves fullscreen and restores in-panel live view",
       "pass": true,
-      "detail": "{'w': 763.359375, 'h': 245.453125, 'vw': 844, 'vh': 390, 'fs': False, 'btn': '⛶ 全屏直播'}"
+      "detail": "{'w': 763.359375, 'h': 291.75, 'vw': 844, 'vh': 390, 'fs': False, 'btn': '⛶ 全屏直播'}"
     },
     {
       "name": "Escape exits live fullscreen first without closing the PK overlay",

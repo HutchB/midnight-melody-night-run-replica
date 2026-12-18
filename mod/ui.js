@@ -84,6 +84,7 @@ export class ModUI {
     this.pk = null;
     this.pkMaxPlayers = 2;
     this.pkFullscreen = false;
+    this.pkLiveAudioEnabled = false;
     this._suppressFsExit = false;
     this.nickError = '';
     this.nickDraft = '';
@@ -101,6 +102,7 @@ export class ModUI {
       </div>
       <button type="button" id="mod-live-pill" class="mod-live-pill" aria-label="实时在线统计" title="实时在线统计"></button>
       <div id="mod-pk-hud" class="mod-pk-hud" hidden></div>
+      <div id="mod-pk-danmaku-top" class="mod-pk-danmaku-top" aria-live="polite" hidden></div>
       <div id="mod-pk-invite" class="mod-pk-invite" role="alertdialog" aria-label="随机匹配邀请" hidden></div>
       <button type="button" id="mod-char-badge" class="mod-clickable" aria-label="当前角色，点击切换"></button>
       <div id="mod-toasts" aria-live="polite"></div>
@@ -227,6 +229,10 @@ export class ModUI {
         this.pk?.copyInvite();
       } else if (action === 'pk-watch') {
         this.pk?.watchPlayer(actionEl.dataset.target);
+      } else if (action === 'live-audio-toggle') {
+        this.togglePkLiveAudio();
+      } else if (action === 'pk-danmaku-send') {
+        this.pk?.sendDanmaku();
       } else if (action === 'pk-fullscreen-enter') {
         this.enterPkFullscreen();
       } else if (action === 'pk-fullscreen-toggle') {
@@ -246,6 +252,8 @@ export class ModUI {
       if (e.target?.id === 'mod-nickname') {
         // Keep the in-progress nickname across async leaderboard re-renders.
         this.nickDraft = e.target.value;
+      } else if (e.target?.id === 'mod-pk-danmaku-input' && this.pk) {
+        this.pk._danmakuDraft = e.target.value.slice(0, 60);
       }
     });
     this.overlay.addEventListener('keydown', (e) => {
@@ -261,6 +269,9 @@ export class ModUI {
       } else if (e.key === 'Enter' && e.target.id === 'mod-recover-new') {
         e.preventDefault();
         this.applySetRecoverCode();
+      } else if (e.key === 'Enter' && e.target.id === 'mod-pk-danmaku-input') {
+        e.preventDefault();
+        this.pk?.sendDanmaku();
       }
     });
     window.addEventListener(
@@ -873,19 +884,24 @@ export class ModUI {
     const frame = info?.frame?.image ? info.frame.image : '';
     const rtcActive = !!(pk?.rtcActive && pk?.rtcWatchTarget === targetId);
     const fs = !!this.pkFullscreen;
+    const audioOn = this.pkLiveAudioEnabled === true;
+    const canSend = targetId !== me?.playerId;
+    const statsText = rtcActive ? (pk?.rtcStatsText?.() || 'WebRTC 直连 · 协商高清音视频') : '正在建立 WebRTC 高清音视频';
     return `<div class="mod-pk-live ${fs ? 'is-fullscreen' : ''} ${rtcActive ? 'is-rtc' : ''}" data-pk-live style="--pk-accent:${(CHARACTER_BY_ID[target.character] || CHARACTER_BY_ID.melody).accent}">
       <div class="mod-pk-live-head">
         <div class="mod-pk-live-title"><span class="mod-pk-live-dot"></span><small>LIVE · 实时观战直播</small><b data-pk-live-name>${esc(target.name)}</b></div>
         <div class="mod-pk-live-head-actions">
+          <span class="mod-pk-live-stats" data-pk-live-stats data-state="${rtcActive ? 'live' : 'connect'}">${esc(statsText)}</span>
           <span class="mod-pk-live-viewers" data-pk-live-viewers>${viewers} 人正在观战 ${esc(target.name)}</span>
           <button type="button" class="mod-pk-live-fs-btn" data-mod-action="pk-fullscreen-toggle" data-pk-live-fs-btn aria-label="全屏直播" aria-pressed="${fs ? 'true' : 'false'}">${fs ? '✕ 退出全屏' : '⛶ 全屏直播'}</button>
         </div>
       </div>
       <div class="mod-pk-live-tabs" role="tablist" aria-label="切换观战玩家">${tabs}</div>
       <div class="mod-pk-live-stage" data-pk-live-stage data-mod-action="${fs ? 'pk-fullscreen-noop' : 'pk-fullscreen-enter'}" role="button" tabindex="0" title="点击画面进入全屏直播" aria-label="实时直播画面，点击进入全屏">
-        <video class="mod-pk-live-video" data-pk-live-video autoplay playsinline muted hidden></video>
+        <video class="mod-pk-live-video" data-pk-live-video autoplay playsinline ${audioOn ? '' : 'muted'} hidden></video>
         <canvas class="mod-pk-live-frame" data-pk-live-frame aria-label="${esc(target.name)} 的实时跑酷画面" hidden></canvas>
         <div class="mod-pk-live-placeholder" data-pk-live-placeholder>正在接收 ${esc(target.name)} 的实时画面…</div>
+        <div class="mod-pk-live-danmaku" data-pk-live-danmaku aria-live="polite"></div>
         <div class="mod-pk-live-hud">
           <span class="mod-pk-live-badge"><i></i>LIVE</span>
           <b>${esc(target.name)}</b>
@@ -893,8 +909,16 @@ export class ModUI {
         </div>
       </div>
       <div class="mod-pk-live-foot">
-        <span data-pk-live-mode>${rtcActive ? 'WebRTC 低延时实时视频流 · 端到端直连' : '正在建立 WebRTC 低延时视频 · 自动回退兼容画面流'}</span>
-        <span>点击画面或「全屏直播」铺满整个屏幕 · 点上方玩家切换</span>
+        <div class="mod-pk-live-foot-main">
+          <span data-pk-live-mode>${rtcActive ? 'WebRTC 高清高帧直播 · 音效同步' : '正在建立 WebRTC 高清高帧直播 · 自动回退兼容画面流'}</span>
+          <button type="button" class="mod-pk-live-audio ${audioOn ? 'on' : ''}" data-mod-action="live-audio-toggle" aria-pressed="${audioOn ? 'true' : 'false'}" title="${audioOn ? '关闭直播声音' : '开启直播声音'}">${audioOn ? '🔊 直播声音' : '🔇 开启声音'}</button>
+        </div>
+        ${canSend ? `<div class="mod-pk-danmaku-send">
+          <input id="mod-pk-danmaku-input" maxlength="60" value="${esc(pk?._danmakuDraft || '')}" placeholder="给 ${esc(target.name)} 发弹幕（60 字内）" autocomplete="off" spellcheck="false" aria-label="观战弹幕">
+          <button type="button" data-mod-action="pk-danmaku-send" ${pk?._danmakuSending ? 'disabled' : ''}>${pk?._danmakuSending ? '发送中…' : '发送'}</button>
+          ${pk?._danmakuError ? `<small class="mod-pk-danmaku-error" role="alert">${esc(pk._danmakuError)}</small>` : ''}
+        </div>` : '<span class="mod-pk-danmaku-note">你的直播顶部会轻量显示观众弹幕，不会遮挡操作。</span>'}
+        <span class="mod-pk-live-tip">点击画面或「全屏直播」铺满整个屏幕 · 点上方玩家切换</span>
       </div>
     </div>`;
   }
@@ -923,12 +947,18 @@ export class ModUI {
     const rtcActive = !!(info.rtc && this.pk?.rtcActive && this.pk?.rtcWatchTarget === info.target);
     box.classList.toggle('is-rtc', rtcActive);
     const modeEl = box.querySelector('[data-pk-live-mode]');
+    const statsEl = box.querySelector('[data-pk-live-stats]');
+    if (statsEl) {
+      statsEl.dataset.state = rtcActive ? 'live' : 'connect';
+      statsEl.textContent = rtcActive ? (this.pk?.rtcStatsText?.() || 'WebRTC 直连 · 协商高清音视频') : '正在建立 WebRTC 高清音视频';
+    }
     if (modeEl) {
       modeEl.textContent = rtcActive
-        ? 'WebRTC 低延时实时视频流 · 端到端直连'
-        : '兼容画面流（JPEG 长轮询）· 正在尝试建立 WebRTC 低延时视频';
+        ? (this.pk?.rtcStatsText?.() || 'WebRTC 高清高帧直播 · 音效同步')
+        : '兼容画面流（JPEG 长轮询）· 正在尝试建立 WebRTC 高清视频';
     }
     if (rtcActive && videoEl) {
+      videoEl.muted = this.pkLiveAudioEnabled !== true;
       videoEl.hidden = false;
       if (this.pk?.rtcRemoteStream && videoEl.srcObject !== this.pk.rtcRemoteStream) {
         try {
@@ -1069,7 +1099,7 @@ export class ModUI {
     } catch {
       /* ignore */
     }
-    video.muted = true;
+    video.muted = this.pkLiveAudioEnabled !== true;
     video.autoplay = true;
     video.playsInline = true;
     video.setAttribute('playsinline', '');
@@ -1095,8 +1125,49 @@ export class ModUI {
     box.classList.add('is-rtc');
     box.classList.remove('is-offline');
     const modeEl = box.querySelector('[data-pk-live-mode]');
-    if (modeEl) modeEl.textContent = 'WebRTC 低延时实时视频流 · 端到端直连';
+    const statsEl = box.querySelector('[data-pk-live-stats]');
+    if (modeEl) modeEl.textContent = this.pk?.rtcStatsText?.() || 'WebRTC 高清高帧直播 · 音效同步';
+    if (statsEl) {
+      statsEl.dataset.state = 'live';
+      statsEl.textContent = this.pk?.rtcStatsText?.() || 'WebRTC 直连 · 协商高清音视频';
+    }
     return video;
+  }
+
+  async togglePkLiveAudio() {
+    this.pkLiveAudioEnabled = !this.pkLiveAudioEnabled;
+    const video = this.overlay?.querySelector('[data-pk-live-video]');
+    if (video) {
+      video.muted = !this.pkLiveAudioEnabled;
+      try {
+        const p = video.play?.();
+        if (p?.catch) p.catch(() => {});
+      } catch {
+        /* ignore */
+      }
+    }
+    this.overlay?.querySelectorAll('[data-mod-action=live-audio-toggle]').forEach((btn) => {
+      const on = this.pkLiveAudioEnabled;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.title = on ? '关闭直播声音' : '开启直播声音';
+      btn.textContent = on ? '🔊 直播声音' : '🔇 开启声音';
+    });
+    const modeEl = this.overlay?.querySelector('[data-pk-live-mode]');
+    if (modeEl && this.pk?.rtcActive) modeEl.textContent = this.pk.rtcStatsText?.() || 'WebRTC 高清高帧直播 · 音效同步';
+    this.audio?.ui?.(this.pkLiveAudioEnabled ? 'confirm' : 'back');
+  }
+
+  updatePkLiveStats(stats, role = this.pk?.rtcStatsRole || '') {
+    if (!stats && role) return;
+    const modeEl = this.overlay?.querySelector('[data-pk-live-mode]');
+    const statsEl = this.overlay?.querySelector('[data-pk-live-stats]');
+    const text = this.pk?.rtcStatsText?.() || '';
+    if (modeEl && this.pk?.rtcActive) modeEl.textContent = text;
+    if (statsEl && this.pk?.rtcActive) {
+      statsEl.dataset.state = stats ? 'live' : 'connect';
+      statsEl.textContent = text || 'WebRTC 直连 · 协商高清音视频';
+    }
   }
 
   hidePkLiveVideo() {
@@ -1137,6 +1208,81 @@ export class ModUI {
       }
     }
     this.applyPkFullscreenDom();
+  }
+
+  danmakuTop() {
+    return this.root.querySelector('#mod-pk-danmaku-top');
+  }
+
+  clearPkDanmaku() {
+    const top = this.danmakuTop();
+    if (top) {
+      top.hidden = true;
+      top.innerHTML = '';
+    }
+    const stage = this.overlay?.querySelector('[data-pk-live-danmaku]');
+    if (stage) {
+      stage.innerHTML = '';
+      stage.hidden = true;
+    }
+  }
+
+  appendPkDanmaku(item, target, pk = this.pk) {
+    if (!item?.text || !pk || target !== pk.danmakuTarget()) return;
+    const me = this.pkMe(pk.room);
+    if (item.to === me?.playerId) {
+      // 被观看者：只做顶部轻提示，pointer-events:none，不会吃输入/点击。
+      const top = this.danmakuTop();
+      if (!top) return;
+      const div = document.createElement('div');
+      div.className = 'mod-pk-danmaku-top-item';
+      div.innerHTML = `<b>${esc(item.fromName)}</b><span>${esc(item.text)}</span>`;
+      top.appendChild(div);
+      while (top.children.length > 3) top.firstElementChild?.remove();
+      top.hidden = false;
+      setTimeout(() => {
+        div.classList.add('out');
+        setTimeout(() => div.remove(), 360);
+        if (!top.children.length) top.hidden = true;
+      }, 4600);
+      return;
+    }
+    const box = this.overlay?.querySelector('[data-pk-live]');
+    if (!box || (pk.rtcWatchTarget || pk.watchTarget) !== item.to) return;
+    const stage = box.querySelector('[data-pk-live-danmaku]');
+    if (!stage) return;
+    const div = document.createElement('div');
+    div.className = `mod-pk-danmaku-msg ${item.local ? 'mine' : ''}`;
+    div.style.setProperty('--dm-row', String(Number(item.id || Date.now()) % 4));
+    div.innerHTML = `<small>${esc(item.fromName)}</small><span>${esc(item.text)}</span>`;
+    stage.appendChild(div);
+    stage.hidden = false;
+    while (stage.children.length > 8) stage.firstElementChild?.remove();
+    setTimeout(() => {
+      div.remove();
+      if (!stage.children.length) stage.hidden = true;
+    }, 5000);
+  }
+
+  setPkDanmakuState(pk = this.pk) {
+    const input = this.overlay?.querySelector('#mod-pk-danmaku-input');
+    if (input) input.value = pk?._danmakuDraft || '';
+    const send = this.overlay?.querySelector('[data-mod-action=pk-danmaku-send]');
+    if (send) {
+      send.disabled = !!pk?._danmakuSending;
+      send.textContent = pk?._danmakuSending ? '发送中…' : '发送';
+    }
+    const err = this.overlay?.querySelector('.mod-pk-danmaku-error');
+    if (err) err.textContent = pk?._danmakuError || '';
+    else if (pk?._danmakuError && this.view === 'pk') this.render();
+  }
+
+  clearPkLiveDanmaku() {
+    const stage = this.overlay?.querySelector('[data-pk-live-danmaku]');
+    if (stage) {
+      stage.innerHTML = '';
+      stage.hidden = true;
+    }
   }
 
   applyPkFullscreenDom() {

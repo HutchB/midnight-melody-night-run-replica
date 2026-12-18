@@ -3731,6 +3731,236 @@ body.pk-live-fs-open .mod-voice-caption {
   display: none !important;
 }
 
+/* ── v2.10 high-quality live status, audio sync & spectator danmaku ─────── */
+.mod-pk-live-stats {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(34vw, 270px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #b7b0d4;
+  font-size: 9.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-pk-live-stats[data-state="live"] {
+  color: #9ff5c2;
+  border-color: rgba(84, 232, 158, 0.28);
+  background: rgba(84, 232, 158, 0.09);
+}
+.mod-pk-live-foot-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.mod-pk-live-foot-main > span {
+  font-size: 10px;
+  color: #a9a3c8;
+}
+.mod-pk-live-audio {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ded7f4;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mod-pk-live-audio.on {
+  color: #9ff5c2;
+  border-color: rgba(84, 232, 158, 0.38);
+  background: rgba(84, 232, 158, 0.12);
+}
+.mod-pk-live-foot .mod-pk-live-tip {
+  width: 100%;
+  font-size: 9.5px;
+  color: #8d86ad;
+}
+.mod-pk-danmaku-send {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.mod-pk-danmaku-send input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 5, 20, 0.78);
+  color: #fff;
+  font-size: 11px;
+}
+.mod-pk-danmaku-send input:focus {
+  outline: none;
+  border-color: rgba(92, 247, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(92, 247, 255, 0.18);
+}
+.mod-pk-danmaku-send button {
+  appearance: none;
+  border: 1px solid rgba(255, 207, 122, 0.44);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: linear-gradient(180deg, rgba(255, 227, 122, 0.24), rgba(255, 111, 174, 0.14));
+  color: #ffe9ad;
+  font-size: 10.5px;
+  font-weight: 850;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mod-pk-danmaku-send button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.mod-pk-danmaku-error,
+.mod-pk-danmaku-note {
+  width: 100%;
+  color: #ff9aa6;
+  font-size: 9.5px;
+}
+.mod-pk-danmaku-note {
+  color: #8fe7ff;
+}
+.mod-pk-live-danmaku {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.mod-pk-live-danmaku[hidden] {
+  display: none;
+}
+.mod-pk-danmaku-msg {
+  position: absolute;
+  left: 100%;
+  right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(70%, 520px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(7, 4, 18, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #f4f0ff;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  animation: modPkDanmakuSlide 5s linear forwards;
+  will-change: transform, opacity;
+}
+.mod-pk-danmaku-msg small {
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b7b0d4;
+  font-size: 9px;
+}
+.mod-pk-danmaku-msg.mine {
+  border-color: rgba(255, 207, 122, 0.34);
+  color: #ffe9ad;
+}
+.mod-pk-danmaku-msg[data-row="0"], .mod-pk-danmaku-msg { top: 16%; }
+.mod-pk-danmaku-msg[data-row="1"] { top: 27%; animation-duration: 4.6s; }
+.mod-pk-danmaku-msg[data-row="2"] { top: 38%; animation-duration: 5.3s; }
+.mod-pk-danmaku-msg[data-row="3"] { top: 49%; animation-duration: 4.8s; }
+@keyframes modPkDanmakuSlide {
+  0% { transform: translateX(0); opacity: 0; }
+  4% { opacity: 1; }
+  94% { opacity: 1; }
+  100% { transform: translateX(calc(-100vw - 100%)); opacity: 0; }
+}
+.mod-pk-danmaku-top {
+  position: fixed;
+  z-index: 70;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: min(52vw, 430px);
+  pointer-events: none !important;
+  user-select: none;
+}
+.mod-pk-danmaku-top[hidden] {
+  display: none;
+}
+.mod-pk-danmaku-top-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(7, 4, 18, 0.66);
+  border: 1px solid rgba(92, 247, 255, 0.18);
+  color: #eefaff;
+  font-size: 11px;
+  line-height: 1.2;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.22);
+  animation: modPkTopIn 0.22s ease;
+  transition: opacity 0.34s ease, transform 0.34s ease;
+}
+.mod-pk-danmaku-top-item b {
+  color: #8fe7ff;
+  font-size: 9.5px;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mod-pk-danmaku-top-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mod-pk-danmaku-top-item.out {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+@keyframes modPkTopIn {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+.mod-pk-live.is-fullscreen .mod-pk-live-stats {
+  max-width: 45vw;
+  font-size: 10.5px;
+}
+.mod-pk-live.is-fullscreen .mod-pk-danmaku-msg {
+  font-size: 13px;
+  max-width: min(60%, 720px);
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .mod-pk-live-stats {
+    display: none;
+  }
+  .mod-pk-danmaku-top {
+    top: calc(52px + env(safe-area-inset-top, 0px));
+    width: min(74vw, 360px);
+  }
+  .mod-pk-danmaku-msg {
+    font-size: 10px;
+  }
+}
+
 /* Golden in-run popups: move effect / pickup announcements upward, off the
    road horizon and approaching obstacles (override golden responsive tops). */
 #ui .news {

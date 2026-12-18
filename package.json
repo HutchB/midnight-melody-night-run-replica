@@ -29,7 +29,9 @@
     "qa:v26": "python tools/v26-qa.py",
     "qa:v27": "python tools/v27-qa.py",
     "qa:v29": "python tools/v29-qa.py",
-    "qa:v30": "python tools/v30-qa.py"
+    "qa:v30": "python tools/v30-qa.py",
+    "qa:v31": "python tools/v31-qa.py",
+    "demo:pk": "python tools/v32-demo.py"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -449,3 +449,23 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 ### 17.5 验收
 - `npm run qa:v30` 15/15：浏览器请求拦截模拟断网，覆盖连接状态 UI、房间轮询恢复、进度补交、成绩暂存 + 刷新恢复 + 自动提交 + localStorage 清理、终局房间晚到数据保护与幂等重复成绩；报告 `docs/v30-qa-report.json`，截图 `screenshots/v30/`。
 - 回归：`qa:v29` 37/37、`qa:v26` 31/31、`qa:v24` 28/28、`qa:v22` 56/56、`qa:v21` 58/58、`qa:prod` 54/54、`verify` OK。
+
+## 18. v2.11：高清 60fps 音视频直播与观战弹幕
+
+### 18.1 直播质量问题与修复
+- 原实现仅 `canvas.captureStream(30)` 且无发送端编码参数；弱网时浏览器默认降码率/分辨率，导致模糊。现按原生 canvas 分辨率 `captureStream(60)`，video track `contentHint='motion'`。
+- 发送端 `setParameters()`：视频 `maxBitrate=8Mbps`、`maxFramerate=60`、`scaleResolutionDownBy=1`、`degradationPreference='maintain-resolution'`；音频 128kbps/high。Opus SDP 补丁启用 stereo、`sprop-stereo`、FEC 与 128k。
+- 直播高清模式 `boostBroadcastQuality(true)`：首帧观众建立时临时将 `view.quality=1` 并覆写 `devicePixelRatio` 为目标约 1.85MP（`sqrt(1.85M/(w×h))`，上限 2）后 `view.resize()`，使 960×620 视口也采集约 1692×1093；停止直播/失败回退时恢复原 DPR 与画质并 resize。
+- 原直播没有声音。`ModAudio` 新增直播总线：`master→compressor→MediaStreamDestination`，并 tap 原版 `sound.mixer.master`；角色语音 MP3 通过 `createMediaElementSource()` 进入同一总线后仍连本地扬声器，画面与声音使用同一 MediaStream。
+- JPEG 兜底从 448×252/q0.42 提升到 1280×720/q0.74；服务端二进制帧上限 320KB（raw 380KB）。RTC 可用时继续跳过 JPEG。
+- `RTCPeerConnection.getStats()` 每 2 秒输出实测分辨率、fps、视频/音频码率；UI 显示 `WebRTC 直连 · W×H · fps · kbps · 音效同步`。
+
+### 18.2 观战弹幕
+- 服务端房间新增 `danmaku/danmakuSeq/danmakuWaiters`；消息 5 秒 TTL、最多 30 条、最多 60 字，定向发给被观看玩家；`POST/GET /api/pk/danmaku` 支持长轮询，发送者/接收者必须同房间成员且不能给自己。
+- 已结束房间与进度保护类似：`room_closed`/非 racing 拒绝；rematch/leave 清理队列与等待者。
+- 客户端观众画面在 stage 内渲染滑过弹幕（`pointer-events:none`）；被观看者在 `#mod-pk-danmaku-top` 显示最多 3 条轻提示（5 秒淡出，`pointer-events:none`），位置在 HUD 下方、道路地平线上方，不影响跑酷输入。
+- 发送入口在 PK 面板直播 foot，仅观战者可见；冷却 1.4s、错误内联显示、Enter 可发送；切换目标/新一局清空。
+
+### 18.3 验收
+- `npm run qa:v31` 15/15；报告 `docs/v31-qa-report.json`，截图 `screenshots/v31/`。
+- 回归：`qa:v27` 26/26、`qa:v30` 15/15、`qa:v29` 37/37、`qa:v21` 58/58、`qa:prod` 54/54、`verify` OK（`app.0434734bd7.js` / `app.d06a28fc40.css`）。
