@@ -36,6 +36,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5L19.5 6.5"/></svg>',
   refresh:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.7L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.7L20 16m0 4v-4h-4"/></svg>',
+  save:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 3.6-3.6M12 14l-3.6-3.6"/><path d="M4.8 16.4v2.1c0 .8.7 1.5 1.5 1.5h11.4c.8 0 1.5-.7 1.5-1.5v-2.1"/></svg>',
   pk:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5 15.5 15M13 4.5h6.5V11"/><path d="M19 19.5 8.5 9M11 19.5H4.5V13"/></svg>',
   copy:
@@ -74,6 +76,8 @@ export class ModUI {
     this.recoverEditDraft = '';
     this.recoverEditError = '';
     this._recoverEditBusy = false;
+    this.cardOpen = false;
+    this._cardUrl = '';
     this._boardToken = 0;
     this.sync = null;
     this.presence = null;
@@ -181,6 +185,15 @@ export class ModUI {
         this.render();
       } else if (action === 'recover-save') {
         this.applyRecoverCode();
+      } else if (action === 'recover-card') {
+        this.exportRecoverCard();
+      } else if (action === 'recover-card-download') {
+        this.downloadRecoverCard();
+      } else if (action === 'recover-card-share') {
+        this.shareRecoverCard();
+      } else if (action === 'recover-card-close') {
+        this.cardOpen = false;
+        this.syncRecoverCardLayer();
       } else if (action === 'recover-edit') {
         this.recoverEditOpen = !this.recoverEditOpen;
         this.recoverEditError = '';
@@ -312,7 +325,7 @@ export class ModUI {
       this.audio.ui('confirm');
       this.toast(`已起名「${finalName}」`, 'gold');
       if (res?.recoverCode) {
-        this.toast(`存档恢复码 ${res.recoverCode}：请截图保存，换浏览器 / 设备时凭它找回全部进度`, 'gold', 6000);
+        this.exportRecoverCard({ auto: true });
       }
     } catch (err) {
       const taken = err?.status === 409 || err?.data?.code === 'name_taken';
@@ -394,6 +407,184 @@ export class ModUI {
     }
   }
 
+  // v2.8: 把「昵称 + 存档恢复码」画成一张存档卡，供玩家下载 / 长按保存到相册。
+  buildRecoverCard() {
+    const code = String(this.store.meta.recoverCode || '').replace(/\D/g, '');
+    const name = this.store.getDisplayName();
+    const W = 900;
+    const H = 1200;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d');
+    const font = (size, weight = '700') =>
+      `${weight} ${size}px "Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif`;
+
+    // 背景：深夜霓虹渐变 + 光斑
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a0a1f');
+    bg.addColorStop(0.45, '#141a3a');
+    bg.addColorStop(1, '#25123a');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    for (const [cx, cy, r, col] of [
+      [120, 150, 260, 'rgba(92,247,255,0.16)'],
+      [820, 300, 300, 'rgba(255,111,174,0.14)'],
+      [450, 1080, 340, 'rgba(255,221,112,0.10)'],
+    ]) {
+      const rg = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      rg.addColorStop(0, col);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(0, 0, W, H);
+    }
+
+    // 边框
+    g.strokeStyle = 'rgba(143,231,255,0.45)';
+    g.lineWidth = 4;
+    const rr = (x, y, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    };
+    rr(24, 24, W - 48, H - 48, 32);
+    g.stroke();
+
+    // 标题
+    g.textAlign = 'center';
+    g.fillStyle = '#ffdd70';
+    g.font = font(30);
+    g.fillText('霓虹夜跑 · MIDNIGHT MELODY', W / 2, 118);
+    g.fillStyle = '#eaf4ff';
+    g.font = font(46);
+    g.fillText('我的存档卡', W / 2, 188);
+    g.fillStyle = '#8fa4c8';
+    g.font = font(22, '400');
+    g.fillText('换浏览器 / 换手机时，凭下面这张卡找回全部进度与成绩', W / 2, 232);
+
+    // 昵称
+    g.fillStyle = '#9fb2d8';
+    g.font = font(24, '400');
+    g.fillText('榜单昵称', W / 2, 320);
+    g.fillStyle = '#ffffff';
+    g.font = font(52);
+    g.fillText(name, W / 2, 382);
+
+    // 恢复码卡片
+    rr(90, 440, W - 180, 330, 28);
+    g.fillStyle = 'rgba(8,10,24,0.72)';
+    g.fill();
+    g.strokeStyle = 'rgba(255,227,122,0.55)';
+    g.lineWidth = 3;
+    g.stroke();
+
+    g.fillStyle = '#9fb2d8';
+    g.font = font(24, '400');
+    g.fillText('存档恢复码', W / 2, 500);
+    const shown = code || '------';
+    const spaced = shown.split('').join(' ');
+    g.fillStyle = '#ffe37a';
+    g.font = font(96);
+    g.fillText(spaced, W / 2, 620);
+    g.fillStyle = '#7d8bb4';
+    g.font = font(20, '400');
+    g.fillText('在「排行榜 → 用存档码找回进度」输入这串数字', W / 2, 700);
+
+    // 步骤
+    g.textAlign = 'left';
+    const steps = [
+      '1  打开游戏，进入「排行榜」面板',
+      '2  点「用存档码找回进度」，输入上面的恢复码',
+      '3  确认后自动同步云端存档、个人成绩与星币',
+    ];
+    g.fillStyle = '#dfe9ff';
+    g.font = font(26, '500');
+    steps.forEach((t, i) => g.fillText(t, 110, 850 + i * 58));
+
+    // 提示
+    g.fillStyle = 'rgba(255,120,120,0.92)';
+    g.font = font(22, '500');
+    g.fillText('※ 恢复码等同于账号钥匙，请不要公开分享给他人', 110, 1060);
+
+    // 页脚
+    g.textAlign = 'center';
+    g.fillStyle = '#6b7ba3';
+    g.font = font(20, '400');
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    g.fillText(`生成于 ${stamp} · 进度以服务器存档为准`, W / 2, 1120);
+
+    return cv;
+  }
+
+  exportRecoverCard(opts = {}) {
+    const code = String(this.store.meta.recoverCode || '').replace(/\D/g, '');
+    if (!code) {
+      this.toast('还没有恢复码，请先起名', 'warn');
+      return;
+    }
+    const cv = this.buildRecoverCard();
+    const name = this.store.getDisplayName().replace(/[\\/:*?"<>|\s]/g, '_');
+    const file = `夜跑存档卡-${name}-${code}.png`;
+
+    // 面板内预览：可长按保存（移动端）/ 右键另存
+    this.cardOpen = true;
+    this.render();
+
+    try {
+      const url = cv.toDataURL('image/png');
+      this._cardUrl = url;
+      const wrap = this.overlay.querySelector('.mod-card-preview');
+      if (wrap) {
+        const img = new Image();
+        img.src = url;
+        img.alt = '存档卡';
+        wrap.innerHTML = '';
+        wrap.appendChild(img);
+        const dl = wrap.parentElement.querySelector('[data-mod-action=recover-card-download]');
+        if (dl) dl.href = url;
+        if (dl) dl.download = file;
+      }
+    } catch (err) {
+      console.warn('[mod] card preview failed', err);
+    }
+    this.toast(opts.auto ? '已生成存档卡：请下载或长按图片保存' : '存档卡已生成', 'gold');
+  }
+
+  downloadRecoverCard() {
+    const url = this._cardUrl;
+    if (!url) return;
+    const name = this.store.getDisplayName().replace(/[\\/:*?"<>|\s]/g, '_');
+    const code = String(this.store.meta.recoverCode || '').replace(/\D/g, '');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `夜跑存档卡-${name}-${code}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    this.toast('已开始下载存档卡', 'gold');
+  }
+
+  async shareRecoverCard() {
+    const url = this._cardUrl;
+    if (!url) return;
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], '夜跑存档卡.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: '霓虹夜跑存档卡' });
+        return;
+      }
+    } catch {
+      /* 用户取消或不支持 */
+    }
+    this.downloadRecoverCard();
+  }
+
   open(view) {
     if (!['characters', 'equipment', 'themes', 'leaderboard', 'pk'].includes(view)) return;
     if (view !== 'pk' && this.pkFullscreen) this.exitPkFullscreen();
@@ -416,6 +607,7 @@ export class ModUI {
   }
 
   close() {
+    this.cardOpen = false;
     if (!this.view) return;
     if (this.pkFullscreen) this.exitPkFullscreen();
     this.view = null;
@@ -1480,6 +1672,32 @@ export class ModUI {
     const panel = this.overlay.querySelector('.mod-panel');
     if (panel && scroll) panel.scrollTop = scroll;
     if (this.view === 'pk') this.syncPkLiveVideo();
+    this.syncRecoverCardLayer();
+  }
+
+  // 存档卡预览层（叠在面板之上，可下载 / 长按保存 / 系统分享）
+  syncRecoverCardLayer() {
+    const old = this.overlay.querySelector('.mod-card-layer');
+    if (!this.cardOpen) {
+      if (old) old.remove();
+      return;
+    }
+    const code = String(this.store.meta.recoverCode || '').replace(/\D/g, '');
+    const name = this.store.getDisplayName().replace(/[\\/:*?"<>|\s]/g, '_');
+    const html = `<div class="mod-card-layer" role="dialog" aria-label="存档卡">
+        <div class="mod-card-box">
+          <div class="mod-card-head"><b>存档卡已生成</b><span>下载保存或长按图片存到相册，换设备时凭恢复码找回进度</span></div>
+          <div class="mod-card-preview"><img src="${this._cardUrl || ''}" alt="存档卡"></div>
+          <div class="mod-card-actions">
+            <button type="button" class="mod-primary-btn" data-mod-action="recover-card-download">下载图片</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="recover-card-share">分享 / 存相册</button>
+            <button type="button" class="mod-ghost-btn" data-mod-action="recover-card-close">关闭</button>
+          </div>
+          <div class="mod-card-foot">恢复码 ${code || '------'} · 昵称 ${esc(this.store.getDisplayName())}</div>
+        </div>
+      </div>`;
+    if (old) old.outerHTML = html;
+    else this.overlay.insertAdjacentHTML('beforeend', html);
   }
 
   headerHtml(kicker, title, en, sub) {
@@ -1747,7 +1965,11 @@ export class ModUI {
     const editBtn = chosen
       ? `<button type="button" class="mod-ghost-btn" data-mod-action="recover-edit">${this.recoverEditOpen ? '收起' : '自定义'}</button>${editRow}`
       : '';
+    const saveCardBtn = recoverCode
+      ? `<button type="button" class="mod-ghost-btn" data-mod-action="recover-card">${ICONS.save}保存存档卡</button>`
+      : '';
     const recoverBlock = `<div class="mod-recover"><span class="mod-recover-code">存档恢复码 <b>${recoverCode || '------'}</b><em>换浏览器 / 设备时凭它找回全部进度与成绩</em></span>
+         ${saveCardBtn}
          <button type="button" class="mod-ghost-btn" data-mod-action="recover-toggle">${this.recoverOpen ? '收起' : '↩ 用存档码找回进度'}</button>${recoverRow}${editBtn}</div>`;
     const nickBlock = chosen
       ? `<div class="mod-nick-row"><span class="mod-nick-name">榜单昵称 <b>${esc(this.store.getDisplayName())}</b></span>

@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "builtAt": "2026-12-17T16:55:10.190Z",
-  "buildId": "mxrsvexr",
+  "builtAt": "2026-12-18T00:59:03.004Z",
+  "buildId": "mxsa5p1f",
   "outputs": {
     "js": {
-      "file": "app.1cbb1e0fc6.js",
-      "bytes": 844254,
-      "sha256": "1cbb1e0fc6412f83ea3fb5d52ef8024938e183e3a3f189d4af0bfa3c985533b2",
-      "sha384": "JOW0vbrukJPbWaiWNpeUQbhAoDMj3hwF0hsFBzSDxTk6gha9P22F31VLK0QmFVMw"
+      "file": "app.701ceaeec1.js",
+      "bytes": 854417,
+      "sha256": "701ceaeec1aaa5a19eafd36e2f73e0e34274b54c7037304ed4622ab16c3b2d0d",
+      "sha384": "y4y97Co0iS1X7o2y4DtXBPgfP79JXjXe9JV9XfPf5wSfPtu7lBtNY2OGMIed4yxF"
     },
     "css": {
-      "file": "app.7979d52bbd.css",
-      "bytes": 68016,
-      "sha256": "7979d52bbd27c6b6f914b09b58c4e2b335ac7525e381d163bb9ca1033712653e",
-      "sha384": "EtrrzEFYJ/H3eeHr6q//AHaqjd9UJezJq6sPKYEdoA74BsIygXldvwJmC0ETsACL"
+      "file": "app.30a3f6c570.css",
+      "bytes": 69222,
+      "sha256": "30a3f6c570fd71d5adff8e2ffcc257481b02fd0383acdf13d75a4fc0034fc9b5",
+      "sha384": "57e5bKQzIISxleC4Ao1gkr51JR67/xyPzXHiW1HAAQwr34Bfwvadr/+b/MhypFz+"
     }
   },
   "inputs": {
@@ -28,8 +28,8 @@
     "mod/facefx.js": "6f18844b96e8d3da4e95cdad2984ac7a319eb3a8e064036bd9b139fd505de162",
     "mod/gameplay.js": "d925bfe7a0eef9622953a91004b581a9182fe6017b30e2392f44fb4eb91b0036",
     "mod/fx.js": "ab5121478ee312a4fcb8ad996fca91b70121924076db58e80f9e803e0b19bfaf",
-    "mod/ui.js": "1360e9f538d92e69272247cb30cc795726c4df8439e6b73ee0a3adba3defe137",
-    "mod/main.css": "854eef59b11ec04ad221356dbfc09f0f47e356875bdbbb3b787fb22a57fe26b1",
+    "mod/ui.js": "afe748baa29a6777a88ee3c6c01d9428b98fcec3e8601696ee76f86ee3d50be7",
+    "mod/main.css": "15c0dad6cdcae856efeb02718a7a3be9375f87771f55cc9a7c874304d0cbd40c",
     "mirror/assets/index-Dee0T0XJ.js": "43d3915f95aa1d2459159a53fbda98d5d7a0fce708ee156da34c441c3542d6f1"
   },
   "tools": {
