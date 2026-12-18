@@ -593,3 +593,7 @@ npm run verify
 ### 18.3 公网部署（v2.9 随机匹配广播与房间恢复，version 13）
 - 从提交 `b428e13` 快照重新打包（150 文件 / 107,627,487 字节解包，包体 75,411,694 字节），部署 `deploymentId 2133603766259924992`（version 13）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
 - 线上验证：`/` 200 引用 `assets/app.9ddbbb9e58.js`（839,736 字节）与 `assets/app.7979d52bbd.css`（68,016 字节），JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/quick` 创建广播邀请 200，`POST /api/pk/invite/accept` 接受进入 ready 房间 200，`GET /api/pk/current` 返回 `inRoom:true` 与房间码，`POST /api/pk/leave` 200；`/api/pk/invites` 与 `/api/pk/current` 非法参数 400；封禁路径 `/qa.html`、`/mod/app.js`、`/server.mjs` 均 404。
+
+### 18.4 公网部署（v2.8 存档恢复码 + v2.9 随机匹配广播/房间恢复合并发布，version 14）
+- 从提交 `45dae55` 快照重新打包（150 文件 / 107,633,978 字节解包，包体 75,413,282 字节），部署 `deploymentId 2133727050866614272`（version 14）成功，URL <https://midnight-melody-run-2sj6.zai.site>。
+- 线上验证：`/` 200 引用 `assets/app.1cbb1e0fc6.js`（844,254 字节）与 `assets/app.7979d52bbd.css`（68,016 字节），JS/CSS 均 200；`/api/health` 200（sqlite）；线上实测 `POST /api/pk/quick` 广播邀请 200、`POST /api/pk/invite/accept` 200、`GET /api/pk/current` 返回 `inRoom:true`、`POST /api/pk/leave` 200；`POST /api/recover` 对不存在恢复码返回业务 404（恢复码接口已上线）；封禁路径 `/qa.html`、`/mod/app.js`、`/server.mjs` 均 404。
