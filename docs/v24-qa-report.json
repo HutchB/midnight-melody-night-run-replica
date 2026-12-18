@@ -8,7 +8,7 @@
     {
       "name": "player A claims a nickname",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小明', 'recoverCode': '894073'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小明', 'recoverCode': '615502'}"
     },
     {
       "name": "duplicate nickname rejected with 409 name_taken",
@@ -28,12 +28,12 @@
     {
       "name": "distinct nearby nickname accepted",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明2', 'recoverCode': '359599'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明2', 'recoverCode': '738731'}"
     },
     {
       "name": "player C claims ABC",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'ABC', 'recoverCode': '299028'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'ABC', 'recoverCode': '941737'}"
     },
     {
       "name": "lowercase duplicate rejected (case-insensitive)",
@@ -53,17 +53,17 @@
     {
       "name": "owner can change own nickname casing",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'abc', 'recoverCode': '299028'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-ccc-01', 'name': 'abc', 'recoverCode': '941737'}"
     },
     {
       "name": "player A renames to a new free nickname",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红', 'recoverCode': '894073'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红', 'recoverCode': '615502'}"
     },
     {
       "name": "old nickname becomes available after owner renames",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明', 'recoverCode': '359599'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-bbb-01', 'name': '夜跑小明', 'recoverCode': '738731'}"
     },
     {
       "name": "empty nickname rejected 400",
@@ -73,17 +73,17 @@
     {
       "name": "nickname length capped at 12 chars",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '123456789012', 'recoverCode': '894073'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '123456789012', 'recoverCode': '615502'}"
     },
     {
       "name": "angle brackets still sanitized",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': 'b坏人/b', 'recoverCode': '894073'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': 'b坏人/b', 'recoverCode': '615502'}"
     },
     {
       "name": "zero-width characters stripped",
       "pass": true,
-      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红', 'recoverCode': '894073'}"
+      "detail": "{'ok': True, 'playerId': 'p-name-aaa-01', 'name': '夜跑小红', 'recoverCode': '615502'}"
     },
     {
       "name": "score submission cannot steal an in-use nickname",
@@ -98,7 +98,7 @@
     {
       "name": "cloud save dedupes a taken nickname to unique fallback",
       "pass": true,
-      "detail": "{'resp': {'ok': True, 'rev': 1, 'updatedAt': 1797520627488, 'name': '车手VE-2', 'nameAdjusted': True}, 'stored': '车手VE-2'}"
+      "detail": "{'resp': {'ok': True, 'rev': 1, 'updatedAt': 1797565956553, 'name': '车手VE-2', 'nameAdjusted': True}, 'stored': '车手VE-2'}"
     },
     {
       "name": "cloud save can rename own nickname",
@@ -113,7 +113,7 @@
     {
       "name": "duplicate nickname shows inline error and is not saved locally",
       "pass": true,
-      "detail": "{'err': '该昵称已被占用，请换一个', 'state': {'chosen': False, 'nick': ''}}"
+      "detail": "{'err': '该昵称已被占用：若是自己之前用过的昵称，输入存档恢复码即可找回原进度；否则请换一个', 'state': {'chosen': False, 'nick': ''}}"
     },
     {
       "name": "unique nickname accepted, local store and board header update",

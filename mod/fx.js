@@ -354,47 +354,56 @@ export class FxOverlay {
     for (const egg of eggs) {
       if (egg.taken || egg.missed) continue;
       const rel = egg.s - run.distance;
-      if (rel < -1.2 || rel > 88) continue;
+      if (rel < -1.2 || rel > 72) continue;
+      // 道具视觉减负：临近玩家时提前淡出（否则大圆标正好糊在角色与正前
+      // 方路面上），远端也做一段淡入，避免突然闪现。
+      const fade = clamp((rel - 2.4) / 1.2, 0, 1) * clamp((72 - rel) / 9, 0, 1);
+      if (fade <= 0.02) continue;
       const bob = Math.sin(time * 2.6 + egg.s) * 0.12;
-      const p = this.project(egg.lane * 3.05, 1.42 + bob, 0.0 - rel);
+      // 悬浮到路面上方 ~2.1m：不再压在车道 / 障碍上，图标只做「提示」。
+      const p = this.project(egg.lane * 3.05, 2.15 + bob, 0.0 - rel);
       if (!p.ok) continue;
-      const scale = clamp(1.18 - rel * 0.0095, 0.42, 1.18);
+      const scale = clamp(1.02 - rel * 0.0085, 0.38, 1.02);
       if (p.x < -90 || p.x > this.w + 90 || p.y < -90 || p.y > this.h + 90) continue;
       const def = EGG_TYPES[egg.type];
-      const r = 25 * scale;
+      const r = 19.5 * scale;
       c.save();
       c.translate(p.x, p.y);
-      const glow = c.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.4);
+      const glow = c.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.9);
       glow.addColorStop(0, def.glow);
       glow.addColorStop(0.35, `${def.color}88`);
       glow.addColorStop(1, 'rgba(0,0,0,0)');
-      c.globalAlpha *= 0.72;
+      c.globalAlpha = fade * 0.42;
       c.fillStyle = glow;
       c.beginPath();
-      c.arc(0, 0, r * 2.4, 0, TAU);
+      c.arc(0, 0, r * 1.9, 0, TAU);
       c.fill();
-      c.globalAlpha = clamp(1.15 - rel * 0.005, 0.65, 1);
-      c.fillStyle = 'rgba(26,13,49,0.82)';
+      c.globalAlpha = fade * clamp(1.1 - rel * 0.006, 0.6, 1);
+      c.fillStyle = 'rgba(26,13,49,0.72)';
       c.strokeStyle = def.color;
-      c.lineWidth = Math.max(1.2, 2 * scale);
+      c.lineWidth = Math.max(1.1, 1.6 * scale);
       c.beginPath();
       c.arc(0, 0, r, 0, TAU);
       c.fill();
       c.stroke();
       this.drawEggIcon(c, egg.type, scale);
-      const labelSize = Math.max(10, 12.5 * scale);
-      c.font = `800 ${labelSize}px "Microsoft YaHei", "PingFang SC", sans-serif`;
-      c.textAlign = 'center';
-      c.textBaseline = 'top';
-      const text = `${def.name} +${Math.round(def.coins * eggMult)}`;
-      const tw = c.measureText(text).width + 14 * scale;
-      const ly = r + 7 * scale;
-      c.fillStyle = 'rgba(24,10,44,0.86)';
-      c.beginPath();
-      c.roundRect(-tw / 2, ly - 3, tw, labelSize + 8, 8);
-      c.fill();
-      c.fillStyle = def.color;
-      c.fillText(text, 0, ly);
+      if (rel > 5.2) {
+        // 近距离不画文字条：那一段图标本来就在角色头顶，文字只会挡视线。
+        const labelSize = Math.max(9.5, 11 * scale);
+        c.font = `800 ${labelSize}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+        c.textAlign = 'center';
+        c.textBaseline = 'top';
+        const text = `${def.name} +${Math.round(def.coins * eggMult)}`;
+        const tw = c.measureText(text).width + 10 * scale;
+        const ly = r + 5 * scale;
+        c.globalAlpha = fade * 0.92;
+        c.fillStyle = 'rgba(24,10,44,0.72)';
+        c.beginPath();
+        c.roundRect(-tw / 2, ly - 3, tw, labelSize + 7, 7);
+        c.fill();
+        c.fillStyle = def.color;
+        c.fillText(text, 0, ly);
+      }
       c.restore();
     }
   }

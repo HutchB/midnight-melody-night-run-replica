@@ -709,6 +709,20 @@ export class ModUI {
     });
   }
 
+  updatePkNet(state, pk = this.pk) {
+    const text = pk?.netText?.() || (state === 'offline' ? '连接中断 · 自动重连' : state === 'weak' ? '网络波动 · 自动重试' : '实时连接正常');
+    this.overlay?.querySelectorAll?.('[data-pk-net]').forEach((el) => {
+      el.dataset.state = state;
+      el.textContent = text;
+    });
+    const hud = this.pkWrap?.querySelector?.('[data-pk-hud-net]');
+    if (hud) {
+      hud.dataset.state = state;
+      hud.textContent = text;
+      hud.hidden = state === 'ok';
+    }
+  }
+
   liveStatsHtml() {
     const st = this._stats || {};
     const today = st.today || {};
@@ -791,7 +805,8 @@ export class ModUI {
       : meters > 0
         ? `${this.pkStateLabel(state)} · ${formatNumber(meters)} m · ${formatNumber(progress.score || 0)} 分`
         : '尚未出发'}${viewerCount > 0 ? ` · 👁 ${viewerCount} 人观战` : ''}`;
-    return `<div class="mod-pk-player ${isMe ? 'is-me' : ''} ${side.done ? 'done' : ''}" data-pk-card="${esc(key)}" data-state="${esc(state)}" style="--pk-accent:${char.accent}">
+    const stale = !side.done && Number(progress.at || 0) > 0 && Date.now() - Number(progress.at) > 7000;
+    return `<div class="mod-pk-player ${isMe ? 'is-me' : ''} ${side.done ? 'done' : ''}" data-pk-card="${esc(key)}" data-state="${esc(state)}" data-stale="${stale ? '1' : '0'}" style="--pk-accent:${char.accent}">
       <img class="mod-pk-avatar" src="${char.avatar}" alt="">
       <div class="mod-pk-player-main">
         <small>${esc(label)}${isMe && label !== '你' ? ' · 你' : ''}</small>
@@ -1348,8 +1363,8 @@ export class ModUI {
           : 'PK 竞速中…';
       banner = `<div class="mod-pk-status racing"><b>${esc(text)}</b><span>实时直播画面每 0.6 秒投射 · 可切换查看任意玩家 · 你的进度每 2.4 秒上报</span></div>`;
     }
-    const canStart = !finished && members.length >= 2 && !!me && !me.done && !pk?.activeRun;
-    const startLabel = pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待其他玩家…' : status === 'racing' ? '加入竞速（同图）' : '开始 PK';
+    const canStart = !finished && members.length >= 2 && !!me && !me.done && !pk?.activeRun && !pk?.pendingPkScore;
+    const startLabel = pk?.pendingPkScore ? '成绩补交中…' : pk?.activeRun ? 'PK 进行中…' : me?.done ? '等待其他玩家…' : status === 'racing' ? '加入竞速（同图）' : '开始 PK';
     const actions = [];
     if (finished) {
       actions.push(`<button type="button" class="mod-pk-primary" data-mod-action="pk-rematch">再来一局</button>`);
@@ -1383,7 +1398,10 @@ export class ModUI {
       ${this.headerHtml('NIGHT RUN CLUB · DUEL', 'PK 对战', `ROOM ${esc(room.code)}`, '同一路线种子、实时走位与动作同步；结束后自动排名并可直接观战其他玩家冲线。')}
       <div class="mod-pk-roomtop">
         <div><small>房间码</small><b class="mod-pk-code">${esc(room.code)}</b>${watchNote}</div>
-        <span>模式：${room.mode === 'quick' ? '随机匹配 1v1' : `好友 PK ${maxPlayers} 人房`} · 状态：${esc(statusLabel)} · ${members.length}/${maxPlayers} 人</span>
+        <div class="mod-pk-room-meta">
+          <span>模式：${room.mode === 'quick' ? '随机匹配 1v1' : `好友 PK ${maxPlayers} 人房`} · 状态：${esc(statusLabel)} · ${members.length}/${maxPlayers} 人</span>
+          <span class="mod-pk-net" data-pk-net data-state="${esc(pk?.net || 'ok')}">${esc(pk?.netText?.() || '实时连接正常')}</span>
+        </div>
       </div>
       ${err}
       ${banner}
@@ -1403,6 +1421,8 @@ export class ModUI {
       const key = side.slot || 'host';
       const m = side.done ? side.meters || 0 : side.progress?.meters || 0;
       const s = side.done ? side.score || 0 : side.progress?.score || 0;
+      // 对手超过 7 秒没有新进度：标记「信号不稳」，便于区分掉线与落后。
+      const stale = !side.done && Number(side.progress?.at || 0) > 0 && Date.now() - Number(side.progress.at) > 7000;
       const pct = side.done ? 100 : Math.max(0, Math.min(100, Math.round((m / maxMeters) * 100)));
       const state = side.done ? 'done' : side.progress?.state || 'idle';
       const bar = this.overlay.querySelector(`[data-pk-bar="${key}"]`);
@@ -1417,10 +1437,14 @@ export class ModUI {
         if (lane) lane.dataset.state = state;
       }
       if (laneM) laneM.textContent = formatNumber(m);
-      if (card) card.dataset.state = state;
+      if (card) {
+        card.dataset.state = state;
+        card.dataset.stale = stale ? '1' : '0';
+      }
       if (info) {
         const vTxt = Number(side.viewers) > 0 ? ` · 👁 ${side.viewers} 人观战` : '';
-        info.textContent = `${side.done ? `已完成 · ${formatNumber(side.score || 0)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `${this.pkStateLabel(state)} · ${formatNumber(m)} m · ${formatNumber(s)} 分` : '尚未出发'}${vTxt}`;
+        const staleTxt = stale ? ' · 信号不稳' : '';
+        info.textContent = `${side.done ? `已完成 · ${formatNumber(side.score || 0)} 分 · ${formatNumber(side.meters || m)} m` : m > 0 ? `${this.pkStateLabel(state)} · ${formatNumber(m)} m · ${formatNumber(s)} 分` : '尚未出发'}${vTxt}${staleTxt}`;
       }
       const laneWho = this.overlay.querySelector(`[data-pk-lane="${key}"] .mod-pk-lane-who small`);
       if (laneWho) laneWho.textContent = side.done ? '已完成' : m > 0 || side.progress?.state ? this.pkStateLabel(state) : '待命';
@@ -1447,9 +1471,11 @@ export class ModUI {
       .join('');
     const leader = sorted[0];
     const note = leader?.done && !me.done ? '<span class="mod-pk-hud-note">有人完成</span>' : '';
+    const net = this.pk?.net || 'ok';
+    const netChip = net === 'ok' ? '' : `<span class="mod-pk-hud-net" data-pk-hud-net data-state="${esc(net)}">${esc(this.pk?.netText?.() || '网络波动')}</span>`;
     this.pkWrap.hidden = false;
     this.pkWrap.dataset.count = String(members.length);
-    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span><span class="mod-pk-hud-me">你 <b>${formatNumber(myM)}m</b></span>${watching > 0 ? `<span class="mod-pk-hud-watch">👁 观战 <b>${watching}</b></span>` : ''}<span class="mod-pk-hud-vs">VS</span>${hudRivals}${note}`;
+    this.pkWrap.innerHTML = `<span class="mod-pk-hud-tag">PK</span><span class="mod-pk-hud-me">你 <b>${formatNumber(myM)}m</b></span>${watching > 0 ? `<span class="mod-pk-hud-watch">👁 观战 <b>${watching}</b></span>` : ''}<span class="mod-pk-hud-vs">VS</span>${hudRivals}${note}${netChip}`;
   }
 
   hidePkHud() {

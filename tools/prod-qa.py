@@ -202,6 +202,16 @@ async def main():
             await page.fill('#mod-nickname', '生产测试员')
             await page.click('[data-mod-action=save-nick]')
             await page.wait_for_selector('.mod-nick-row', timeout=15000)
+            # v2.8 naming auto-opens the downloadable save-card; verify and close it
+            # so later leaderboard clicks are not intercepted by the overlay.
+            try:
+                await page.wait_for_selector('.mod-card-layer', timeout=6000)
+                card_png = await page.evaluate("document.querySelector('.mod-card-preview img')?.src.startsWith('data:image/png') || false")
+                ok('production naming auto-opens downloadable save card', card_png is True, card_png)
+                await page.click('[data-mod-action=recover-card-close]')
+                await page.wait_for_function("!document.querySelector('.mod-card-layer')", timeout=5000)
+            except Exception:
+                ok('production naming auto-opens downloadable save card', False, 'card overlay missing')
             await page.wait_for_timeout(400)
             meta = await page.evaluate("JSON.parse(localStorage.getItem('hk.midnight-melody.meta.v2'))")
             pid = meta['playerId']

@@ -426,3 +426,26 @@ npm run voices:generate     # 用 edge-tts 重新生成 50 条标准普通话角
 
 ### 16.3 验收
 - `npm run qa:v29` 37/37；回归 `qa:v27` 26/26、`qa:v26` 31/31、`qa:v25` 11/11、`qa:v24` 28/28、`qa:v23` 31/31、`qa:v22` 56/56、`qa:prod` 53/53；`verify` OK（`app.9ddbbb9e58.js` / `app.7979d52bbd.css`）；报告 `docs/v29-qa-report.json`，截图 `screenshots/v29/`。
+
+## 17. v2.10：网络波动自动恢复与 PK 数据补交
+
+### 17.1 客户端连接质量（`mod/pk.js`、`mod/ui.js`）
+- `PkController.net = 'ok' | 'weak' | 'offline'`：只有请求超时/断网/5xx 计入链路失败，业务 4xx 不误报；1 次失败为 `weak`，连续 4 次为 `offline`。状态变化同步到 PK 房间顶部 `[data-pk-net]` 与局内 HUD `[data-pk-hud-net]`，并在首次异常/恢复时 toast 一次。
+- 房间轮询改为递归 `setTimeout`：正常 1.8s、`weak` 1.2s（更快试恢复）、`offline` 4.5s（降频防积压）；恢复成功自动回 `POLL_MS`。
+- 对手卡片按 `progress.at` 判断：未完成且超过 7 秒无新进度时显示「信号不稳」，玩家状态文本同步提示；这是展示层标记，不改服务器房间数据。
+
+### 17.2 进度与成绩补交队列
+- 进度队列保留最新帧：`queueProgress()` 失败不清空 payload，按 0.6s→1.2s→2.4s→5s 退避调用 `flushProgress()`；成功或房间 404 清理。局内 HUD 仍使用本地实时值，网络恢复后服务器自动追平。
+- 成绩队列：`onRunFinished()` 先把冲线 payload 写入 `pendingPkScore` 与 `localStorage['mm_pk_pending_score_v1']`，再调用 `flushPkScore()`；失败按 0.8s→8s 退避。刷新/重开页面后，`restoreCurrentRoom()` + `_loadPendingPkScore()` 恢复原房间与暂存成绩并自动补交。
+- 防误操作：`pendingPkScore` 未清空时 `startMatch()` 与 PK 面板主按钮都进入「成绩补交中…」，不允许再开一局覆盖成绩。主动离开房间前先尽力补交一次（最多等 2.6 秒），离开成功后清除该房队列。
+
+### 17.3 服务端终局一致性（`server.mjs`）
+- `/api/pk/progress`：房间已 `finished` 时返回 409 `room_closed`，拒绝晚到进度。
+- `/api/pk/score`：房间已 `finished` 且该玩家未完成时返回 409 `room_closed`；已完成玩家的重复提交继续返回 200 `duplicate:true`，用于响应丢失后的安全重试。
+
+### 17.4 道具提示视觉减负（`mod/fx.js`）
+- 彩蛋提示圆标半径从 25px 基准降到 19.5px，悬浮高度约 2.15m；光晕半径/透明度、底牌透明度降低；`rel < 2.4m` 淡出、远端淡入，近距离（≤5.2m）不再绘制文字条，避免遮挡角色与正前方路面。
+
+### 17.5 验收
+- `npm run qa:v30` 15/15：浏览器请求拦截模拟断网，覆盖连接状态 UI、房间轮询恢复、进度补交、成绩暂存 + 刷新恢复 + 自动提交 + localStorage 清理、终局房间晚到数据保护与幂等重复成绩；报告 `docs/v30-qa-report.json`，截图 `screenshots/v30/`。
+- 回归：`qa:v29` 37/37、`qa:v26` 31/31、`qa:v24` 28/28、`qa:v22` 56/56、`qa:v21` 58/58、`qa:prod` 54/54、`verify` OK。

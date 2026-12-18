@@ -201,6 +201,13 @@ async def main():
             await pageA.fill('#mod-nickname', '云存档阿明')
             await pageA.click('[data-mod-action=save-nick]')
             await pageA.wait_for_selector('.mod-nick-row', timeout=15000)
+            # naming auto-opens the save-card overlay; close it before further clicks
+            try:
+                await pageA.wait_for_selector('.mod-card-layer', timeout=5000)
+                await pageA.click('[data-mod-action=recover-card-close]')
+                await pageA.wait_for_function("!document.querySelector('.mod-card-layer')", timeout=5000)
+            except Exception:
+                pass
             saved_name = await wait_api(lambda: (lambda r: r if r and r[1].get('save', {}).get('meta', {}).get('nickname') == '云存档阿明' else None)(api(f'/api/save?playerId={pidA}')), timeout=10)
             ok('nickname/profile changes pushed to SQLite save', bool(saved_name), saved_name[1].get('save', {}).get('meta', {}).get('nickname') if saved_name else None)
             await pageA.click('[data-mod-close]')

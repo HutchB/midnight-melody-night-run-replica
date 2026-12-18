@@ -1,0 +1,85 @@
+{
+  "checks": [
+    {
+      "name": "server boots for network-flap tests",
+      "pass": true,
+      "detail": "{'ok': True, 'service': 'midnight-melody-leaderboard', 'storage': 'sqlite', 'players': 0, 'weekKey': '2026-W51', 'online': 0, 'playing': 0}"
+    },
+    {
+      "name": "ready 2-player room is created for fluctuation tests",
+      "pass": true,
+      "detail": "{'st': 200, 'st2': 200, 'code': 'RC4NR'}"
+    },
+    {
+      "name": "PK room shows normal realtime connection chip",
+      "pass": true,
+      "detail": "{'net': 'ok', 'chip': '实时连接正常'}"
+    },
+    {
+      "name": "dropped room polling enters weak/offline state with visible chip",
+      "pass": true,
+      "detail": "{'net': 'offline', 'chip': 'offline', 'text': '连接中断 · 自动重连'}"
+    },
+    {
+      "name": "room polling auto-recovers after the network returns",
+      "pass": true,
+      "detail": "{'net': 'ok', 'chip': 'ok'}"
+    },
+    {
+      "name": "dropped progress upload keeps the latest frame in retry queue",
+      "pass": true,
+      "detail": "{'net': 'weak', 'latest': 88}"
+    },
+    {
+      "name": "queued progress flushes to server and clears the retry queue",
+      "pass": true,
+      "detail": "{'score': 123, 'meters': 88, 'state': 'run', 'lane': 0, 'y': 0, 'at': 1797564555976}"
+    },
+    {
+      "name": "dropped PK score is queued locally and blocks accidental restart",
+      "pass": true,
+      "detail": "{'pend': {'code': 'RC4NR', 'playerId': 'p-mxsffr1i-bc2vnd9g', 'runId': 'v30-network-run-1', 'score': 999, 'meters': 333, 'character': 'melody', 'board': 'core0', 'flight': 'core0', 'coins': 12, 'bonus': 0}, 'ls': '{\"code\":\"RC4NR\",\"playerId\":\"p-mxsffr1i-bc2vnd9g\",\"runId\":\"v30-network-run-1\",\"score\":999,\"meters\":333,\"character\":\"melody\",\"board\":\"core0\",\"flight\":\"core0\",\"coins\":12,\"bonus\":0}'}"
+    },
+    {
+      "name": "PK start action is replaced by score-retry state",
+      "pass": true,
+      "detail": "成绩补交中…"
+    },
+    {
+      "name": "room and pending score are both restored after page reload",
+      "pass": true,
+      "detail": "RC4NR"
+    },
+    {
+      "name": "reloaded client auto-submits the pending PK score",
+      "pass": true,
+      "detail": "{'slot': 'host', 'playerId': 'p-mxsffr1i-bc2vnd9g', 'name': '车手ND9G', 'character': 'melody', 'board': 'core0', 'flight': 'core0', 'done': True, 'score': 999, 'meters': 333, 'progress': {'score': 999, 'meters': 333, 'state': 'run', 'lane': 0, 'y': 0, 'at': 1797564659439}, 'viewers': 0, 'frameViewers': 0}"
+    },
+    {
+      "name": "pending score storage is cleared after successful submission",
+      "pass": true,
+      "detail": "None"
+    },
+    {
+      "name": "second finish finalizes the PK room",
+      "pass": true,
+      "detail": "finished"
+    },
+    {
+      "name": "finished room rejects late progress and accepts duplicate score idempotently",
+      "pass": true,
+      "detail": "{'late': {'ok': False, 'code': 'room_closed', 'error': 'PK 已结束，进度不再更新'}, 'dup': {'ok': True, 'duplicate': True, 'room': {'code': 'RC4NR', 'mode': 'friend', 'maxPlayers': 2, 'minPlayers': 2, 'status': 'finished', 'seed': 4095584726, 'createdAt': 1797564540792, 'updatedAt': 1797564660112, 'members': [{'slot': 'host', 'playerId': 'p-mxsffr1i-bc2vnd9g', 'name': '车手ND9G', 'character': 'melody', 'board': 'core0', 'flight': 'core0', 'done': True, 'score': 999, 'meters': 333, 'progress': {'score': 999, 'meters': 333, 'state': 'run', 'lane': 0, 'y': 0, 'at': 1797564659439}, 'viewers': 0, 'frameViewers': 0}, {'slot': 'guest', 'playerId': 'p-mxsfgpm2-39szx5o5', 'name': '车手X5O5', 'character': 'star', 'board': 'core0', 'flight': 'core0', 'done': True, 'score': 500, 'meters': 200, 'progress': {'score': "
+    },
+    {
+      "name": "no console/page errors during network flap flow",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "errors": [],
+  "summary": {
+    "passed": 15,
+    "total": 15,
+    "errors": 0
+  }
+}

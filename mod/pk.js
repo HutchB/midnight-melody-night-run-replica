@@ -53,6 +53,7 @@ export class PkController {
     this.pollTimer = 0;
     this.resultShown = false;
     this.spectateOpened = false;
+    this._clearProgressQueue();
     this.lastProgressAt = 0;
     this.lastHudAt = 0;
     this.pendingInviteCode = '';
@@ -105,6 +106,18 @@ export class PkController {
     this._inviteBusy = '';
     this._restoring = false;
     this.quickRefreshTimer = 0;
+    // 网络波动兜底：连接质量、进度/成绩补交队列与断线自动重连。
+    this.net = 'ok';
+    this._netFails = 0;
+    this._netWarned = false;
+    this.pendingPkScore = null;
+    this._pkScoreBusy = false;
+    this._pkScoreTimer = 0;
+    this._pkScoreAttempts = 0;
+    this._progressLatest = null;
+    this._progressBusy = false;
+    this._progressTimer = 0;
+    this._progressAttempts = 0;
   }
 
   savedRoomCode() {
@@ -121,6 +134,176 @@ export class PkController {
       else localStorage.removeItem(PK_ROOM_KEY);
     } catch {
       /* ignore */
+    }
+  }
+
+  // ── 网络波动：连接状态 / 自动补交 ─────────────────────────────────────────
+  netText() {
+    if (this.net === 'offline') return '连接中断 · 自动重连';
+    if (this.net === 'weak') return '网络波动 · 自动重试';
+    return '实时连接正常';
+  }
+
+  _setNet(state) {
+    const prev = this.net;
+    if (prev === state) return;
+    this.net = state;
+    this.ui?.updatePkNet?.(state, this);
+    if (state !== 'ok' && !this._netWarned) {
+      this._netWarned = true;
+      this.ui?.toast?.('检测到网络波动，PK 进度/成绩会自动补交', 'warn');
+    } else if (state === 'ok' && prev !== 'ok') {
+      this._netWarned = false;
+      this.ui?.toast?.('网络已恢复，PK 数据继续同步', 'gold');
+    }
+  }
+
+  _markNetOk() {
+    this._netFails = 0;
+    this._setNet('ok');
+  }
+
+  _markNetFail(err) {
+    // 4xx 是业务/参数错误，不代表链路抖动；超时与 5xx/断网才进入弱网状态。
+    const status = Number(err?.status) || 0;
+    if (status >= 400 && status < 500 && status !== 408) return;
+    this._netFails += 1;
+    this._setNet(this._netFails >= 4 ? 'offline' : 'weak');
+  }
+
+  _pkPendingKey() {
+    return 'mm_pk_pending_score_v1';
+  }
+
+  _persistPkScore() {
+    try {
+      if (this.pendingPkScore) localStorage.setItem(this._pkPendingKey(), JSON.stringify(this.pendingPkScore));
+      else localStorage.removeItem(this._pkPendingKey());
+    } catch {
+      /* ignore */
+    }
+  }
+
+  _clearPkScoreTimer() {
+    if (this._pkScoreTimer) {
+      clearTimeout(this._pkScoreTimer);
+      this._pkScoreTimer = 0;
+    }
+  }
+
+  _dropPendingPkScore(message = '', toastType = 'warn') {
+    this._clearPkScoreTimer();
+    this.pendingPkScore = null;
+    this._pkScoreAttempts = 0;
+    this._persistPkScore();
+    if (message) this.ui?.toast?.(message, toastType);
+  }
+
+  _loadPendingPkScore(quiet = true) {
+    if (this.pendingPkScore || typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(this._pkPendingKey());
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (!obj || obj.code !== this.room?.code || obj.playerId !== this.store.getPlayerId()) {
+        localStorage.removeItem(this._pkPendingKey());
+        return;
+      }
+      this.pendingPkScore = obj;
+      if (!quiet) this.ui?.toast?.('发现未上传的 PK 成绩，正在自动补交', 'gold');
+      this.flushPkScore({ quiet: true });
+    } catch {
+      try {
+        localStorage.removeItem(this._pkPendingKey());
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async flushPkScore({ quiet = false } = {}) {
+    if (!this.pendingPkScore || this._pkScoreBusy) return false;
+    const payload = this.pendingPkScore;
+    this._pkScoreBusy = true;
+    try {
+      const res = await this.online.pkScore(payload);
+      this._markNetOk();
+      this._dropPendingPkScore();
+      if (res?.room && (!this.room || this.room.code === res.room.code)) this._applyRoom(res.room, { quiet: true });
+      if (!quiet) this.ui?.toast?.('PK 成绩已补交成功', 'gold');
+      return true;
+    } catch (err) {
+      const code = err?.data?.code;
+      if (err?.status === 404) {
+        this._dropPendingPkScore('PK 房间已关闭，该局成绩无法补交（本地成绩仍保留）');
+        this.gameplay.clearPkSeed();
+        return false;
+      }
+      if (code === 'room_closed') {
+        this._dropPendingPkScore('PK 已按超时判定，晚到成绩未计入（本地成绩仍保留）');
+        return false;
+      }
+      this._markNetFail(err);
+      this._pkScoreAttempts += 1;
+      const delay = Math.min(800 * 2 ** Math.min(this._pkScoreAttempts - 1, 4), 8000);
+      this._clearPkScoreTimer();
+      this._pkScoreTimer = setTimeout(() => {
+        this._pkScoreTimer = 0;
+        this.flushPkScore({ quiet: true }).catch(() => {});
+      }, delay);
+      if (this._pkScoreAttempts === 1 && this.ui?.view === 'pk') this.ui.render();
+      if (!quiet && this._pkScoreAttempts === 1) {
+        this.ui?.toast?.('PK 成绩提交失败，已本地暂存并自动补交', 'warn');
+      }
+      return false;
+    } finally {
+      this._pkScoreBusy = false;
+    }
+  }
+
+  _clearProgressQueue() {
+    if (this._progressTimer) {
+      clearTimeout(this._progressTimer);
+      this._progressTimer = 0;
+    }
+    this._progressLatest = null;
+    this._progressAttempts = 0;
+  }
+
+  queueProgress(payload) {
+    this._progressLatest = { ...payload };
+    if (this._progressBusy || this._progressTimer) return;
+    this.flushProgress().catch(() => {});
+  }
+
+  async flushProgress() {
+    if (this._progressBusy || !this._progressLatest || !this.room) return;
+    const payload = this._progressLatest;
+    if (payload.code !== this.room.code) {
+      this._clearProgressQueue();
+      return;
+    }
+    this._progressBusy = true;
+    try {
+      const res = await this.online.pkProgress(payload);
+      this._markNetOk();
+      this._progressLatest = null;
+      this._progressAttempts = 0;
+      if (res?.room && this.room && res.room.code === this.room.code) this._applyRoom(res.room, { quiet: true });
+    } catch (err) {
+      if (err?.status === 404) {
+        this._clearProgressQueue();
+        return;
+      }
+      this._markNetFail(err);
+      this._progressAttempts += 1;
+      const delay = Math.min(600 * 2 ** Math.min(this._progressAttempts - 1, 4), 5000);
+      this._progressTimer = setTimeout(() => {
+        this._progressTimer = 0;
+        if (this._progressLatest) this.flushProgress().catch(() => {});
+      }, delay);
+    } finally {
+      this._progressBusy = false;
     }
   }
 
@@ -372,7 +555,11 @@ export class PkController {
 
   afterBoot() {
     this.startInviteLoop();
-    this.restoreCurrentRoom({ silent: true, autoOpen: true }).catch(() => {});
+    this.restoreCurrentRoom({ silent: true, autoOpen: true })
+      .then(() => {
+        if (this.room) this._loadPendingPkScore(false);
+      })
+      .catch(() => {});
     if (!this.quickRefreshTimer) {
       this.quickRefreshTimer = setInterval(() => {
         this.refreshQuickInvite().catch(() => {});
@@ -1321,10 +1508,14 @@ export class PkController {
     this.room = room || null;
     if (this.room) this.saveRoomCode(this.room.code);
     else this.saveRoomCode('');
+    // 换房时丢弃旧房补交队列；回到原房间/启动恢复时自动装载本地暂存成绩。
+    if (this.room && this.pendingPkScore && this.pendingPkScore.code !== this.room.code) this._dropPendingPkScore('', '');
+    if (this.room && !this.pendingPkScore) this._loadPendingPkScore();
     this.error = '';
     if (!this.room) {
       this._lastSig = '';
       this.stopPolling();
+      this._clearProgressQueue();
       this.activeRun = null;
       this.resultShown = false;
       this.spectateOpened = false;
@@ -1403,14 +1594,24 @@ export class PkController {
 
   ensurePolling() {
     if (this.pollTimer) return;
-    this.pollTimer = setInterval(() => {
-      this.pollRoom().catch(() => {});
-    }, POLL_MS);
-    this.pollRoom().catch(() => {});
+    // 递归轮询：链路差时降频重试，恢复后回到正常节奏，避免固定 interval
+    // 在网络波动时积压请求。
+    const tick = async () => {
+      this.pollTimer = 0;
+      try {
+        await this.pollRoom();
+      } catch {
+        /* pollRoom already classifies connection state */
+      }
+      if (!this.room || this.leaving) return;
+      const delay = this.net === 'offline' ? 4500 : this.net === 'weak' ? 1200 : POLL_MS;
+      this.pollTimer = setTimeout(tick, delay);
+    };
+    this.pollTimer = setTimeout(tick, 0);
   }
 
   stopPolling() {
-    if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = 0;
   }
 
@@ -1419,9 +1620,12 @@ export class PkController {
     this.polling = true;
     try {
       const res = await this.online.pkRoom(this.room.code);
+      this._markNetOk();
       if (this.room && res?.room && res.room.code === this.room.code) this._applyRoom(res.room);
+      if (this.room && !this.pendingPkScore) this._loadPendingPkScore();
     } catch (err) {
       if (err?.status === 404) {
+        this._dropPendingPkScore('', '');
         this.room = null;
         this.activeRun = null;
         this.spectateOpened = false;
@@ -1432,6 +1636,8 @@ export class PkController {
         this.ui?.hidePkHud();
         this.ui?.toast?.('PK 房间已关闭', 'warn');
         if (this.ui?.view === 'pk') this.ui.render();
+      } else {
+        this._markNetFail(err);
       }
     } finally {
       this.polling = false;
@@ -1542,12 +1748,25 @@ export class PkController {
       // they never receive a 404 after leaving.
       let guard = 0;
       while ((this.polling || this.liveBusy) && guard++ < 120) await new Promise((r) => setTimeout(r, 25));
+      if (this.pendingPkScore?.code === code) {
+        // 离开前尽力补交一次；房间删除后本地队列不再重试。
+        try {
+          await Promise.race([
+            this.flushPkScore({ quiet: true }),
+            new Promise((resolve) => setTimeout(resolve, 2600)),
+          ]);
+        } catch {
+          /* ignore */
+        }
+      }
       try {
         await this.online.pkLeave({ code, playerId: this.store.getPlayerId() });
       } catch {
         /* ignore */
       }
     }
+    this._clearProgressQueue();
+    if (this.pendingPkScore?.code === code) this._dropPendingPkScore('', '');
     this.room = null;
     this.outgoingInvite = null;
     this.saveRoomCode('');
@@ -1602,7 +1821,7 @@ export class PkController {
   // ── Race lifecycle ────────────────────────────────────────────────────────
   startMatch() {
     if (!this.room || (this.room.members?.length || 0) < 2) return false;
-    if (this.activeRun) return false;
+    if (this.activeRun || this.pendingPkScore) return false;
     if (this.room.status === 'finished') return false;
     const side = this.mySide();
     if (side?.done) return false;
@@ -1654,20 +1873,16 @@ export class PkController {
     }
     if (now - this.lastProgressAt > PROGRESS_MS) {
       this.lastProgressAt = now;
-      this.online
-        .pkProgress({
-          code: this.activeRun.code,
-          playerId: this.store.getPlayerId(),
-          score: own.score,
-          meters: own.meters,
-          state: runState(run),
-          lane: Number.isFinite(run.lane) ? run.lane : 0,
-          y: Number.isFinite(run.y) ? run.y : 0,
-        })
-        .then((res) => {
-          if (res?.room && this.room && res.room.code === this.room.code) this._applyRoom(res.room, { quiet: true });
-        })
-        .catch(() => {});
+      // 弱网时不丢帧式丢弃进度：始终保留最新一帧，由队列按退避自动补交。
+      this.queueProgress({
+        code: this.activeRun.code,
+        playerId: this.store.getPlayerId(),
+        score: own.score,
+        meters: own.meters,
+        state: runState(run),
+        lane: Number.isFinite(run.lane) ? run.lane : 0,
+        y: Number.isFinite(run.y) ? run.y : 0,
+      });
     }
   }
 
@@ -1693,15 +1908,15 @@ export class PkController {
       coins: summary.coins,
       bonus: summary.rawBonus,
     };
-    try {
-      const res = await this.online.pkScore(payload);
-      if (res?.room && this.room && res.room.code === this.room.code) this._applyRoom(res.room);
-    } catch (err) {
+    this.pendingPkScore = payload;
+    this._persistPkScore();
+    const submitted = await this.flushPkScore({ quiet: true });
+    if (!submitted) {
+      // 本地先正常结算，服务器成绩由退避队列/下次启动自动补交。
       this.activeRun = null;
       this.resultShown = true;
       this.gameplay.clearPkSeed();
       this.ui?.hidePkHud();
-      this.ui?.toast?.(err?.message || 'PK 成绩提交失败，请检查网络', 'warn');
     }
   }
 }

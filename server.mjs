@@ -1522,6 +1522,7 @@ async function handleApi(req, res, url) {
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
     const side = pkMember(room, playerId);
     if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    if (room.status === 'finished') return json(res, 409, { ok: false, code: 'room_closed', error: 'PK 已结束，进度不再更新' });
     if (room.members.length < 2) return json(res, 409, { ok: false, error: 'waiting for opponent' });
     const score = intIn(body.score, 0, 500000);
     const meters = intIn(body.meters, 0, 100000);
@@ -1806,6 +1807,8 @@ async function handleApi(req, res, url) {
     if (!room) return json(res, 404, { ok: false, error: 'room not found' });
     const side = pkMember(room, playerId);
     if (!side) return json(res, 403, { ok: false, error: 'not a member' });
+    // 网络波动补交：已判定的房间接受重复幂等查询，但不再让晚到成绩改写结果。
+    if (room.status === 'finished' && !side.done) return json(res, 409, { ok: false, code: 'room_closed', error: 'PK 已按超时判定，晚到成绩未计入' });
     if (room.members.length < 2) return json(res, 409, { ok: false, error: 'waiting for opponent' });
     const score = intIn(body.score, 0, 500000);
     const meters = intIn(body.meters, 0, 100000);
