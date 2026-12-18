@@ -8,7 +8,7 @@
     {
       "name": "frame upload accepted with viewer count",
       "pass": true,
-      "detail": "{'ok': True, 'viewers': 0, 'at': 1797516304845}"
+      "detail": "{'ok': True, 'viewers': 0, 'frameViewers': 0, 'at': 1797520182312}"
     },
     {
       "name": "invalid frame rejected 400",
@@ -28,12 +28,12 @@
     {
       "name": "live feed auto-selects active rival and returns frame+progress",
       "pass": true,
-      "detail": "{'slot': 'host', 'playerId': 'p-v26-host-01', 'name': '主播甲', 'character': 'melody', 'done': False, 'score': 88, 'meters': 66, 'state': 'run', 'lane': 0, 'y': 0, 'updatedAt': 1797516304844}"
+      "detail": "{'slot': 'host', 'playerId': 'p-v26-host-01', 'name': '主播甲', 'character': 'melody', 'done': False, 'score': 88, 'meters': 66, 'state': 'run', 'lane': 0, 'y': 0, 'updatedAt': 1797520182311}"
     },
     {
       "name": "broadcaster sees 1 viewer after spectator joins",
       "pass": true,
-      "detail": "{'ok': True, 'viewers': 1, 'at': 1797516304904}"
+      "detail": "{'ok': True, 'viewers': 1, 'frameViewers': 1, 'at': 1797520182384}"
     },
     {
       "name": "second spectator target increments viewer count",
@@ -48,7 +48,7 @@
     {
       "name": "switching away decrements old target viewer count",
       "pass": true,
-      "detail": "{'ok': True, 'viewers': 1, 'at': 1797516304923}"
+      "detail": "{'ok': True, 'viewers': 1, 'frameViewers': 1, 'at': 1797520182429}"
     },
     {
       "name": "room polling exposes per-member viewer count",
@@ -58,7 +58,7 @@
     {
       "name": "binary frame upload accepted (path + query validation)",
       "pass": true,
-      "detail": "{'ok': True, 'viewers': 1, 'at': 1797516304940}"
+      "detail": "{'ok': True, 'viewers': 1, 'frameViewers': 1, 'at': 1797520182469}"
     },
     {
       "name": "long-poll stream returns binary jpeg/png + metadata headers",
@@ -98,7 +98,7 @@
     {
       "name": "active racer uploads real canvas frames (jpeg) to server",
       "pass": true,
-      "detail": "{'frameChars': 21335, 'viewers': 1}"
+      "detail": "{'frameChars': 21195, 'viewers': 1}"
     },
     {
       "name": "spectator panel shows live stage with switchable player tabs",
@@ -108,12 +108,12 @@
     {
       "name": "live canvas renders real non-blank gameplay pixels",
       "pass": true,
-      "detail": "{'cw': 388, 'ch': 252, 'avg': 51.98331018518545, 'nonblack': 0.9368055555555556}"
+      "detail": "{'cw': 388, 'ch': 252, 'avg': 51.290115740741186, 'nonblack': 0.9345138888888889}"
     },
     {
       "name": "spectator view shows target name, progress and viewer count",
       "pass": true,
-      "detail": "LIVE · 实时观战直播 车手A1RP 1 人正在观战 车手A1RP 车手A1RP 跑酷中 · 13 m 👁 1 选手丙 跑酷中 · 520 m 选手丁 跳跃 · 150 m LIVE 车手A1RP 跑酷中 · 13 m · 4 分 画面来自对方真实屏幕：人物 / 动作 / 道"
+      "detail": "LIVE · 实时观战直播 车手LDWV 1 人正在观战 车手LDWV ⛶ 全屏直播 车手LDWV 跑酷中 · 13 m 👁 1 选手丙 跑酷中 · 520 m 选手丁 跳跃 · 150 m LIVE 车手LDWV 跑酷中 · 13 m · 4 分 兼容画面流（JPEG 长轮询）"
     },
     {
       "name": "spectator can switch to another racer (placeholder while awaiting frame)",
@@ -128,7 +128,7 @@
     {
       "name": "live stream sustains smooth frame cadence (long-poll + binary frames)",
       "pass": true,
-      "detail": "{'framesIn2s': 9, 'fps': 4.5, 'sent': 80}"
+      "detail": "{'framesIn2s': 10, 'fps': 5.0, 'sent': 75}"
     },
     {
       "name": "switching back restores live frame of original player",
@@ -138,7 +138,7 @@
     {
       "name": "watched racer is told how many people watch them",
       "pass": true,
-      "detail": "{'hud': 'PK 你 51m 👁 观战 1 VS 选手丙 600m', 'viewers': 1}"
+      "detail": "{'hud': 'PK 你 53m 👁 观战 1 VS 选手丙 600m', 'viewers': 1}"
     },
     {
       "name": "watched racer receives a spectator toast",
