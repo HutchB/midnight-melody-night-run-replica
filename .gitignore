@@ -1,11 +1,41 @@
+# Dependencies & build output
 node_modules/
+dist/
+
+# Local/runtime data (SQLite leaderboard, saves, presence)
+data/
+*.sqlite
+*.sqlite-*
+*.db
+
+# Deployment staging & temp files
+.zcode-site/
+tools/_tmp/
+*.tmp
+*.bak
+
+# Secrets & local environment (never commit keys)
+.env
+.env.*
+*.env
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+
+# Logs & Python caches
 *.log
-.DS_Store
-Thumbs.db
 __pycache__/
 *.pyc
-tools/_tmp/
+.pytest_cache/
+.venv/
+venv/
 
-data/
-dist/
-.zcode-site/
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
