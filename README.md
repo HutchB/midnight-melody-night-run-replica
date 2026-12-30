@@ -6,7 +6,7 @@
 
 **当前角色与语音状态**：共 **13 名可玩角色** —— 原版 Melody + 9 名「同骨架换色 + 烘焙 3D 配件」角色（共 74 个配件，丸仔为配件版），以及 3 名「原版手雕基底 + 专属重绘」混合角色（豆包 / 豆奶 / 鲸鱼娘，`custom: true`，沿用原版骨骼蒙皮与表情着色器，`restMap` 校正脸部 shader 坐标，豆奶/鲸鱼娘另配专属表情图）；第 4 个候选「鲸鱼娘·大肥鱼摸鱼版」仍归档在 `build/candidates/` 与 `screenshots/candidates/` 供挑选。语音为 **13 角色 × 5 事件共 65 条**标准普通话神经语音（Edge TTS，无需 API Key），详见 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md) 与 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
 
-**开源与在线运行**：代码已开源在 GitHub <https://github.com/HutchB/midnight-melody-night-run-replica>（Private 已切换为 Public，完整历史保留）。原 ZCode Sites 地址 <https://midnight-melody-run-2sj6.zai.site> **已关闭（404）**，本地部署脚本与历史记录保留在 `.zcode-site/`（已忽略，不入库）。GitHub Pages 静态试玩与完整 Node 24 服务部署方式见「GitHub 开源与在线部署」。
+**开源与本地运行（完整体验请在本地）**：代码已开源在 GitHub <https://github.com/HutchB/midnight-melody-night-run-replica>（Public，完整历史保留）。原 ZCode Sites 地址 <https://midnight-melody-run-2sj6.zai.site> **已关闭（404）**。GitHub Pages 仅提供静态单机预览；**在线排行榜、云存档/恢复码、PK、随机匹配广播、WebRTC 观战/弹幕等完整体验请在本地运行 `npm start`（Node 24+，零依赖）**，详细步骤见 [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)。
 
 > **非官方学习复刻**：原站及其角色、美术、音频、文案、模型的权利归原作者所有；公开或再分发前请自行完成版权确认。详见文末「版权与使用边界」。
 
@@ -34,6 +34,8 @@
 npm start
 # prestart 自动重建开发用 v2 bridge，然后打开 http://127.0.0.1:4173/
 ```
+
+> **完整体验（单机 + 在线排行榜 + 云端存档/恢复码 + PK + 随机匹配广播 + WebRTC 观战/弹幕）请在本地运行**：需要 Node 24+，无需 `npm install`；双人/多人体验可用两个浏览器窗口（无痕）或同局域网设备。详细图文步骤、局域网访问、数据备份/重置、常见问题见 **[docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)**。
 
 - 运行与 `npm run verify` **不需要 `npm install`**（服务器零依赖、JSON 已升级为 Node 内置 `node:sqlite`：**需要 Node 24+**（Node 22.5+ 需 `--experimental-sqlite`）；本机 Node 24.22.3 与 ZCode 云端 Node 24 已验证）；只有重新构建安全包时才需要 `npm install` 安装 `esbuild` / `javascript-obfuscator` 两个开发依赖。
 - 生产入口 `index.html` 只加载 `assets/app.<hash>.js` 与 `assets/app.<hash>.css`（已构建并入库）；读取 `mod/` 源码的 QA 页面 `qa.html` 只有在 `MM_QA=1` 时才可访问。
@@ -351,13 +353,23 @@ v2.7 的 JPEG 长轮询虽然比 v2.6 流畅，但本质仍是「传图片」：
 
 **建议**：当前 9 角色配件版 + 50 条语音已经稳定；如果想把 Blender 候选正式变成游戏角色，先从 4 个候选里挑 1 个（看 `screenshots/candidates/lineup-ai.png`），再按上面的 custom 分支接入并跑完整 QA；后续新角色可继续用免费 Blender 管线（agent 可全程操作），无需购买额度。
 
-## GitHub 开源与在线部署（GitHub Pages / Docker / Render）
+## GitHub 开源与本地运行（GitHub Pages 仅静态预览）
+
+> **完整体验请在本地运行：`npm start`。** GitHub Pages 只能托管静态文件，无法运行 Node/SQLite/WebRTC 信令服务，因此 Pages 只作为单机离线预览；完整功能都在本地 Node 24 服务中。详见 **[docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)**。
 
 - **仓库**：<https://github.com/HutchB/midnight-melody-night-run-replica>（Public，MIT 许可仅覆盖本项目原创扩展代码，原版素材不在此许可内，见 `LICENSE` / `NOTICE.md`）。
-- **GitHub Pages 静态试玩（自动部署）**：`.github/workflows/pages.yml` 在每次 push `main` 后自动运行 `verify` + `package:public`，把 `index.html` 与公开 `assets/` 发布到 GitHub Pages：<https://hutchb.github.io/midnight-melody-night-run-replica/>。
-  - 可离线体验完整单机跑酷、13 角色、主题、装备与本地存档（数据存浏览器 localStorage）。
-  - GitHub Pages 只能托管静态文件，不会运行 `server.mjs`：在线排行榜、云端存档/恢复码、在线统计、PK 房间、随机匹配广播、WebRTC 观战/弹幕等 `/api/*` 功能在 Pages 上不可用（会按离线模式运行）。需要完整功能请部署下方 Node 24 服务。
-- **完整服务（Node 24 + SQLite）本地/容器运行**：
+- **推荐：本地运行完整体验**（Node 24+，无需 `npm install`）：
+  ```bash
+  git clone https://github.com/HutchB/midnight-melody-night-run-replica.git
+  cd midnight-melody-night-run-replica
+  npm start
+  # 打开 http://127.0.0.1:4173/
+  ```
+  两台设备/两个无痕窗口即可在本机体验完整 PK、随机匹配广播、WebRTC 实时观战/弹幕、全服榜与云存档；局域网多设备使用 `HOST=0.0.0.0 PORT=4173 npm start`。详见 [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)。
+- **GitHub Pages 静态预览（自动部署）**：`.github/workflows/pages.yml` 在每次 push `main` 后自动运行 `verify` + `package:public`，把 `index.html` 与公开 `assets/` 发布到 GitHub Pages：<https://hutchb.github.io/midnight-melody-night-run-replica/>。
+  - 可体验单机跑酷、13 角色、主题、装备与本地存档（数据存浏览器 localStorage）。
+  - 在线排行榜、云端存档/恢复码、在线统计、PK 房间、随机匹配广播、WebRTC 观战/弹幕等 `/api/*` 功能在 Pages 上不可用（会按离线模式运行，控制台 404 属正常）；这是 GitHub Pages 静态托管的限制，不是本地代码问题。
+- **可选：容器 / Render 部署完整服务（Node 24 + SQLite）**：
   ```bash
   npm start                          # Node 24+，默认 http://127.0.0.1:4173/（也可用 ?qa 页面）
   # 或 Docker（内置 Node 24 + 持久化卷 /data）：
