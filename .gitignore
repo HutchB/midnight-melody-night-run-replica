@@ -10,6 +10,7 @@ data/
 
 # Deployment staging & temp files
 .zcode-site/
+.zcode-site.json
 tools/_tmp/
 *.tmp
 *.bak

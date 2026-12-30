@@ -6,7 +6,7 @@
 
 **当前角色与语音状态**：共 **13 名可玩角色** —— 原版 Melody + 9 名「同骨架换色 + 烘焙 3D 配件」角色（共 74 个配件，丸仔为配件版），以及 3 名「原版手雕基底 + 专属重绘」混合角色（豆包 / 豆奶 / 鲸鱼娘，`custom: true`，沿用原版骨骼蒙皮与表情着色器，`restMap` 校正脸部 shader 坐标，豆奶/鲸鱼娘另配专属表情图）；第 4 个候选「鲸鱼娘·大肥鱼摸鱼版」仍归档在 `build/candidates/` 与 `screenshots/candidates/` 供挑选。语音为 **13 角色 × 5 事件共 65 条**标准普通话神经语音（Edge TTS，无需 API Key），详见 [docs/AI_CANDIDATES_AND_VOICES.md](docs/AI_CANDIDATES_AND_VOICES.md) 与 [docs/WONTON_3D_MODEL.md](docs/WONTON_3D_MODEL.md)。
 
-**公网地址（ZCode Sites 托管）**：<https://midnight-melody-run-2sj6.zai.site>。页面仍带 `noindex,nofollow`；排行榜、在线统计与云端存档保存在云端实例的 SQLite 文件（位于临时 `$DATA_DIR`），实例重启/回收后会清零（见「公网部署」与「SQLite 存储建议」）。
+**开源与在线运行**：代码已开源在 GitHub <https://github.com/HutchB/midnight-melody-night-run-replica>（Private 已切换为 Public，完整历史保留）。原 ZCode Sites 地址 <https://midnight-melody-run-2sj6.zai.site> **已关闭（404）**，本地部署脚本与历史记录保留在 `.zcode-site/`（已忽略，不入库）。GitHub Pages 静态试玩与完整 Node 24 服务部署方式见「GitHub 开源与在线部署」。
 
 > **非官方学习复刻**：原站及其角色、美术、音频、文案、模型的权利归原作者所有；公开或再分发前请自行完成版权确认。详见文末「版权与使用边界」。
 
@@ -351,9 +351,26 @@ v2.7 的 JPEG 长轮询虽然比 v2.6 流畅，但本质仍是「传图片」：
 
 **建议**：当前 9 角色配件版 + 50 条语音已经稳定；如果想把 Blender 候选正式变成游戏角色，先从 4 个候选里挑 1 个（看 `screenshots/candidates/lineup-ai.png`），再按上面的 custom 分支接入并跑完整 QA；后续新角色可继续用免费 Blender 管线（agent 可全程操作），无需购买额度。
 
-## 公网部署（ZCode Sites）
+## GitHub 开源与在线部署（GitHub Pages / Docker / Render）
 
-- 线上地址：<https://midnight-melody-run-2sj6.zai.site>（站点 ID `2133416273953677312`，部署记录见 `.zcode-site.json`）。
+- **仓库**：<https://github.com/HutchB/midnight-melody-night-run-replica>（Public，MIT 许可仅覆盖本项目原创扩展代码，原版素材不在此许可内，见 `LICENSE` / `NOTICE.md`）。
+- **GitHub Pages 静态试玩（自动部署）**：`.github/workflows/pages.yml` 在每次 push `main` 后自动运行 `verify` + `package:public`，把 `index.html` 与公开 `assets/` 发布到 GitHub Pages：<https://hutchb.github.io/midnight-melody-night-run-replica/>。
+  - 可离线体验完整单机跑酷、13 角色、主题、装备与本地存档（数据存浏览器 localStorage）。
+  - GitHub Pages 只能托管静态文件，不会运行 `server.mjs`：在线排行榜、云端存档/恢复码、在线统计、PK 房间、随机匹配广播、WebRTC 观战/弹幕等 `/api/*` 功能在 Pages 上不可用（会按离线模式运行）。需要完整功能请部署下方 Node 24 服务。
+- **完整服务（Node 24 + SQLite）本地/容器运行**：
+  ```bash
+  npm start                          # Node 24+，默认 http://127.0.0.1:4173/（也可用 ?qa 页面）
+  # 或 Docker（内置 Node 24 + 持久化卷 /data）：
+  docker build -t midnight-melody-night-run .
+  docker run -p 3000:3000 -v midnight-melody-data:/data midnight-melody-night-run
+  ```
+- **Render 一键部署**：仓库包含 `Dockerfile` 与 `render.yaml`，在 Render 选择 New → Blueprint 指向本仓库即可运行完整服务；`healthCheckPath: /api/health`，数据目录 `MM_DATA_DIR=/data`。注意 Render 免费实例磁盘是临时的，重启会清空 SQLite；要持久保存请挂载持久磁盘到 `/data` 或改用托管数据库。
+- **CI**：`.github/workflows/ci.yml` 在 push/PR 时运行 `node scripts/verify.mjs`、`node --check server.mjs`、`node scripts/package-public.mjs`。
+- **为什么 GitHub 不能直接跑完整后端**：GitHub Pages 只提供静态托管；GitHub Actions 是短时 CI 任务，不能作为常驻 Node/SQLite/WebRTC 信令服务器。需要在线 PK/排行榜/云存档时，把本仓库部署到任意支持 Node 24 的平台（Docker/Render/Railway/Fly/VPS）即可；前端与 API 同源托管时无需修改代码。
+
+## 公网部署（ZCode Sites · 已下线）
+
+- 原线上地址：<https://midnight-melody-run-2sj6.zai.site>（站点 ID `2133416273953677312`）**已关闭，当前访问返回 404**；`.zcode-site.json` 已从仓库移除，以下保留历史部署记录。
 - 构建方式：用 `scripts/package-public` 同样的公开面打包到 `.zcode-site/stage/`（`index.html` + 公开 `assets/*` + `server.mjs` + 极简 `package.json` + `start.sh`），**不含** `mod/` 源码、`qa.html`、开发 bundle、文档、分析、镜像、工具、数据与任何密钥；当前版本打包 148 文件（解包约 101 MB），满足 ZCode Sites ≤200 MB 限制。
 - 云端启动：`start.sh` 以 `HOST=0.0.0.0 PORT=3000` 前台启动 `node server.mjs`，`MM_DATA_DIR` 指向云端可写的 `$DATA_DIR`（SQLite 文件 `$DATA_DIR/midnight-melody.sqlite`）；`/qa.html`、`/mod/*`、开发 bundle 全部 404，CSP / SRI / 安全头 / API 限流保持生效。
 - 已验证（最新部署 `2133975341185359872`，version 17，v2.11 高清 1080p 音视频直播 + 观战弹幕 + PK 双端验证录屏）：线上 `/` 200 引用 `app.0434734bd7.js`（894,783 字节）与 `app.d06a28fc40.css`（74,720 字节），bundle 含「弹幕」「音效同步」逻辑；`/api/health` 200（sqlite）；`GET /api/pk/danmaku` 非法房间码 400 路由生效；`/qa.html` `/mod/pk.js` `/mod/app.js` 均 404；部署包 150 文件 / 75,430,381 字节（解包 107,697,124 字节，满足 ≤200MB）。

@@ -1,0 +1,31 @@
+name: CI verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify golden baseline and secure build
+        run: node scripts/verify.mjs
+
+      - name: Syntax check server
+        run: node --check server.mjs
+
+      - name: Check public package
+        run: node scripts/package-public.mjs

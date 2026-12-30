@@ -1,0 +1,15 @@
+# Render Blueprint for the full-stack Node 24 server (PK, WebRTC signaling,
+# leaderboard, cloud save). Deploy via Render Dashboard -> New -> Blueprint.
+# Note: free instances have ephemeral disks; SQLite resets on restart/redeploy.
+# Attach a persistent disk mounted at /data (paid) for durable saves.
+services:
+  - type: web
+    name: midnight-melody-night-run
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MM_DATA_DIR
+        value: /data
